@@ -88732,7 +88732,7 @@ For repeated calls to the planner on the original span list, compute the effecti
 
 ```python
 plan_retry = runpy.run_path("bench/plan-range-retry.py")["plan"]
-def repeat_download(raw, spans, ceiling, discard):
+def repeat_download(raw, spans, ceiling, discard, cap=None):
     spec = [[a,b] for a,b,_,_ in spans]
     first = 0
     pending = b""
@@ -88743,7 +88743,7 @@ def repeat_download(raw, spans, ceiling, discard):
         stop = start + len(reply)
         requests += 1
         traffic += len(reply)
-        result = plan_retry(spec, stop-spec[0][0], discard)
+        result = plan_retry(spec, stop-spec[0][0], discard, max_partial_bytes=cap)
         for k in range(first, result["completeSpans"]):
             a,b,method,digest = spans[k]
             member = pending + reply[max(a-start,0):b-start]
@@ -88755,12 +88755,15 @@ def repeat_download(raw, spans, ceiling, discard):
         if retry is None:
             return True, requests, traffic
         if retry[0] == start:
-            assert discard and spans[first][1]-spans[first][0] > ceiling
+            assert discard or cap is not None
+            assert spans[first][1]-spans[first][0] > ceiling + (cap or 0)
             return False, requests, traffic
         assert retry[0] > start
         if not discard:
             a = spans[first][0]
             pending += reply[max(a-start,0):]
+            if cap is not None:
+                pending = pending[:cap]
             assert len(pending) == result["retainPartialBytes"]
         start = retry[0]
 
@@ -88784,4 +88787,31 @@ counts = [interrupted_counts(c) for c in (16384,65536,162415,162416)]
 assert [r[0] for r in counts] == [[183,111], [183,154], [183,182], [183,183]]
 assert [r[1][0] for r in counts] == [1486,478,276,276]
 assert counts[-1][1:] == ([276,278], [25210691,27468203])
+```
+
+#### How much unfinished member data must a worker carry into the next retry?
+
+With a 16,384-byte delivery ceiling and a buffer for the first B compressed bytes of the unfinished member, a member of size S can finish exactly when S ≤ B + 16,384. A worker can accumulate the prefix over multiple replies. Once the prefix reaches B, its next response must cover the rest of the member. This bound concerns bytes retained between attempts; decoding and output storage have separate memory requirements.
+
+Across the same 183 ranges, buffers of 0, 16,384 and 65,536 bytes complete 111, 134 and 162 ranges. A buffer of **146,032 bytes** completes all 183, while 146,031 completes 182. This agrees with the largest member size of 162,416 minus the delivery ceiling. At the minimum sufficient buffer the worker uses 1,487 requests and 22,712,422 response bytes, one request and 23,574 bytes more than unlimited retention in this replay.
+
+Use `--max-partial-bytes B` on the retry planner. When it asks to keep K bytes, retain the first K bytes from the incomplete member’s start. The next request resumes at the end of that retained prefix. Continue the preceding replay:
+
+```python
+completed_counts = []
+ceiling = 16384
+for cap in (0, 16384, 65536, 146031, 146032):
+    completed = requests = traffic = 0
+    for name, spans in release_spans.items():
+        raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == pins[name]
+        for i,j in bounded_ranges(spans,256*1024,65536):
+            done,n,size = repeat_download(raw,spans[i:j],ceiling,False,cap)
+            assert done == (max(b-a for a,b,_,_ in spans[i:j]) <= ceiling + cap)
+            completed += done
+            requests += n
+            traffic += size
+    completed_counts.append(completed)
+assert completed_counts == [111,134,162,182,183]
+assert (requests, traffic) == (1487,22712422)
 ```

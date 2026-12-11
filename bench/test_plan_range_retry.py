@@ -26,6 +26,21 @@ class RangeRetryTest(unittest.TestCase):
                 self.assertEqual(end, spans[-1][1])
                 self.assertEqual(data[a:a+keep] + data[start:end], data[a:end])
 
+    def test_limited_prefix(self):
+        spans = [[100,110],[120,130]]
+        for received in range(31):
+            full = plan(spans, received)
+            for cap in range(11):
+                limited = plan(spans, received, max_partial_bytes=cap)
+                keep = min(cap, full["retainPartialBytes"])
+                self.assertEqual(limited["retainPartialBytes"], keep)
+                index = limited["completeSpans"]
+                self.assertEqual(index, full["completeSpans"])
+                expected = [spans[index][0]+keep, 130] if index < len(spans) else None
+                self.assertEqual(limited["retrySpan"], expected)
+        with self.assertRaises(ValueError):
+            plan(spans, 5, max_partial_bytes=-1)
+
     def test_bad_input(self):
         for spans in ([], None, [[-1, 1]], [[1, 1]], [[True, 3]], [[1, 2.0]],
                       [[3, 4], [1, 2]], [[0, 4], [3, 5]], [[1, 2, 3]]):
