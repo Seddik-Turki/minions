@@ -984,6 +984,17 @@ console.log(JSON.stringify(await worker.delegate({task: 'First error?', files: [
   assert.equal(free.status, 'completed', JSON.stringify(free.attempts));
   assert.equal(free.attempts[0].openCodeReportedCharge, undefined);
   assert.equal(runCount(), 3);
+  // Cancel as the charged step arrives, before the CLI child and its staged files finish cleanup.
+  const stop=new AbortController(), interruptedAttempts=[];
+  const interrupt=Error('turn deadline');
+  await assert.rejects(worker.delegate({task:'First error? charged',files:['build.log'],onlyRoute:'oc-deepseek'},{
+    signal:stop.signal,onUsage:(_provider,_model,input)=>{ if(input===4) stop.abort(interrupt); },
+    onAttempt:attempt=>interruptedAttempts.push(attempt)
+  }),error=>error===interrupt);
+  assert.equal(interruptedAttempts.at(-1).openCodeReportedCharge,0.002);
+  assert.equal(interruptedAttempts.at(-1).reason,'paid_usage_reported');
+  assert.equal(fresh().attempts[0].error,'blocked_until_reset');
+  assert.equal(runCount(),4);
 });
 test('a reset run as a separate CLI process clears a rate-limit cooldown in the running worker; newer limits still apply', async t => {
   const fs = await import('node:fs');

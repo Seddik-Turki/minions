@@ -1333,7 +1333,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
     catch(e){
       if(receipt.httpAttempts > receipt.requests) receipt.usageComplete=false;
-      if(signal?.aborted) {
+      // A positive charge must reach durable routing history even if cancellation raced CLI cleanup.
+      if(signal?.aborted && e.reason!=='paid_usage_reported') {
         onAttempt?.({...receipt,reason:'cancelled',elapsedMs:Date.now()-start,usageComplete:false});
         await recordQuietly(r,{kind:'route_cancelled',delegationId,turn,name,platform:r.platform,
           inputTokens:receipt.inputTokens,outputTokens:receipt.outputTokens});
@@ -1374,6 +1375,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
     const {targetedFiles,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
+    signal?.throwIfAborted();
     if(answer) {
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
