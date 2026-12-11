@@ -632,6 +632,30 @@ def polarity_agreement(papers):
 VOTE_STATES = ("unreviewed", "tied", "sole", "can-tie", "stable")
 
 
+def agreement_audit_queue(papers, seed):
+    strata = {}
+    for pid, paper in papers.items():
+        fold = int.from_bytes(hashlib.sha256(pid.encode()).digest(), "big") % 5
+        for question in paper["qas"]:
+            seen = set()
+            labels = []
+            for answer in question["answers"]:
+                worker = answer["worker_id"]
+                if worker and worker not in seen:
+                    seen.add(worker)
+                    labels.append(answer["answer"]["unanswerable"])
+                    if len(labels) == 2:
+                        break
+            if len(labels) == 2 and labels[0] == labels[1]:
+                qid = question["question_id"]
+                payload = json.dumps([seed, pid, qid], separators=(",", ":")).encode()
+                rank = hashlib.sha256(payload).digest()
+                strata.setdefault((fold, labels[0]), []).append((rank, pid, qid, question["question"]))
+    selected = [row for rows in strata.values() for row in sorted(rows)[:2]]
+    return [{"paper": pid, "questionId": qid, "question": text}
+            for _, pid, qid, text in sorted(selected)]
+
+
 def abstention_votes(papers, select=None, *, group_for_review=False):
     states = dict.fromkeys(VOTE_STATES, 0)
     matching_questions = []
@@ -2186,6 +2210,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
+    source_lookup.add_argument("--agreement-audit-queue", type=int, metavar="SEED",
+                               help="export up to two agreed questions per paper fold and answerability label for fresh review")
     source_lookup.add_argument("--section-directory", metavar="OFFSET", type=int,
                                help="page sorted paper IDs and section counts under --max-reply-bytes")
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
@@ -2461,7 +2487,9 @@ if __name__ == "__main__":
         first, last = args.rank_range
         if args.question_id is None or not 1 <= first <= last:
             parser.error("--rank-range requires --question-id and 1 <= FIRST <= LAST")
-    if sum(modes) + (args.section_directory is not None) > 1:
+    if args.agreement_audit_queue is not None and (args.annotation_evidence or args.outside_section_passages):
+        parser.error("select a single corpus measurement or handoff mode")
+    if sum(modes) + (args.section_directory is not None) + (args.agreement_audit_queue is not None) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
         try:
@@ -2829,6 +2857,8 @@ if __name__ == "__main__":
                   "whitespaceNormalized": repeated_evidence_locations(papers, normalize=True)}
     elif args.review_body_tokens or args.review_body_budget is not None or args.review_input_budget is not None:
         result = review_body_tokens(papers, args.review_body_budget, args.review_input_budget)
+    elif args.agreement_audit_queue is not None:
+        result = agreement_audit_queue(papers, args.agreement_audit_queue)
     elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
         result = abstention_votes(papers, args.vote_cases, group_for_review=args.review_by_paper)
     elif args.reference_packet_sizes or args.reference_packet_tokens:

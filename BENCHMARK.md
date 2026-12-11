@@ -87936,3 +87936,19 @@ assert Counter(held.values()) == {"confirmed":517, "disputed":24, "unscored":749
 assert scores == {"confirmed":693, "disputed":87, "unscored":1220}
 assert (min(replaced), max(replaced)) == (7, 17)
 ```
+
+Export the same selection for a fresh reviewer with `python bench/survey-qasper.py ARCHIVE --agreement-audit-queue 0` (replace 0 with the desired integer seed). Each row carries only the paper ID, question ID and question text. The reviewer uses the paper to judge answerability independently. The exporter stops reading votes after the first two distinct identified reviewers and returns the selected rows in overall hash order so positions do not explicitly group prior labels. A group with fewer than two eligible questions contributes all its available questions. Continue the replay to compare the exported membership with the sampling rule:
+
+```python
+import runpy, subprocess, sys
+export = runpy.run_path("bench/survey-qasper.py")["agreement_audit_queue"]
+for seed in range(100):
+    packet = export(papers, seed)
+    assert len(packet) == 20 and all(set(r) == {"paper","questionId","question"} for r in packet)
+    keys = [(r["paper"],r["questionId"]) for r in packet]
+    assert sorted(keys) == sorted(queue(seed, lambda k: True))
+    if seed in (0, 99):
+        cmd = [sys.executable,"bench/survey-qasper.py",str(archive),"--agreement-audit-queue",str(seed)]
+        assert json.loads(subprocess.check_output(cmd)) == packet
+print("100 queue memberships verified")
+```

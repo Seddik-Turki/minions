@@ -486,6 +486,24 @@ class CombinedHandoffTest(unittest.TestCase):
                 bad = subprocess.run(cli + args, capture_output=True)
                 self.assertEqual((bad.returncode, bad.stdout), (2, b""))
 
+    def test_agreement_audit_queue_uses_only_first_two_workers(self):
+        def question(qid, votes):
+            return {"question_id": qid, "question": qid + "?",
+                    "answers": [{"worker_id": w, "answer": {"unanswerable": v}} for w, v in votes]}
+        qs = [question(str(i), [("", True), ("a", False), ("a", True), ("b", False)]) for i in range(5)]
+        qs.extend([question("u", [("a", True), ("b", True)]),
+                   question("split", [("a", True), ("b", False)]), question("one", [("a", False)])])
+        papers = {"p": {"qas": qs}}
+        choose = survey["agreement_audit_queue"]
+        result = choose(papers, 0)
+        self.assertEqual(len(result), 3)
+        self.assertIn({"paper": "p", "questionId": "u", "question": "u?"}, result)
+        self.assertTrue(all(set(r) == {"paper", "questionId", "question"} for r in result))
+        for q in qs[:-1]:
+            q["answers"].append({"worker_id": "third", "answer": {"unanswerable": False}})
+        qs.reverse()
+        self.assertEqual(choose(papers, 0), result)
+
     def test_archive_pin_rejects_reused_coordinates(self):
         with tempfile.TemporaryDirectory() as folder:
             cli = self.single_question_cli(folder)
