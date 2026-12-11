@@ -377,13 +377,15 @@ export async function providerSummary({vision=false,offline=false}={}) {
     if(!p) {
       const platform=curatedProvider(m.provider)?.id??(routes.some(r=>r.platform===m.provider)?m.provider:null);
       p={provider:m.provider,docs:m.docs,platform,namedRouteMatches:0,candidates:0,byAccess:{}};
-      if(vision) { p.models=[]; p.namedVisionRouteMatches=0; p.unknownApiLocationModels=0; }
+      if(vision) { p.models=[]; p.namedVisionRoutes=[]; p.namedVisionRouteMatches=0; p.unknownApiLocationModels=0; }
       providers.set(m.provider,p);
     }
     const matchingRoutes=p.platform ? routes.filter(r=>r.platform===p.platform && r.model===m.model) : [];
     if(matchingRoutes.length) p.namedRouteMatches++;
-    if(vision && matchingRoutes.some(r=>r.capabilities?.includes('vision'))) p.namedVisionRouteMatches++;
     if(vision) {
+      const visionRoutes=matchingRoutes.filter(r=>r.capabilities?.includes('vision'));
+      if(visionRoutes.length) p.namedVisionRouteMatches++;
+      for(const r of visionRoutes) p.namedVisionRoutes.push({model:m.model,route:r.id});
       p.models.push(m.model);
       if(m.loopbackApi !== false) p.unknownApiLocationModels++;
     }

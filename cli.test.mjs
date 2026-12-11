@@ -3285,7 +3285,8 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   // A synthetic public catalog. Every listing is $0 except the one under "paid".
   const catalog={
     visionlab:{id:'visionlab',api:'https://visionlab.example/v1',models:{
-      a:m('vl-image',['text','IMAGE']),b:m('vl-text',['text']),c:m('vl-unknown'),d:m('vl-empty',[])}},
+      a:m('gemini-3.5-flash',['text','IMAGE']),b:m('vl-text',['text']),c:m('vl-unknown'),d:m('vl-empty',[])}},
+    google:{id:'google',api:'https://google.example/v1',models:{a:m('gemini-3.5-flash',['image'])}},
     openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text'])}},
     'opencode-go':{id:'opencode-go',models:{a:m('go-vision',['image']),b:m('go-unknown')}},
     lmstudio:{id:'lmstudio',models:{a:m('local-vision',['image']),b:m('local-unknown')}},
@@ -3329,8 +3330,11 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.equal(await catalogRequests(),1);
   assert.equal(vision.inputModality,'image');
   const row=id=>vision.providers.find(p=>p.provider===id);
-  assert.deepEqual(vision.providers.map(p=>p.provider).sort(),['openrouter','visionlab']);
-  assert.deepEqual([row('visionlab').models,row('visionlab').candidates,row('visionlab').byAccess],[['vl-image'],1,{unverified:1}]);
+  assert.deepEqual(vision.providers.map(p=>p.provider).sort(),['google','openrouter','visionlab']);
+  assert.deepEqual([row('visionlab').models,row('visionlab').candidates,row('visionlab').byAccess],[['gemini-3.5-flash'],1,{unverified:1}]);
+  assert.deepEqual(row('google').namedVisionRoutes,[{model:'gemini-3.5-flash',route:'gemini-flash'}]);
+  assert.equal(row('google').namedVisionRouteMatches,1);
+  assert.deepEqual(row('visionlab').namedVisionRoutes,[]);
   // Absent and empty modality lists are counted separately, never presented as vision models.
   assert.equal(vision.unknownModalityModels,2);
   assert.equal(vision.unknownApiLocationModels,1);
@@ -3341,13 +3345,13 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   for(const p of vision.providers) assert.ok(p.models.every(id=>typeof id==='string'),p.provider);
   // Paid subscriptions, local runtimes, text-only and priced listings are excluded, including their unknown-modality rows.
   for(const id of ['opencode-go','lmstudio','textonly','paid']) assert.equal(row(id),undefined,id);
-  assert.deepEqual(vision.byAccess,{free_variant:1,local_runtime:0,paid_subscription:0,unverified:1},'unverified stays labeled as unverified');
+  assert.deepEqual(vision.byAccess,{free_variant:1,local_runtime:0,paid_subscription:0,unverified:2},'unverified stays labeled as unverified');
   for(const id of ['go-vision','local-vision','pricey-vision','vl-text']) assert.ok(!JSON.stringify(vision).includes(id),id);
 
   // The generic summary keeps its prior shape and counts every free candidate, whatever its inputs.
   const free=read(2);
   assert.equal(free.inputModality,undefined);
-  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:7});
+  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:8});
   assert.equal(free.providers.find(p=>p.provider==='loopproxy').loopbackApiCandidates,2);
   const proxy=JSON.parse(execFileSync(process.execPath,[bin,'providers','inspect','loopproxy','--offline'],
     {env:childEnv,encoding:'utf8'}));
