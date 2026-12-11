@@ -87669,3 +87669,34 @@ for key, expected in examples.values():
     assert subprocess.check_output(cmd) == expected
 print(direct + fallback + followups, direct + 2*fallback + followups)
 ```
+
+#### How can the coordinator discover all section IDs under the same reply cap?
+
+Start with `--section-directory 0 --max-reply-bytes 4096` and pin the archive with `--expect-archive-sha256`. Each row gives a paper ID and its section count. Section IDs run from S1 through that count within the paper. Request the returned end offset until it equals the directory length. A zero-section paper still occupies one directory row.
+
+Starting without a paper or section list, three CLI replies (4,092, 4,090 and 193 bytes) identify all 416 papers and 5,663 sections. Adding those three lookups to the preceding section-or-inventory protocol gives 6,694 total lookups. This assumes the worker already holds the pinned archive. It excludes archive distribution and transport framing.
+
+```python
+import json, os, subprocess, sys, tarfile
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+digest = "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+expected = sorted([pid, len(paper["full_text"])] for pid, paper in papers.items())
+rows, lengths = [], []
+while True:
+    raw = subprocess.check_output([sys.executable, "bench/survey-qasper.py", str(archive),
+        "--expect-archive-sha256", digest, "--section-directory", str(len(rows)), "--max-reply-bytes", "4096"])
+    page = json.loads(raw)
+    assert len(raw) <= 4096 and page["start"] == len(rows) and page["length"] == len(expected)
+    rows.extend(page["papers"])
+    assert len(rows) == page["end"]
+    lengths.append(len(raw))
+    if len(rows) == page["length"]:
+        break
+    assert page["papers"]
+assert rows == expected and sum(n for _, n in rows) == 5663
+print(len(rows), lengths)
+assert lengths == [4092, 4090, 193]
+```

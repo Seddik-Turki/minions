@@ -727,8 +727,24 @@ def passage_page(passage, offset, cap):
         return {"id": passage["id"], "start": offset, "end": end, "length": len(text),
                 "text": text[offset:end]}
 
-    # At a fixed start, appending a code point always increases the JSON byte count.
-    low, high = min(offset + 1, len(text)), len(text)
+    return longest_page(offset, len(text), cap, page)
+
+
+def section_directory(papers, offset, cap):
+    ids = sorted(papers)
+    if not 0 <= offset <= len(ids):
+        raise ValueError(f"Directory offset must be between 0 and {len(ids)}")
+
+    def page(end):
+        return {"start": offset, "end": end, "length": len(ids),
+                "papers": [[pid, len(papers[pid]["full_text"])] for pid in ids[offset:end]]}
+
+    return longest_page(offset, len(ids), cap, page)
+
+
+def longest_page(offset, length, cap, page):
+    # Each additional item increases the serialized size at a fixed start.
+    low, high = min(offset + 1, length), length
     while low < high:
         mid = (low + high + 1) // 2
         if len(passage_reply_bytes(page(mid))) <= cap:
@@ -2170,6 +2186,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
+    source_lookup.add_argument("--section-directory", metavar="OFFSET", type=int,
+                               help="page sorted paper IDs and section counts under --max-reply-bytes")
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
     source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
@@ -2304,6 +2322,8 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.section_directory is not None and args.max_reply_bytes is None:
+        parser.error("--section-directory requires --max-reply-bytes")
     if args.section_or_sizes and (not args.section_passages or args.max_reply_bytes is None):
         parser.error("--section-or-sizes requires --section-passages and --max-reply-bytes")
     if args.section_reply_sizes and not args.section_passages:
@@ -2311,8 +2331,8 @@ if __name__ == "__main__":
     if args.passage_offset is not None and (args.read_passage is None or args.max_reply_bytes is None):
         parser.error("--passage-offset requires --read-passage and --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.section_passages or args.read_passage is not None or args.read_passages):
-            parser.error("--max-reply-bytes requires a nonnegative cap and a source passage or section lookup")
+        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or args.read_passage is not None or args.read_passages):
+            parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
             parser.error("--expect-archive-sha256 requires 64 hexadecimal digits")
@@ -2441,7 +2461,7 @@ if __name__ == "__main__":
         first, last = args.rank_range
         if args.question_id is None or not 1 <= first <= last:
             parser.error("--rank-range requires --question-id and 1 <= FIRST <= LAST")
-    if sum(modes) > 1:
+    if sum(modes) + (args.section_directory is not None) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
         try:
@@ -2488,9 +2508,11 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
-    if args.section_passages or args.read_passage is not None or args.read_passages:
+    if args.section_directory is not None or args.section_passages or args.read_passage is not None or args.read_passages:
         try:
-            if args.read_passages:
+            if args.section_directory is not None:
+                result = section_directory(papers, args.section_directory, args.max_reply_bytes)
+            elif args.read_passages:
                 result = [read_passage(papers, citation) for citation in args.read_passages]
             elif args.section_passages:
                 result = section_passages(papers, *args.section_passages)

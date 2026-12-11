@@ -442,6 +442,22 @@ class CombinedHandoffTest(unittest.TestCase):
                 result = subprocess.run(cmd, capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
 
+    def test_section_directory_pages(self):
+        get = survey["section_directory"]
+        papers = {pid: {"full_text": [None]*n} for pid, n in [("c", 2), ("b", 0), ("a", 1)]}
+        first = {"start": 0, "end": 2, "length": 3, "papers": [["a", 1], ["b", 0]]}
+        cap = len((json.dumps(first) + "\n").encode())
+        self.assertEqual(get(papers, 0, cap), first)
+        self.assertEqual(get(papers, 0, cap-1)["papers"], [["a", 1]])
+        self.assertEqual(get(papers, 2, cap)["papers"], [["c", 2]])
+        self.assertEqual(get(papers, 3, cap)["papers"], [])
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder) + ["--section-directory"]
+            self.assertEqual(json.loads(subprocess.check_output(cli + ["0", "--max-reply-bytes", "100"]))["papers"], [["p", 1]])
+            for args in (["0"], ["2", "--max-reply-bytes", "100"], ["0", "--max-reply-bytes", "1"]):
+                bad = subprocess.run(cli + args, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_passage_page_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             text = 'a"\n\U0001f600' * 11
