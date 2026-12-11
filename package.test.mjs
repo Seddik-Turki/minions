@@ -74,7 +74,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const exported=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir],
       {env:isolated,cwd:installed,encoding:'utf8'})).mcpServers['free-sidekick'];
     assert.deepEqual(exported,{command:claudeRegistration.command,args:claudeRegistration.args});
-    const registrations=[claudeRegistration,exported];
+    const hermesYaml=execFileSync(process.execPath,[cli,'mcp-config','--hermes','--workspace',dir],
+      {env:isolated,cwd:installed,encoding:'utf8'});
+    const hermesPrefix='mcp_servers:\n  free-sidekick: ';
+    assert.ok(hermesYaml.startsWith(hermesPrefix));
+    const hermesEntry=JSON.parse(hermesYaml.slice(hermesPrefix.length));
+    assert.deepEqual(hermesEntry,exported);
+    const registrations=[claudeRegistration,exported,hermesEntry];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});

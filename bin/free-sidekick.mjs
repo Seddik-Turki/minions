@@ -795,7 +795,7 @@ First run:
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
-  free-sidekick mcp-config --workspace DIR            Print project stdio MCP settings as JSON
+  free-sidekick mcp-config --workspace DIR [--hermes] Print stdio settings as JSON or Hermes YAML
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -833,13 +833,19 @@ const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? di
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'mcp-config': {
-    const valid = rest.length === 1 && rest[0].startsWith('--workspace=') ||
-      rest.length === 2 && rest[0] === '--workspace';
-    if (!valid || typeof options.workspace !== 'string' || !options.workspace.trim())
-      fail('Usage: free-sidekick mcp-config --workspace DIR');
+    const workspaceArgs = rest.filter(arg => arg !== '--hermes');
+    const hermes = rest.includes('--hermes');
+    const valid = workspaceArgs.length === 1 && workspaceArgs[0].startsWith('--workspace=') ||
+      workspaceArgs.length === 2 && workspaceArgs[0] === '--workspace';
+    if (!valid || rest.length !== workspaceArgs.length + Number(hermes) ||
+        typeof options.workspace !== 'string' || !options.workspace.trim() ||
+        (hermes && options.hermes !== true))
+      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes]');
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
-    console.log(JSON.stringify({mcpServers:{'free-sidekick':projectServer(workspace)}}, null, 2));
+    const server = projectServer(workspace);
+    if (hermes) console.log('mcp_servers:\n  free-sidekick: '+JSON.stringify(server));
+    else console.log(JSON.stringify({mcpServers:{'free-sidekick':server}}, null, 2));
     break;
   }
   case 'demo': {
