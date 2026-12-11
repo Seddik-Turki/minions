@@ -93759,3 +93759,40 @@ for missing in (0, 1, 2, 5, 10):
     assert detection(lo-1, missing) < Fraction(95, 100) <= detection(lo, missing)
     print(missing, lo, round(100 * float(detection(281+missing, missing)), 3))
 ```
+
+#### How many random spot checks survive the loss of any one review worker?
+
+Consider the same 2,500 fixed answers with at least 25 errors. A coordinator uniformly shuffles the roster, takes the first d distinct IDs, and deals them round-robin to workers. Every surviving worker returns every assigned review and recognizes any error it sees. To retain at least one finding after the loss of *any* one worker, even one chosen after seeing the assignments and findings, errors must land on at least two workers. A random split across four workers takes **515 reviews** for a 95% chance of meeting that condition. The largest assignment has 129 reviews. Each question is reviewed once.
+
+| Workers | Minimum total draws | Largest worker assignment | Detection with one fewer draw |
+|---:|---:|---:|---:|
+| 2 | 682 | 341 | 94.9860% |
+| 3 | 555 | 185 | 94.9680% |
+| 4 | 515 | 129 | 94.9760% |
+| 8 | 471 | 59 | 94.9930% |
+| 16 | 453 | 29 | 94.9548% |
+
+The worker assignment itself must be randomized. The sampler's `selectedIds` are returned in roster order; shuffle them uniformly before allocating workers. Keeping all questions on one chart together can concentrate related mistakes on the same worker and changes the guarantee. The figures count checked questions and exclude attachment costs. A common provider outage taking down several workers also falls outside the one-worker assumption.
+
+```python
+from math import comb
+from fractions import Fraction
+
+def detection_after_loss(n, errors, draws, workers):
+    unseen = n - draws
+    each, extra = divmod(draws, workers)
+    # Count placements with no observed error, then those visible to just one worker.
+    zero = comb(unseen, errors)
+    missed = zero
+    for width, count in [(each, workers-extra), (each+1, extra)]:
+        missed += count * (comb(unseen+width, errors) - zero)
+    return 1 - Fraction(missed, comb(n, errors))
+
+n, errors = 2500, 25
+for workers in (2, 3, 4, 8, 16):
+    first = next(d for d in range(n+1)
+                 if detection_after_loss(n, errors, d, workers) >= Fraction(95, 100))
+    peak = (first + workers - 1) // workers
+    assert first == {2: 682, 3: 555, 4: 515, 8: 471, 16: 453}[workers]
+    print(workers, first, peak, round(100*float(detection_after_loss(n, errors, first-1, workers)), 4))
+```
