@@ -92796,6 +92796,8 @@ If a job can start anywhere within a worker's offer, the coordinator can sometim
 
 For a 60-minute job, 87 of the 88 offers with repeated times and valid endpoints have a common UTC slot. The exception is Antarctica/Troll on October 26. Both endpoints repeat two hours apart. The worker could mean either of two disjoint 60-minute windows or a 180-minute window spanning both. Every interpretation has enough time, yet choosing a start requires clarification. For a 90-minute job, the same worker's answer determines whether the job fits at all. This assumes a continuous availability interval and a job with a flexible start.
 
+To check one offer, run `python bench/survey-tzdata.py tzdata-2025.2-py2.py3-none-any.whl --availability Antarctica/Troll 2025-10-26T01:30 2025-10-26T02:30 60`. Read the JSON status before dispatching. Only `fits` supplies a common UTC start. For `clarify_start` the duration fits every interpretation and the start needs confirmation. For `clarify_fit` the interpretation also affects eligibility. Request new availability for `invalid_window` or `too_short`. Supply full local dates on both endpoints for an overnight offer.
+
 Continue the previous pinned-wheel replay.
 
 ```python

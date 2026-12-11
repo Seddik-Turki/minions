@@ -39,6 +39,34 @@ def local_clock(value):
     return time.fromisoformat(value)
 
 
+def availability(zone, start, end, minutes):
+    if start.tzinfo is not None or end.tzinfo is not None:
+        raise ValueError("Supply local timestamps without UTC offsets")
+    if minutes <= 0:
+        raise ValueError("Job duration must be a positive number of minutes")
+    need = timedelta(minutes=minutes)
+    starts, ends = utc_candidates(start, zone), utc_candidates(end, zone)
+    windows = [(a, b) for a in starts for b in ends if a < b]
+    chosen = None
+    if not windows:
+        status = "invalid_window"
+    else:
+        latest = max(a for a, b in windows)
+        common_end = min(b for a, b in windows)
+        lengths = [b - a for a, b in windows]
+        if common_end - latest >= need:
+            status, chosen = "fits", latest
+        elif min(lengths) >= need:
+            status = "clarify_start"
+        elif max(lengths) >= need:
+            status = "clarify_fit"
+        else:
+            status = "too_short"
+    return dict(status=status, startUtc=chosen.isoformat() if chosen else None,
+                startCandidates=[t.isoformat() for t in sorted(starts)],
+                endCandidates=[t.isoformat() for t in sorted(ends)])
+
+
 def compare_schedule(old, new, clock=time(2, 30)):
     ranges = []
     changed = count_changed = 0
@@ -128,8 +156,10 @@ def compare_aliases(path, files, zones, instants):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path)
-    parser.add_argument("new", type=Path)
+    parser.add_argument("new", type=Path, nargs="?")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--availability", nargs=4, metavar=("ZONE", "LOCAL_START", "LOCAL_END", "MINUTES"),
+                      help="use a single pinned 2025.2 wheel to find a common UTC job start")
     mode.add_argument("--compare-schedule", nargs=2, metavar=("OLD_ZONE", "NEW_ZONE"),
                       help="compare UTC instants for a daily schedule in 2025 and report changed date ranges")
     mode.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
@@ -142,6 +172,25 @@ if __name__ == "__main__":
         parser.error("--slot-date requires --compare-schedule and a date in 2025")
     if args.local_time is not None and not args.compare_schedule:
         parser.error("--local-time requires --compare-schedule")
+    if args.availability:
+        if args.new is not None:
+            parser.error("--availability takes one wheel (tzdata 2025.2)")
+        name, start, end, minutes = args.availability
+        try:
+            files = zone_files(args.old, DIGESTS[1])
+            if name not in files:
+                raise ValueError(f"Unknown zone ID {name!r}")
+            for stamp in (start, end):
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", stamp):
+                    raise ValueError("Expected local time in YYYY-MM-DDTHH:MM format")
+            zone = ZoneInfo.from_file(BytesIO(files[name]), key=name)
+            report = availability(zone, datetime.fromisoformat(start), datetime.fromisoformat(end), int(minutes))
+        except (ValueError, OSError, OverflowError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(report))
+        raise SystemExit(0)
+    if args.new is None:
+        parser.error("Supply both wheels for the two-release survey")
     old_files, new_files = (zone_files(path, digest) for path, digest in zip([args.old, args.new], DIGESTS))
     if args.compare_schedule:
         old_name, new_name = args.compare_schedule
