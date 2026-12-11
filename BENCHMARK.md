@@ -101741,3 +101741,61 @@ for layout, want in [(consecutive, (37038303,4776238,360)), (cyclic, (228845439,
     assert measured == want
     print(measured)
 ```
+
+## Where should eight workers split weekly exports to minimize the busiest read?
+
+Measure an assignment by the bytes in the union of its dates. With a private six-day cache and consecutive jobs, eight workers can cover the 359 exports with a peak of **4,686,297 source bytes**. Giving each worker nearly the same number of exports peaked at 4,776,238 bytes. The byte-balanced assignment saves 89,941 bytes on the busiest worker and costs 2,648 extra source bytes across the group. In calendar order the workers handle 48, 44, 44, 45, 44, 44, 45 and 45 exports. The measure is source traffic after indexing. It does not predict elapsed time.
+
+The first dynamic program considers every final cut of each prefix to minimize the largest read. A separate check packs the longest feasible prefix under a byte ceiling. Moving a start later can only shrink the covered date range, so this greedy check gives the minimum worker count for that ceiling. Reducing the peak by one byte requires nine workers. The second dynamic program selects the lowest total traffic among layouts meeting the optimal peak. The replay then reads every assignment and verifies every output digest.
+
+Continue the two preceding Python blocks.
+
+```python
+from itertools import accumulate
+
+prefix = [0, *accumulate(spans[d][1] - spans[d][0] for d in days)]
+def cost(start, end):
+    return prefix[end+6] - prefix[start]
+
+# Keep the best possible peak for each prefix and number of active workers.
+n = len(jobs)
+best = {0: 0}
+for k in range(1, workers+1):
+    best = {end: min(max(previous, cost(start, end)) for start, previous in best.items() if start < end)
+            for end in range(k, n+1)}
+cap = best[n]
+
+# Under that cap, minimize total bytes and retain cuts to replay a witness.
+plans = {0: (0, ())}
+for k in range(1, workers+1):
+    next_plans = {}
+    for start, (total, cuts) in plans.items():
+        for end in range(start+1, n+1):
+            amount = cost(start, end)
+            if amount > cap:
+                break
+            candidate = (total+amount, cuts+(end,))
+            if end not in next_plans or candidate < next_plans[end]:
+                next_plans[end] = candidate
+    plans = next_plans
+total, ends = plans[n]
+groups = list(zip((0, *ends[:-1]), ends))
+reads = [replay(6, jobs[a:b])[0] for a,b in groups]
+assert reads == [cost(a,b) for a,b in groups]
+assert (max(reads), sum(reads)) == (cap, total)
+print(cap, total, [b-a for a,b in groups])
+def groups_needed(limit):
+    start = 0
+    count = 0
+    while start < n:
+        end = start+1
+        assert cost(start, end) <= limit
+        while end < n and cost(start, end+1) <= limit:
+            end += 1
+        count += 1
+        start = end
+    return count
+
+assert (cap, total) == (4686297, 37040951)
+assert groups_needed(cap) == 8 and groups_needed(cap-1) == 9
+```
