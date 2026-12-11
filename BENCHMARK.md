@@ -101227,3 +101227,64 @@ assert outcomes == {(False,"consistent"):119, (False,"inconsistent"):651, (False
                     (True,"inconsistent"):651, (True,"unique"):238}
 assert transfer_candidates == {1:543, 2:346}
 ```
+
+## Can one small source checksum locate a transfer between adjacent months?
+
+If a coordinator trusts a separate count from the original event dates and knows there was at most one unit transferred between adjacent months of the same year, one number from 0 through 22 identifies the correction. Assign January weight zero, then increase the weight by 1 for February, 2 for March and so on through 11 for December. Sum the event weights modulo 23. Independent source workers can combine their disjoint shares by modular addition. The receiver needs the 12 observed counts, the trusted checksum and the shared month order. It can decode without the daily series or rolling windows.
+
+A forward transfer across boundary k increases the checksum by k. A backward transfer decreases it by k. The 22 signed changes are all distinct modulo 23 and leave zero for an unchanged report. Five bits suffice for the checksum field before framing. For an observed vector with every month positive, all 22 possible transfers and the clean case can have different original vectors. A checksum that alone distinguishes these possibilities for arbitrary inputs needs at least 23 values.
+
+On the 70 flight series the checksum reconstructed the original 12 totals for all 889 simulated transfers and preserved all 70 clean reports. Computing the checksum from the same misassigned months would reproduce the error. Two transfers can also imitate one, as the synthetic control below demonstrates. Run with Python 3.10 or newer after constructing `daily` and `bounds` above.
+
+```python
+weights = [m*(m-1)//2 for m in range(1, 13)]
+def signature(months):
+    return sum(n*w for n, w in zip(months, weights, strict=True)) % 23
+
+def undo_transfer(observed, trusted):
+    shift = (signature(observed) - trusted) % 23
+    if shift == 0:
+        return observed.copy()
+    if shift <= 11:
+        src, dst = shift-1, shift
+    else:
+        boundary = 23-shift
+        src, dst = boundary, boundary-1
+    assert observed[dst] > 0
+    restored = observed.copy()
+    restored[src] += 1
+    restored[dst] -= 1
+    return restored
+
+trials = Counter()
+syndromes = set()
+for key, days in daily.items():
+    truth = [sum(days[a:b]) for a,b in zip(bounds, bounds[1:])]
+    # Trusted workers can accumulate their shares directly from dated events.
+    shares = [sum(days[i]*weights[m] for m in range(12)
+                  for i in range(bounds[m]+shard, bounds[m+1], 4)) % 23
+              for shard in range(4)]
+    trusted = sum(shares) % 23
+    assert trusted == signature(truth)
+    assert undo_transfer(truth, trusted) == truth
+    trials["clean"] += 1
+    for k in range(1, 12):
+        for src, dst, date_index in ((k-1,k,bounds[k]-1), (k,k-1,bounds[k])):
+            if days[date_index]:
+                observed = truth.copy()
+                observed[src] -= 1
+                observed[dst] += 1
+                syndromes.add((signature(observed)-trusted) % 23)
+                assert undo_transfer(observed, trusted) == truth
+                trials["transfer"] += 1
+assert trials == {"clean":70, "transfer":889} and syndromes == set(range(1,23))
+
+# Two forward transfers across boundaries 1 and 2 imitate one across boundary 3.
+truth = [10]*12
+observed = truth.copy()
+observed[0] -= 1
+observed[2] += 1
+wrong = undo_transfer(observed, signature(truth))
+assert wrong != truth and signature(wrong) == signature(truth)
+print(trials, len(syndromes))
+```
