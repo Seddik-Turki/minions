@@ -7,6 +7,24 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_provider_outage_keeps_every_question_image_pair(self):
+        planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["provider_loss_plan"]
+        rows = [[paper, str(i), ["x", "y"]] for paper in ("one", "two") for i in range(7)]
+        expected = {(paper, q, image) for paper, q, images in rows for image in images}
+        for providers in (["A", "B", "A", "A"], ["A", "B", "A", "C"]):
+            packets = planner(rows, 3, providers)
+            for failed in set(providers):
+                surviving = set()
+                for packet in packets:
+                    self.assertEqual(packet["provider"], providers[packet["worker"] - 1])
+                    if packet["provider"] != failed:
+                        surviving.update((packet["paper"], q, packet["images"][0])
+                                         for q, _ in packet["questions"])
+                self.assertEqual(surviving, expected)
+        for invalid in ([], ["A", "A"], ["A", ""], ["A", " A"]):
+            with self.assertRaises(ValueError):
+                planner(rows, 3, invalid)
+
     def test_replicas_survive_each_worker_outage_at_the_dispatch_lower_bound(self):
         planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["single_loss_plan"]
         for n in range(1, 18):

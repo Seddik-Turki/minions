@@ -92485,3 +92485,11 @@ for size in (1,2):
 assert outcomes[1,3] == (10,10) and outcomes[1,4] == (648,665)
 assert min(max(loss) for group,loss in outcomes.items() if len(group)==2) == 10
 ```
+
+To produce these assignments directly, list the provider of each numbered worker in order. This example places workers 1 and 3 on A and workers 2 and 4 on B.
+
+```sh
+python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 3 --max-lost-questions 0 --worker-provider A --worker-provider B --worker-provider A --worker-provider B
+```
+
+Each dispatch includes its one-based worker number and provider name. Use the same name for workers that share a provider. The guarantee covers the loss of any one declared provider and assumes the remaining workers complete their assignments.

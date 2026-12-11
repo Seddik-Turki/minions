@@ -102,6 +102,27 @@ def single_loss_plan(rows, cap, max_lost, workers=None):
     return result
 
 
+def provider_loss_plan(rows, cap, providers):
+    """Keep both copies on distinct providers and rotate among each provider's workers."""
+    slots = {}
+    for worker, name in enumerate(providers, 1):
+        if not name or name != name.strip():
+            raise ValueError("Expected a provider name without leading or trailing whitespace")
+        slots.setdefault(name, []).append(worker)
+    if len(slots) < 2:
+        raise ValueError("Provider placement requires at least two distinct provider names")
+    names = list(slots)
+    assigned = dict.fromkeys(names, 0)
+    packets = single_loss_plan(rows, cap, 0, workers=len(names))
+    for packet in packets:
+        name = names[packet["worker"] - 1]
+        workers = slots[name]
+        packet["provider"] = name
+        packet["worker"] = workers[assigned[name] % len(workers)]
+        assigned[name] += 1
+    return packets
+
+
 def packet_body(packet):
     return (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
 
@@ -226,7 +247,10 @@ if __name__ == "__main__":
     parser.add_argument("--exact-image-budget", action="store_true",
                         help="Optimize the entire retry budget by searching sets of packets linked by shared questions")
     mode = parser.add_mutually_exclusive_group()
-    parser.add_argument("--workers", type=int, metavar="COUNT",
+    placement = parser.add_mutually_exclusive_group()
+    placement.add_argument("--worker-provider", action="append", metavar="NAME",
+                           help="Repeat once per worker in slot order to survive one provider outage")
+    placement.add_argument("--workers", type=int, metavar="COUNT",
                         help="With --max-lost-questions 0, place copies to survive any one worker outage")
     mode.add_argument("--max-lost-questions", type=int, metavar="COUNT",
                       help="Plan single-image dispatches to bound incomplete questions after one missing reply")
@@ -238,6 +262,8 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.worker_provider and args.max_lost_questions != 0:
+        parser.error("--worker-provider requires --max-lost-questions 0")
     if args.workers is not None and (args.workers < 2 or args.max_lost_questions != 0):
         parser.error("--workers requires at least two workers and --max-lost-questions 0")
     if args.exact_image_budget and args.retry_image_budget is None:
@@ -257,7 +283,10 @@ if __name__ == "__main__":
         if args.max_lost_questions is not None:
             if args.max_images != 1 or args.max_questions is None:
                 parser.error("--max-lost-questions requires --max-images 1 and --max-questions COUNT")
-            packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions, args.workers)
+            if args.worker_provider:
+                packets = provider_loss_plan(rows, args.max_questions, args.worker_provider)
+            else:
+                packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions, args.workers)
         else:
             packets = plan(rows, args.max_images, args.max_questions)
         if args.changed_since is not None:
