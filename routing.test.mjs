@@ -382,7 +382,7 @@ test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID c
       // Selectable by exact ID: without a key it is refused before any lookup.
       const result=await pin();
       assert.equal(result.status,'unavailable',id);
-      assert.match(result.reason,/SIDEKICK_OPENROUTER_FREE_KEY/,id);
+      assert.equal(result.reasonCode,'openrouter_authorization_required',id);
     } else await assert.rejects(pin(),/Unknown onlyRoute ID/,id);
   }
   assert.equal(requests,0);

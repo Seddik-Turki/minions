@@ -1,3 +1,4 @@
+import {outsideCodeFences} from './test-markdown.mjs';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -459,7 +460,9 @@ test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
       const replayUri='sidekick://benchmarks/replays/'+file.slice('bench/'.length);
       assert.ok(text.includes(']('+replayUri+')'),uri+' is missing the replay for '+file);
     }
-    for(const [,target] of text.matchAll(/\]\(([^)]+)\)/g)) {
+    // A literal link inside a replay or an inline example is data.
+    const prose=outsideCodeFences(text).replace(/(?<!`)(`+)(?!`)[^`\n]*?\1(?!`)/g,'');
+    for(const [,target] of prose.matchAll(/\]\(([^)]+)\)/g)) {
       assert.doesNotMatch(target,/^(?:#|bench\/|scripts\/)/,uri+' contains an unresolved evidence link: '+target);
       if(target.startsWith('sidekick://benchmarks/')) targets.set(target,uri);
     }
