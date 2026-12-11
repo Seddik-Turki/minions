@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 
-def check(catalog, modality, prompt, completion, offline):
+def check(catalog, modality, prompt, completion, offline, show_missing=False):
     if min(prompt, completion) < 0:
         raise ValueError("Token requirements must be nonnegative")
     required_inputs = {modality} if isinstance(modality, str) else set(modality)
@@ -25,7 +25,8 @@ def check(catalog, modality, prompt, completion, offline):
             continue
         active = set(model["providers"]) - offline
         observed, possible, documented = set(), set(), set()
-        for endpoint in model.get("endpointLimits", []):
+        checks = []
+        for index, endpoint in enumerate(model.get("endpointLimits", [])):
             host = endpoint["provider"]
             if host not in model["providers"]:
                 raise ValueError(f"Unlisted provider {host} for {name}")
@@ -40,8 +41,15 @@ def check(catalog, modality, prompt, completion, offline):
             possible.add(host)
             if None not in limits:
                 documented.add(host)
+            elif show_missing:
+                checks.append({"provider": host, "endpointIndex": index,
+                               "required": {field: need for field, need in needs if endpoint.get(field) is None}})
         result[name] = {"documented": sorted(documented),
                         "possible": sorted(possible | (active - observed))}
+        if show_missing:
+            checks.extend({"provider": host, "endpointIndex": None, "required": dict(needs)}
+                          for host in sorted(active - observed))
+            result[name]["missingLimits"] = [row for row in checks if row["provider"] not in documented]
     return result
 
 
@@ -78,6 +86,8 @@ if __name__ == "__main__":
     parser.add_argument("--completion-tokens", type=int, required=True)
     parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER")
     pair_mode = parser.add_mutually_exclusive_group()
+    pair_mode.add_argument("--show-missing-limits", action="store_true",
+                          help="list the minimum values to verify on each possible but undocumented endpoint")
     pair_mode.add_argument("--reviewer-pairs", action="store_true",
                         help="count pairs of distinct model IDs on distinct upstream providers and show one example")
     pair_mode.add_argument("--list-reviewer-pairs", action="store_true",
@@ -86,7 +96,7 @@ if __name__ == "__main__":
     try:
         data = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
         report = check(data, args.input_modality, args.prompt_tokens, args.completion_tokens,
-                       set(args.offline))
+                       set(args.offline), show_missing=args.show_missing_limits)
         if args.reviewer_pairs or args.list_reviewer_pairs:
             report = reviewer_pairs(report, list_all=args.list_reviewer_pairs)
     except (KeyError, TypeError, ValueError, OSError) as exc:

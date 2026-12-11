@@ -8,6 +8,21 @@ check = planner["check"]
 
 
 class ProviderCapacityTests(unittest.TestCase):
+    def test_missing_limits_keep_alternative_endpoints_separate(self):
+        model = {"model": "m", "inputModalities": ["image"], "providers": ["A", "B", "C", "D"],
+                 "endpointLimits": [
+                     {"provider": "A", "contextLength": 12, "maxPromptTokens": 10},
+                     {"provider": "A", "contextLength": 12, "maxCompletionTokens": 2},
+                     {"provider": "B", "contextLength": 11},
+                     {"provider": "D"},
+                     {"provider": "D", "contextLength": 12, "maxPromptTokens": 10, "maxCompletionTokens": 2}]}
+        report = check({"openRouterFreeEndpoints": [model]}, "image", 10, 2, set(), show_missing=True)
+        self.assertEqual(report["m"]["missingLimits"], [
+            {"provider": "A", "endpointIndex": 0, "required": {"maxCompletionTokens": 2}},
+            {"provider": "A", "endpointIndex": 1, "required": {"maxPromptTokens": 10}},
+            {"provider": "C", "endpointIndex": None,
+             "required": {"contextLength": 12, "maxPromptTokens": 10, "maxCompletionTokens": 2}}])
+
     def test_reviewer_pairs_require_distinct_models_and_upstreams(self):
         rows = {"m2": {"possible": ["A", "B"], "documented": ["A"]},
                 "m1": {"possible": ["A", "B"], "documented": ["A"]}}

@@ -93939,6 +93939,8 @@ for modality in ("image", "video"):
 
 #### Which missing endpoint limits would establish a fallback reviewer pair?
 
+Run `python bench/check-provider-capacity.py CATALOG.json --input-modality image --prompt-tokens 32768 --completion-tokens 4096 --show-missing-limits` to export the checks. Each entry names an upstream, the zero-based row in the model’s `endpointLimits` array, and the minimum values the coordinator needs to confirm. A null index means the catalog lists the provider without any limit row. Multiple rows for one provider are alternative endpoints and must be checked separately.
+
 For an image task with 32,768 prompt and 4,096 completion tokens, five of the six candidate model/provider routes in the pinned catalog lack only a published prompt limit. Nvidia’s Nemotron 3.5 Super VL route already documents all three limits. Checking the prompt limit for Gemma 4 26B on Google AI Studio would establish a pair with Nvidia **if** that limit covers the prompt. Also confirming Muse Ember on Meta would yield three distinct models on three provider labels. Any one named provider could then drop out and two reviewers would remain.
 
 One favorable check is sufficient for an initial pair. Two appropriately chosen favorable checks are necessary and sufficient for a pair that survives any single named provider outage. The replay exhausts all 32 subsets. With zero through five favorable checks, the maximum pair counts are 0, 1, 3, 5, 8 and 12. Optimizing instead for the worst single outage gives 0, 0, 1, 2, 2 and 4 surviving pairs. These are conditional planning bounds. An unfavorable limit, shared infrastructure or unavailable quota can change the usable choices.
