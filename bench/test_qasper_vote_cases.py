@@ -379,7 +379,7 @@ class BoundedBatchesTest(unittest.TestCase):
 class CombinedHandoffTest(unittest.TestCase):
     def single_question_cli(self, folder, passage="One case."):
         papers = {"p": {"qas": [{"question_id": "q", "question": "Which case?"}],
-                        "full_text": [{"paragraphs": [passage]}]}}
+                        "full_text": [{"section_name": "Intro", "paragraphs": [passage]}]}}
         path = Path(folder) / "qasper.tar.gz"
         data = json.dumps(papers).encode()
         with tarfile.open(path, "w:gz") as archive:
@@ -397,6 +397,22 @@ class CombinedHandoffTest(unittest.TestCase):
             self.assertEqual(batch, [one, one])
             bad = subprocess.run(cli + ["--read-passages", key, "p/S1P2"], capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
+    def test_passage_reply_byte_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder, "quote\n\u96ea")
+            for mode in (["--read-passage", "p/S1P1"], ["--read-passages", "p/S1P1", "p/S1P1"],
+                         ["--section-passages", "p", "S1"]):
+                plain = json.loads(subprocess.check_output(cli + mode))
+                payload = (json.dumps(plain) + "\n").encode()
+                capped = cli + mode + ["--max-reply-bytes"]
+                self.assertEqual(subprocess.check_output(capped + [str(len(payload))]), payload)
+                short = subprocess.run(capped + [str(len(payload) - 1)], capture_output=True)
+                self.assertEqual((short.returncode, short.stdout), (2, b""))
+                self.assertIn(f"requires {len(payload)} bytes".encode(), short.stderr)
+            for args in (["--max-reply-bytes", "10"], ["--read-passage", "p/S1P1", "--max-reply-bytes", "-1"]):
+                result = subprocess.run(cli + args, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_archive_pin_rejects_reused_coordinates(self):
         with tempfile.TemporaryDirectory() as folder:

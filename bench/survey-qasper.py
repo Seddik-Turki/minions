@@ -2141,6 +2141,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="Verify the compressed Qasper archive before reading it")
+    parser.add_argument("--max-reply-bytes", type=int, metavar="N",
+                        help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
@@ -2271,6 +2273,9 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.max_reply_bytes is not None:
+        if args.max_reply_bytes < 0 or not (args.section_passages or args.read_passage is not None or args.read_passages):
+            parser.error("--max-reply-bytes requires a nonnegative cap and a source passage or section lookup")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
             parser.error("--expect-archive-sha256 requires 64 hexadecimal digits")
@@ -2454,7 +2459,13 @@ if __name__ == "__main__":
                 result = section_passages(papers, *args.section_passages)
             else:
                 result = read_passage(papers, args.read_passage)
-            print(json.dumps(result))
+            if args.max_reply_bytes is None:
+                print(json.dumps(result))
+            else:
+                payload = (json.dumps(result) + "\n").encode("utf-8")
+                if len(payload) > args.max_reply_bytes:
+                    raise ValueError(f"Reply requires {len(payload)} bytes (limit {args.max_reply_bytes})")
+                sys.stdout.buffer.write(payload)
         except ValueError as error:
             parser.error(str(error))
         sys.exit(0)

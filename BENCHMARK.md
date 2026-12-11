@@ -87458,3 +87458,29 @@ assert rows == [(119,101338,23374,468), (117,100095,23093,468), (2,916,244,123),
                 (1,552,159,159), (2,1916,459,231), (1,1037,263,263)]
 print(rows)
 ```
+
+#### Which individual QASPER citations fit a worker's reply budget?
+
+The 20,221 addressable paragraph positions include blanks. A single `--read-passage` reply fits 512 bytes at 12,170 positions, 1,024 bytes at 18,657, and 4,096 bytes at 20,219. The largest, `1901.05415/S12P2`, requires 19,051 bytes. Retrying that paragraph on its own still exceeds a 4 KiB limit.
+
+Use `--max-reply-bytes N` with `--read-passage`, `--read-passages` or `--section-passages` to check the complete serialized JSON reply, including its final LF. An oversized reply exits 2 with the required size on stderr and empty stdout. The budget applies to emitted bytes. Loading the archive still requires memory.
+
+```python
+import hashlib, json, os, tarfile
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+sizes = {}
+for pid, paper in papers.items():
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            key = f"{pid}/S{s}P{p}"
+            sizes[key] = len((json.dumps({"id": key, "text": text}) + "\n").encode())
+print(len(sizes), [sum(n <= cap for n in sizes.values()) for cap in [512, 1024, 4096]])
+largest = max(sizes, key=sizes.get)
+print(largest, sizes[largest])
+assert len(sizes) == 20221 and sizes[largest] == 19051
+assert [sum(n <= c for n in sizes.values()) for c in (512, 1024, 4096)] == [12170, 18657, 20219]
+```
