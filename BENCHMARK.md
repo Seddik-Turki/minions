@@ -101981,3 +101981,58 @@ assert counts == {"reused":20900, "rebuilt":2200, "new":275, "same-slot body mat
 Run `python bench/plan-export-rebuilds.py old.json new.json --window 7` on two manifests from `plan-csv-date-reads.py --daily-digests`. The command returns a reusable count and an ordered list of ISO start dates to build for the new interval. It assumes every complete old window of the same width was cached with the same export settings. A header or date-field change schedules every complete new window. A change in the source file digest alone permits reuse when the dates and their daily digests agree. A period shorter than the window produces an empty queue. The comparison matched every start date obtained by hashing full exports across the 275 shifted-period trials above.
 
 If a worker stopped before filling its cache, add `--cached-starts available.json`. Supply a JSON array of start dates whose old exports are actually available for this snapshot, width and export configuration. An empty array rebuilds every new export. Dates outside the complete old windows and repeated dates are rejected. In the shifted-period replay, withholding each of the 84 old exports in turn across all 275 shifts gave 23,100 partial-cache trials. In 20,900 trials the missing report added one rebuild. In the remaining 2,200 it had already changed or expired. All queues matched the available source-output hashes.
+
+## How many source bytes does the eight-export rebuild queue need?
+
+In each of the 275 shifted-dashboard trials above, the eight requested exports contain 56 date occurrences but only 20 distinct dates. Seven overlapping exports around the late arrival cover 13 dates. The newest export covers seven more. With an empty worker cache at the start of each trial, fetching each required date once used **506,505,266 bytes** across all trials. Reading each export independently would fetch **1,418,697,312 bytes**. Fetching every date between the earliest and latest required date used 531,835,197 bytes, including one unneeded day per trial.
+
+The replay coalesces required dates when their source byte ranges touch, then reconstructs each export in calendar order. It issued 568 seek-and-read operations and verified all 2,200 resulting bodies against full rebuild hashes. These are source-data measurements for the pinned, indexed CSV, excluding manifest generation and output delivery. Sharing a source read still requires making the relevant records available to every export that uses them.
+
+Continue the snapshot and shifted-period replays above.
+
+```python
+from collections import Counter
+from itertools import groupby
+
+physical_spans = {}
+cursor = len(header)
+for day, group in groupby(raw.splitlines(keepends=True)[1:],
+                          key=lambda row: date(*map(int, row.split(b",", 4)[1:4]))):
+    end = cursor + sum(map(len, group))
+    assert day not in physical_spans
+    physical_spans[day] = (cursor, end)
+    cursor = end
+totals = Counter()
+with Path(sys.argv[1]).open("rb") as stream:
+    for first in range(len(base)-period):
+        late = first+period-14
+        starts = [*range(late-width+1, late+1), first+exports]
+        needed = sorted({i for s in starts for i in range(s,s+width)})
+        assert len(needed) == 20
+        runs = []
+        for i in needed:
+            a,b = physical_spans[dates[i]]
+            if runs and runs[-1][1] == a:
+                runs[-1][1] = b
+                runs[-1][2].append(i)
+            else:
+                runs.append([a,b,[i]])
+        payload = {}
+        for a,b,indices in runs:
+            stream.seek(a)
+            data = stream.read(b-a)
+            assert len(data) == b-a
+            totals["shared bytes"] += len(data)
+            for i in indices:
+                lo,hi = physical_spans[dates[i]]
+                payload[i] = data[lo-a:hi-a]
+        for start in starts:
+            body = b"".join(payload[i] for i in range(start,start+width))
+            assert sha256(body).digest() == full_hash[start]
+            totals["independent bytes"] += len(body)
+        totals["shared reads"] += len(runs)
+        totals["span bytes"] += sum(map(len,base[needed[0]:needed[-1]+1]))
+print(totals)
+assert totals == {"independent bytes":1418697312, "span bytes":531835197,
+                  "shared bytes":506505266, "shared reads":568}
+```
