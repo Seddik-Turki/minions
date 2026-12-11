@@ -104485,3 +104485,64 @@ for release, pin in pins.items():
 print(counts, examples)
 assert counts == Counter({"different name":1481, "parameters differ":9, "tree differs":7, "same tree":7})
 ```
+
+## Can rounded magnitudes select the three daily events a reviewer should see?
+
+For each UTC event date and reporting network in the pinned USGS extract, select up to three events by magnitude, breaking exact ties by ascending event ID. Rounding to a whole magnitude before ranking changed the selected set in **314 of 414 assignments**, displacing 507 selected event occurrences. On January 2 in network `us`, two magnitude-5 events lost their places to events of magnitudes 4.6 and 4.9 when all four displayed as 5.
+
+| Display unit | Assignments with wrong provisional set | Displaced events | Assignments with a tie straddling the last slot | Readings in those ties | Readings reopened with changed-value flags |
+|---|---:|---:|---:|---:|---:|
+| Tenth | 0 | 0 | 123 | 338 | 0 |
+| Whole unit | 314 | 507 | 343 | 3,750 | 3,368 |
+
+A coordinator can accept every event strictly above the displayed cutoff. If all events tied at the cutoff fit, their order has no effect on membership. Otherwise, reopen the tied readings and fill the remaining slots using exact magnitude and event ID. If workers previously recorded which values changed during rounding, the coordinator only needs exact readings for flagged members of that tie. At tenth precision none of the 338 readings in split ties had changed, so those flags certified all the selected sets without rereading any values. This is a result for this snapshot and tie rule. The table measures membership and source reads; it does not measure token costs or certify ordering inside the selected set.
+
+Run with the pinned CSV as the first argument:
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+groups = defaultdict(dict)
+with path.open(encoding="utf8", newline="") as source:
+    for row in csv.DictReader(source):
+        group = groups[row["time"][:10], row["net"]]
+        assert row["id"] not in group
+        group[row["id"]] = Decimal(row["mag"])
+for unit in ("0.1", "1"):
+    counts, first = Counter(), None
+    for key, values in sorted(groups.items()):
+        display = {e:v.quantize(Decimal(unit), rounding=ROUND_HALF_EVEN) for e,v in values.items()}
+        def top(scores, limit):
+            return sorted(scores, key=lambda e:(-scores[e],e))[:limit]
+        expected = set(top(values,3))
+        provisional = set(top(display,3))
+        counts["wrong groups"] += provisional != expected
+        counts["displaced"] += len(expected - provisional)
+        if first is None and expected != provisional:
+            first = key, [(e,str(values[e])) for e in sorted(expected - provisional)], [(e,str(values[e])) for e in sorted(provisional - expected)]
+        boundary = min(display[e] for e in provisional)
+        above = {e for e in values if display[e] > boundary}
+        tied = {e for e in values if display[e] == boundary}
+        slots = len(provisional) - len(above)
+        if len(tied) == slots:
+            actual = above | tied
+        else:
+            counts["split groups"] += 1
+            counts["reopen"] += len(tied)
+            changed = {e for e in tied if values[e] != display[e]}
+            counts["flagged groups"] += bool(changed)
+            counts["flagged reads"] += len(changed)
+            scores = {e:values[e] if e in changed else display[e] for e in tied}
+            actual = above | set(top(scores,slots))
+        assert actual == expected
+    print(unit, counts, first)
+    fields = ("wrong groups","displaced","split groups","reopen","flagged groups","flagged reads")
+    expected_counts = {"0.1": (0,0,123,338,0,0), "1": (314,507,343,3750,343,3368)}
+    assert tuple(counts[f] for f in fields) == expected_counts[unit]
+assert len(groups) == 414 and sum(map(len,groups.values())) == 6397
+```
