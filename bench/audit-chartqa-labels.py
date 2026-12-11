@@ -34,8 +34,13 @@ def audit(paths):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("annotations", type=Path, nargs="+", help="annotation files sharing the same image directory")
+    parser.add_argument("--blind-review", action="store_true",
+                        help="export only the image and question for each conflict, withholding reference labels")
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(args.annotations), separators=(",", ":")))
+        report = audit(args.annotations)
+        if args.blind_review:
+            report = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
+        print(json.dumps(report, separators=(",", ":")))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

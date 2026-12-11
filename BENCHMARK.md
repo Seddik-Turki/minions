@@ -94119,3 +94119,9 @@ for split, digests in pins.items():
     assert observed == {"train": (0,44,25,1), "val": (0,2,2,0), "test": (0,0,0,0)}[split]
     print(split, observed)
 ```
+
+#### How many charts must a blind reviewer open for the label conflicts?
+
+The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
+
+From the package root, run `python bench/audit-chartqa-labels.py --blind-review train_human.json train_augmented.json` to export just the image and question for each assignment. Supply the corresponding chart from that split to the reviewer. Keep the default audit report on the coordinator so it can compare each independent answer with every original annotation using the exact image/question pair. Keep split queues separate because filenames are local to each split.
