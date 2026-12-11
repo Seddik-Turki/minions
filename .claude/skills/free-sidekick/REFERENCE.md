@@ -691,6 +691,16 @@ When several tickets ask what changed in the same file, group them by full path 
 
 As replies arrive, use the job ID to recover the comparison, check the finding against its diff, then attach it to the associated tickets. Keep tickets open for missing or unverified replies. A path can identify several comparisons: in the pip replay, keeping the last reply per path attached the wrong diff to seven of 32 tickets. [Release ticket replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/how-many-tokens-does-grouping-repeated-wheel-diffs-save)
 
+### Reopening a Python definition in a revised wheel
+
+Give the worker both wheel versions, the original member path, the one-based line of the `def` or `async def`, and the SHA-256 of that member's uncompressed bytes. From the Minions package root, with the two wheels alongside it, this command reopens a pip 20.0 citation in pip 20.1.
+
+```sh
+python bench/locate-wheel-definition.py pip-20.0-py2.py3-none-any.whl pip-20.1-py2.py3-none-any.whl pip/_internal/cli/base_command.py 101 --same-file --expect-source-sha256 bfaca5e57351ab27bc053f5ea7cc2fa4cbba97294ffc7bba0fde6bfc7a9ba5b4
+```
+
+The result places `Command.main` at line 110. Line 101 now starts `Command.run`. Ask the worker to reopen the returned path and line and verify the original claim there. If the file moved, omit `--same-file` to search other Python files under the same top-level package. When several matches survive, use the enclosing class and the calling context to distinguish them. For an implementation review, `--include-docstring-changes` also returns candidates labeled `outer-docstring-only`; read the changed text if the claim concerns documentation.
+
 ### Counting migration regressions
 
 Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
