@@ -2115,6 +2115,8 @@ test('keys set-account saves only the Cloudflare account ID, and doctor names th
   assert.equal(await readFile(keyFiles[0],'utf8'),'sentinel-dpapi');
   assert.equal(await readFile(keyFiles[1],'utf8'),'{"groq":"sentinel"}');
 
+  // Remove the deliberately invalid preservation sentinel to exercise a genuinely absent key.
+  await rm(keyFiles[0]);
   // Account only, then both.
   const accountOnly=cli(['doctor','--workspace',home]);
   assert.match(accountOnly.stdout,/Cloudflare Workers AI: account ID found, key missing/);
