@@ -38,6 +38,21 @@ if (process.env.GITHUB_STEP_SUMMARY) {
       if (changes.length) lines.push('');
     }
   }
+  const hostsByModel = catalog => new Map(catalog.openRouterFreeEndpoints.map(row => [row.model, new Set(row.providers)]));
+  const oldHosts = hostsByModel(previous);
+  const newHosts = hostsByModel(snapshot);
+  lines.push('### OpenRouter model availability by host', '');
+  for (const [label, current, other] of [['Added', newHosts, oldHosts], ['Removed', oldHosts, newHosts]]) {
+    const changes = [];
+    for (const model of [...current.keys()].sort()) {
+      for (const host of [...current.get(model)].sort()) {
+        if (!other.get(model)?.has(host)) changes.push(JSON.stringify([model, host]));
+      }
+    }
+    lines.push(`${label} model/host pairs (${changes.length})`, '');
+    for (const pair of changes) lines.push('    ' + pair);
+    if (changes.length) lines.push('');
+  }
   await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 }
 await writeFile(catalogFile, JSON.stringify(snapshot, null, 2) + '\n');

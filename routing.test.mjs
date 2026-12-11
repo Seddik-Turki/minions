@@ -1887,7 +1887,8 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
     else process.env.GITHUB_STEP_SUMMARY = previous;
   });
   await writeFile(file, JSON.stringify({
-    openRouterFreeEndpoints: [{providers: ['before-host', 'steady']}],
+    openRouterFreeEndpoints: [{model: 'fixture/test:free', providers: ['before-host']},
+      {model: 'fixture/old:free', providers: ['steady']}],
     candidatesRequiringAccessVerification: {'before-candidate': {}}
   }));
   const listing = {pricing: {prompt: '0', completion: '0'}, supported_parameters: ['tools']};
@@ -1913,7 +1914,10 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
     ['Added', 'after-candidate'], ['Removed', 'before-candidate']]) {
     assert.ok(first.includes(action + ' (1)\n\n    ' + JSON.stringify(name) + '\n'));
   }
-  assert.ok(!first.includes('steady'));
+  const [providerChanges, modelChanges] = first.split('### OpenRouter model availability by host');
+  assert.ok(!providerChanges.includes('steady'));
+  assert.ok(modelChanges.includes('Added model/host pairs (2)\n\n    ["fixture/test:free","after-host"]\n    ["fixture/test:free","steady"]'));
+  assert.ok(modelChanges.includes('Removed model/host pairs (2)\n\n    ["fixture/old:free","steady"]\n    ["fixture/test:free","before-host"]'));
   const published = await readFile(file, 'utf8');
   assert.deepEqual(JSON.parse(published).openRouterFreeEndpoints[0].providers, ['after-host', 'steady']);
   await writeFile(summary, '');
@@ -1921,6 +1925,8 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   const unchanged = await readFile(summary, 'utf8');
   assert.equal(unchanged.match(/Added \(0\)/g)?.length, 2);
   assert.equal(unchanged.match(/Removed \(0\)/g)?.length, 2);
+  assert.ok(unchanged.includes('Added model/host pairs (0)'));
+  assert.ok(unchanged.includes('Removed model/host pairs (0)'));
   endpointStatus = 503;
   await assert.rejects(import(script + '?incomplete'), /Incomplete OpenRouter endpoint lookup/);
   assert.equal(await readFile(file, 'utf8'), published);
