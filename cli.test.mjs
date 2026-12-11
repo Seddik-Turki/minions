@@ -235,6 +235,35 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   }
 });
 
+test('npm-lock distinguishes declarations from recorded install locations', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'minions-npm-lock-'));
+  t.after(() => rm(cwd, {recursive:true, force:true}));
+  const name = '@demo/linux-x64';
+  const packages = {
+    '': {},
+    'node_modules/tool': {optionalDependencies:{[name]:'1'}},
+    ['node_modules/' + name]: {version:'1', optional:true},
+    ['workspaces/app/node_modules/' + name]: {link:true},
+    ['workspaces/' + name]: {version:'2'}
+  };
+  const check = (...args) => spawnSync(process.execPath, [bin, 'npm-lock', name, ...args], {cwd, env, encoding:'utf8'});
+  const file = path.join(cwd, 'package-lock.json');
+  await writeFile(file, JSON.stringify({lockfileVersion:3, packages}));
+  let result = check();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {package:name, optionalDeclarations:1, recordedLocations:2, linkedLocations:1});
+  delete packages['node_modules/' + name];
+  delete packages['workspaces/app/node_modules/' + name];
+  await writeFile(file, JSON.stringify({lockfileVersion:2, packages, dependencies:{[name]:{version:'1'}}}));
+  result = check('package-lock.json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {package:name, optionalDeclarations:1, recordedLocations:0, linkedLocations:0});
+  await writeFile(file, JSON.stringify({lockfileVersion:1, dependencies:{}}));
+  result = check();
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+});
+
 test('compose-env reports only the requested service variable state',()=>{
   const run=(input,key='TOKEN',service='api')=>spawnSync(process.execPath,[bin,'compose-env',service,key],{input,encoding:'utf8'});
   const secret='private-fixture-value';
