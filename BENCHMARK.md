@@ -55561,6 +55561,81 @@ assert results == {"win32": (34, 7), "darwin": (15, 7), "linux": (9, 7),
 assert missing == {(("fractions.pyi", "Fraction", "__new__"), 34)}
 ```
 
+#### Does typeshed's module lifetime change the minimum review matrix?
+
+A worker targeting Linux and Python 3.12 would queue 1,964 overload locations by checking enclosing conditions alone. Applying the bundled `stdlib/VERSIONS` file removes 145 of them, leaving **1,819**. Of those removed, 65 are in `distutils/dist.pyi` and 49 in `distutils/cmd.pyi`. The submodules inherit the version cutoff of their parent. At the other end of the range, Python 3.8 excludes two `graphlib.TopologicalSorter.__init__` declarations because the module starts at 3.9.
+
+| Python target | Locations removed on Windows | macOS | Linux |
+|---|---:|---:|---:|
+| 3.8 and 3.9, each | 4 | 4 | 4 |
+| 3.10 and 3.11, each | 2 | 2 | 2 |
+| 3.12 | 143 | 145 | 145 |
+| 3.13 and 3.14, each | 157 | 159 | 161 |
+
+All 2,255 locations remain reachable somewhere in the 21-target matrix. Eight configurations still suffice, but **150 of the original 810 minimum plans lose coverage**. The 660 remaining plans cover every location under both filters. This check applies the metadata's inclusive ranges and nearest listed parent. It does not execute imports or check third-party replacements for removed standard-library modules.
+
+Continue the branch-selection replay with its `targets` and pinned `root`:
+
+```python
+from functools import lru_cache
+
+metadata = (root / "VERSIONS").read_bytes()
+print(hashlib.sha256(metadata).hexdigest())
+ranges = {}
+for line in metadata.decode().splitlines():
+    entry = line.split("#", 1)[0].strip()
+    if entry:
+        module, interval = entry.split(": ")
+        low, high = interval.split("-")
+        ranges[module] = tuple(map(int, low.split("."))), tuple(map(int, high.split("."))) if high else None
+
+@lru_cache(maxsize=None)
+def interval_for(member):
+    parts = member.removesuffix(".pyi").split("/")
+    if parts[-1] == "__init__":
+        parts.pop()
+    while parts:
+        key = ".".join(parts)
+        if key in ranges:
+            return ranges[key]
+        parts.pop()
+    raise ValueError(member)
+
+eligible = {}
+for (minor, platform), rows in targets.items():
+    current = set()
+    for key, line in rows:
+        low, high = interval_for(key[0])
+        if low <= (3, minor) and (high is None or (3, minor) <= high):
+            current.add((key, line))
+    eligible[minor, platform] = current
+losses = [tuple(len(targets[m, p] - eligible[m, p]) for p in ("win32", "darwin", "linux"))
+          for m in range(8, 15)]
+print(losses)
+never = set.union(*targets.values()) - set.union(*eligible.values())
+print(len(never), sorted(never)[:6])
+assert hashlib.sha256(metadata).hexdigest() == "f9a6adbc834110cadddb4ba9151fbec9a82645d414e09f0f9d642af52d61a719"
+assert losses == [(4, 4, 4)] * 2 + [(2, 2, 2)] * 2 + [(143, 145, 145)] + [(157, 159, 161)] * 2
+assert not never
+from itertools import combinations
+locations = sorted(set.union(*eligible.values()))
+index = {r: i for i, r in enumerate(locations)}
+bits = {t: sum(1 << index[r] for r in rows) for t, rows in eligible.items()}
+full = (1 << len(locations)) - 1
+def covers(plan):
+    seen = 0
+    for t in plan:
+        seen |= bits[t]
+    return seen == full
+
+for width in range(1, len(bits) + 1):
+    complete = [plan for plan in combinations(bits, width) if covers(plan)]
+    if complete:
+        print(width, len(complete), complete[0])
+        break
+assert width == 8 and len(complete) == 660
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
