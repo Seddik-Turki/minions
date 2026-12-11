@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 
 // UTF-8 PO text. A field can continue across several physical lines.
 function decodeLiteral(literal, line) {
-  if (!/^"(?:[^"\\\x00-\x1f]|\\.)*"$/.test(literal)) throw Error('Invalid PO string at line '+line);
+  if (!/^"(?:[^"\\\x00-\x08\x0a-\x1f]|\\.)*"$/.test(literal)) throw Error('Invalid PO string at line '+line);
   // Preserve C escape semantics, including byte escapes in UTF-8 messages.
   const chunks = [];
   const escapes = {a:7,b:8,t:9,n:10,v:11,f:12,r:13,'"':34,"'":39,'?':63,'\\':92};

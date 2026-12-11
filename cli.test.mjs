@@ -279,6 +279,13 @@ test('po-entry selects one active gettext message with context and plural citati
   assert.deepEqual(packet.comments,[{line:5,text:'#: src/menu.js:10'},{line:6,text:'#, fuzzy'}]);
   assert.doesNotMatch(result.stdout,/obsolete|private-neighbor/);
   assert.equal(JSON.parse(run('thing','--no-context').stdout).fields.msgstr.text,'plain');
+  await writeFile(file,'msgid "Open"\nmsgstr "Open\tCtrl+O"\nmsgid "Save"\nmsgstr "Enregistrer"');
+  const withTab=JSON.parse(run('Open').stdout);
+  assert.deepEqual(withTab.fields.msgstr,{line:2,endLine:2,text:'Open\tCtrl+O'});
+  const afterTab=run('Save');
+  assert.equal(afterTab.status,0,afterTab.stderr);
+  assert.equal(JSON.parse(afterTab.stdout).fields.msgstr.line,4);
+  assert.doesNotMatch(afterTab.stdout,/Ctrl\+O/);
   for (const invalid of ['msgstr "private"\nmsgid "thing"', 'msgid "thing"\nmsgstr[0] "private"',
     'msgid "thing"\nmsgid_plural "things"\nmsgstr "private"']) {
     await writeFile(file,invalid);
