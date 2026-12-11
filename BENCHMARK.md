@@ -85342,3 +85342,49 @@ for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=Tr
 assert rounds == {1: 516, 2: 202}
 print(rounds)
 ```
+
+#### Can a replacement worker fill an old gap with a different reply cap?
+
+Pass both ends of a coordinator-reported gap to `--read-notice VERSION DIGEST --notice-offset START --notice-end END --max-reply-bytes CAP`. The exclusive end is a Unicode code-point offset. The worker returns the longest prefix of that gap which fits the byte cap, keeping the original notice length in the reply. If the returned end is short of the requested end, continue there. When the coordinator has no surviving chunks and the end is unknown, omit `--notice-end`.
+
+With each of the 236 original 2 KiB chunks withheld separately, a 1 KiB replacement cap recovered all notices in 660 replies (549,933 bytes). A 4 KiB cap took 236 replies (454,223 bytes). At either cap, omitting the end bound would cross into a surviving chunk in 202 of the 236 scenarios. The other 34 gaps ended at the end of the notice. Retrying with the larger cap saved 424 requests across the scenarios. The counts cover replacement replies only, and both caps leave room for the required metadata in this corpus.
+
+Continue the preceding recovery replay with:
+
+```python
+for cap in (1024, 4096):
+    counts = Counter()
+    for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=True):
+        for digest in sorted({m["sha256"] for m in row["members"]}):
+            reply = survey["read_notice_body"](wheel, digest)
+            if len(survey["compact_json_line"](reply)) <= 2048:
+                continue
+            parts = []
+            offset = 0
+            while offset < len(reply["text"]):
+                p = json.loads(survey["notice_chunk_body"](reply, offset, 2048))
+                parts.append(p)
+                offset = p["end"]
+            assignment = {k: reply[k] for k in ("wheel", "sha256", "paths")}
+            for i in range(len(parts)):
+                saved = parts[:i] + parts[i+1:]
+                while True:
+                    report = recover(assignment, saved, include_missing_ranges=True)
+                    if report["complete"]:
+                        assert report["text"] == reply["text"]
+                        break
+                    (start, end), = report["missingRanges"]
+                    unrestricted = json.loads(survey["notice_chunk_body"](reply, start, cap))
+                    counts["overlaps"] += unrestricted["end"] > end
+                    raw = survey["notice_chunk_body"](reply, start, cap, end)
+                    p = json.loads(raw)
+                    assert len(raw) <= cap and start < p["end"] <= end
+                    saved.append(p)
+                    counts["requests"] += 1
+                    counts["bytes"] += len(raw)
+                counts["cases"] += 1
+    print(cap, counts)
+    expected = (660, 549933) if cap == 1024 else (236, 454223)
+    assert (counts["requests"], counts["bytes"]) == expected
+    assert counts["cases"] == 236 and counts["overlaps"] == 202
+```

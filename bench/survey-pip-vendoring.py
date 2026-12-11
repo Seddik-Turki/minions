@@ -2188,7 +2188,7 @@ def notice_reply(archive, wheel, digest, paths):
     return {"wheel": wheel.name, "sha256": digest, "paths": paths, "text": data.decode("utf-8")}
 
 
-def notice_chunk_body(notice, offset, limit):
+def notice_chunk_body(notice, offset, limit, stop=None):
     text = notice["text"]
     if not 0 <= offset <= len(text):
         raise ValueError(f"notice offset must be between 0 and {len(text)} Unicode code points")
@@ -2198,7 +2198,11 @@ def notice_chunk_body(notice, offset, limit):
         return compact_json_line({**notice, "start": offset, "end": end, "total": len(text),
                                   "text": text[offset:end]})
 
-    return fit_prefix(prefix, len(text) - offset, limit)
+    if stop is None:
+        stop = len(text)
+    if not offset <= stop <= len(text) or (stop == offset and offset != len(text)):
+        raise ValueError("notice end must follow the offset and stay within the notice (equal allowed at EOF)")
+    return fit_prefix(prefix, stop - offset, limit)
 
 
 def notice_texts(wheels):
@@ -2845,6 +2849,8 @@ if __name__ == "__main__":
                         help="with --group-notice-reviews, plan raw body fetches retaining N releases")
     parser.add_argument("--notice-reply-sizes", action="store_true",
                         help="with --group-notice-reviews --release, include each full compact reply size in bytes (null with replySizeError for non-UTF-8 text)")
+    parser.add_argument("--notice-end", type=int, metavar="N",
+                        help="with --notice-offset, stop at or before exclusive Unicode code point N")
     parser.add_argument("--notice-offset", type=int, metavar="N",
                         help="with --read-notice and --max-reply-bytes, fit a chunk from zero-based Unicode code point N")
     parser.add_argument("--fit-span", action="store_true",
@@ -2855,6 +2861,8 @@ if __name__ == "__main__":
         parser.error("--retention-releases requires --group-notice-reviews, the complete corpus and N >= 0")
     if args.notice_reply_sizes and (args.compare is not group_notice_reviews or args.release is None):
         parser.error("--notice-reply-sizes requires --group-notice-reviews and --release")
+    if args.notice_end is not None and args.notice_offset is None:
+        parser.error("--notice-end requires --notice-offset")
     if args.notice_offset is not None and (not args.read_notice or args.max_reply_bytes is None):
         parser.error("--notice-offset requires --read-notice and --max-reply-bytes")
     if args.fit_span and (args.max_reply_bytes is None or not args.python_source_span):
@@ -3142,7 +3150,7 @@ if __name__ == "__main__":
     elif args.max_reply_bytes is not None:
         try:
             if args.notice_offset is not None:
-                body = notice_chunk_body(result, args.notice_offset, args.max_reply_bytes)
+                body = notice_chunk_body(result, args.notice_offset, args.max_reply_bytes, args.notice_end)
             elif args.fit_span:
                 body = fitted_span_body(result, args.max_reply_bytes)
             else:

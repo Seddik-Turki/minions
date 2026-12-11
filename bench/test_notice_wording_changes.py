@@ -54,6 +54,9 @@ class NoticeWordingTest(unittest.TestCase):
                          "text": notice["text"][start:end]}
                 body = survey["compact_json_line"](value)
                 self.assertEqual(chunk(notice, start, len(body)), body)
+                self.assertEqual(chunk(notice, start, 8192, end), body)
+                if start + 1 < end:
+                    self.assertLess(json.loads(chunk(notice, start, len(body) - 1, end))["end"], end)
                 if end > start + 1:
                     smaller = chunk(notice, start, len(body) - 1)
                     self.assertEqual(json.loads(smaller)["end"], end - 1)
@@ -61,6 +64,10 @@ class NoticeWordingTest(unittest.TestCase):
         self.assertEqual(json.loads(chunk(notice, eof, 1024))["text"], "")
         with self.assertRaises(ValueError):
             chunk(notice, eof + 1, 1024)
+        for stop in (0, -1, eof + 1):
+            with self.assertRaises(ValueError):
+                chunk(notice, 0, 1024, stop)
+        self.assertEqual(chunk(notice, eof, 1024, eof), chunk(notice, eof, 1024))
 
     def test_stable_count_can_hide_four_distinct_changes(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["notice_wording_changes"]
