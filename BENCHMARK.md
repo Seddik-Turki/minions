@@ -86611,3 +86611,45 @@ assert offsets == {"comparable": 163356, "old line wrong": 98600,
 assert objects == {"matched": 3845, "has residual error": 82}
 assert example == ("_pydatetime.pyc", "date.__repr__", 4, "LOAD_CONST", 1026, 0, 1022)
 ```
+
+#### Can a worker relocate a saved line without the old instruction offset?
+
+For the matched code objects with identical instruction bytes above, group all disassembled offsets carrying the same old source start line within the same object. Keep every corresponding target line, including any missing value. On these Python 3.12.0 and 3.12.1 archives, **all 36,775 distinct module/object/line citations had exactly one concrete target line**. Of those, 14,679 stayed on the old line and 22,096 moved. Even after pooling the eligible code objects by module and old line, all 33,481 resulting groups had one target. This last count only covers objects that already passed the matching and instruction-equality checks; a bare file and line cannot establish that eligibility.
+
+A worker can therefore check the set of possible target lines before asking for an offset. The corpus result is conditional. In a compiled control, moving the literal in `return x + 1` to the following line preserves the instruction bytes but splits old line 2 between new lines 2 and 3. Offset 2 (`LOAD_FAST`) stays on line 2, while offset 4 (`LOAD_CONST`) moves to line 3. Here a line-only reply should return both candidates or request the original offset.
+
+Continue the pinned CPython 3.12 compiled-module replay. The control compiles two local strings without executing them.
+
+```python
+from collections import defaultdict
+targets = defaultdict(set)
+file_targets = defaultdict(set)
+for module in changed:
+    left, right = blocks(old[module]), blocks(new[module])
+    for key in left.keys() & right.keys():
+        a, b = left[key], right[key]
+        if a.co_code != b.co_code:
+            continue
+        for x, y in zip(dis.get_instructions(a), dis.get_instructions(b), strict=True):
+            assert x.offset == y.offset
+            before, after = x.positions.lineno, y.positions.lineno
+            if before is not None:
+                targets[module, key, before].add(after)
+                file_targets[module, before].add(after)
+
+assert all(len(lines) == 1 and None not in lines for lines in targets.values())
+unchanged = sum(lines == {before} for (_, _, before), lines in targets.items())
+print(len(targets), unchanged, len(file_targets), Counter(map(len, file_targets.values())))
+sources = ["def f(x):\n    return x + 1\n",
+           "def f(x):\n    return (x\n            + 1)\n"]
+a, b = [compile(s, "<fixture>", "exec").co_consts[0] for s in sources]
+assert a.co_code == b.co_code
+pairs = [(x.offset, x.opname, y.positions.lineno)
+         for x,y in zip(dis.get_instructions(a), dis.get_instructions(b), strict=True)
+         if x.positions.lineno == 2]
+print(pairs)
+assert (len(targets), unchanged, len(file_targets)) == (36775, 14679, 33481)
+assert all(len(lines) == 1 for lines in file_targets.values())
+assert {line for _, _, line in pairs} == {2, 3}
+assert (2, "LOAD_FAST", 2) in pairs and (4, "LOAD_CONST", 3) in pairs
+```
