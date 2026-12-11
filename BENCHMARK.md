@@ -55411,6 +55411,60 @@ assert len(plans) == 810 and len(greedy) == 8
 assert (("_ctypes.pyi", "_CField", "__get__"), 203) not in targets[13, "darwin"]
 ```
 
+#### How many target reviews retain full coverage after one worker goes offline?
+
+With one worker per distinct target and no reassignment, **16 targets are necessary and sufficient** to keep all 2,255 overload locations covered after any single worker loss. A concrete plan runs Windows and macOS for Python 3.8 through 3.14, plus Linux for 3.13 and 3.14. Removing each target in turn leaves the full union. The search below rules out every smaller plan by requiring each location to occur in at least two selected targets.
+
+A smaller budget permits partial results. Among the 810 eight-target plans with full healthy coverage, 486 retain at least 2,220 locations in their worst outage, the best guarantee at that width among those plans. For the eight-target example in the preceding section, the best ninth target is Python 3.8 on either macOS or Linux. It raises worst-outage coverage from 2,220 to 2,234, leaving 21 locations for follow-up. Checking all 6,318 distinct one-target extensions of the 810 plans gives the same best guarantee. This last comparison covers extensions of minimum plans only.
+
+Continue the preceding replay. The final check removes each worker explicitly and compares its survivors' location set with the full roster.
+
+```python
+from collections import Counter
+def worst_surviving(plan):
+    once = twice = 0
+    for t in plan:
+        twice |= once & masks[t]
+        once |= masks[t]
+    single = once ^ twice
+    return once.bit_count() - max((single & masks[t]).bit_count() for t in plan)
+
+scores = Counter(worst_surviving(plan) for plan in plans)
+baseline = plans[0]
+extended = {t: worst_surviving((*baseline, t)) for t in targets if t not in baseline}
+candidates = {tuple(sorted((*plan, t))) for plan in plans for t in targets if t not in plan}
+nine = Counter(worst_surviving(plan) for plan in candidates)
+print(worst_surviving(baseline), min(scores), max(scores), scores[max(scores)])
+print(max(extended.values()), [t for t,v in extended.items() if v == max(extended.values())])
+print(len(candidates), max(nine), nine[max(nine)], worst_surviving(tuple(targets)))
+assert (min(scores), max(scores), scores[max(scores)]) == (2218, 2220, 486)
+assert len(candidates) == 6318 and max(nine) == 2234
+assert {t for t, score in extended.items() if score == 2234} == {(8, "darwin"), (8, "linux")}
+
+order = tuple(targets)
+full = (1 << len(universe)) - 1
+suffix = [0] * (len(order) + 1)
+for i in reversed(range(len(order))):
+    suffix[i] = suffix[i + 1] | masks[order[i]]
+def resilient(i, chosen, once, twice, budget):
+    if twice == full:
+        return chosen
+    if len(chosen) == budget or i == len(order) or twice | suffix[i] != full:
+        return None
+    t = order[i]
+    return (resilient(i + 1, (*chosen, t), once | masks[t], twice | (once & masks[t]), budget)
+            or resilient(i + 1, chosen, once, twice, budget))
+
+for budget in range(8, 22):
+    solution = resilient(0, (), 0, 0, budget)
+    if solution:
+        print(budget, solution)
+        break
+assert len(solution) == 16
+for missing in solution:
+    assert set.union(*(targets[t] for t in solution if t != missing)) == set(universe)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
