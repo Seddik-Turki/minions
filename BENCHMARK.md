@@ -88228,6 +88228,82 @@ print(dict(totals))
 assert [totals[k] for k in ("retained", "changed", "same_size", "missed", "same_lines", "same_compressed", "both")] == [10866, 3448, 7669, 251, 249, 168, 167]
 ```
 
+#### How much source must a worker return to update a same-size wheel file?
+
+For the 251 changed, same-length Python file occurrences above, the coordinator already has the previous member bytes and knows the release pair and member path. A complete reply carries the target SHA-256 and the whole new member in Base64. A patch carries both SHA-256 digests and a list of zero-based offsets with replacement bytes in Base64. One strategy sends everything between the first and last differing bytes; another sends each contiguous run of differing bytes separately.
+
+| Worker reply policy | Total UTF-8 bytes over 251 replies |
+| --- | ---: |
+| Complete member | 1,315,896 |
+| One replacement span | 112,331 |
+| Separate changed runs | 46,378 |
+| Shortest of those three bodies per member | 44,094 |
+
+Each total includes compact JSON framing and one LF per reply. Choosing per file sent **3.35%** of the complete-reply bytes. With ties resolved in table order, the worker chose a complete member 11 times, one span 199 times and separate runs 41 times. A worker can make that choice locally after reading both versions. The coordinator verified each patch's base digest before applying it and checked the target digest afterward. All 753 candidate replies reconstructed the target member exactly. These are serialized transfer sizes for the selected edits. Requests, disk reads, model tokens, and later review of the changes are outside the measurement.
+
+Run this from the repository root with the pinned wheel directory as the first argument.
+
+```python
+from base64 import b64decode, b64encode
+from collections import Counter
+from hashlib import sha256
+from itertools import groupby
+import json
+from pathlib import Path
+import runpy, sys, zipfile
+
+def encoded(data):
+    return b64encode(data).decode("ascii")
+
+def wire(packet):
+    return (json.dumps(packet, separators=(",", ":")) + "\n").encode("utf-8")
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous, sizes, winners = {}, Counter(), Counter()
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    for path in sorted(previous.keys() & current.keys()):
+        old, new = previous[path], current[path]
+        if len(old) != len(new) or old == new:
+            continue
+        base, target = sha256(old).hexdigest(), sha256(new).hexdigest()
+        runs = []
+        for changed, positions in groupby(range(len(old)), key=lambda i: old[i] != new[i]):
+            if changed:
+                indices = list(positions)
+                runs.append((indices[0], indices[-1] + 1))
+        packets = {"full": [target, encoded(new)]}
+        for strategy, spans in [("span", [(runs[0][0], runs[-1][1])]), ("runs", runs)]:
+            packets[strategy] = [base, target, [[i, encoded(new[i:j])] for i, j in spans]]
+        lengths = {}
+        for strategy, packet in packets.items():
+            body = wire(packet)
+            decoded = json.loads(body)
+            if strategy == "full":
+                digest, text = decoded
+                result = b64decode(text, validate=True)
+            else:
+                old_digest, digest, updates = decoded
+                assert sha256(old).hexdigest() == old_digest
+                result = bytearray(old)
+                for i, text in updates:
+                    data = b64decode(text, validate=True)
+                    result[i:i + len(data)] = data
+            assert sha256(result).hexdigest() == digest and result == new
+            lengths[strategy] = len(body)
+            sizes[strategy] += len(body)
+        winner = min(lengths, key=lengths.get)
+        winners[winner] += 1
+        sizes["shortest"] += lengths[winner]
+    previous = current
+print(dict(sizes), dict(winners))
+assert sizes == {"full": 1315896, "span": 112331, "runs": 46378, "shortest": 44094}
+assert winners == {"span": 199, "full": 11, "runs": 41}
+```
+
 #### How should four workers with private caches divide a wheel review?
 
 Each worker starts empty, processes its assigned wheels in release order, and can reuse exact payload contents from the two wheels it most recently processed. Every release goes to exactly one worker. Round robin and four contiguous ranges of nearly equal length give each worker the same number of releases, but round robin makes each worker skip three intervening releases. On this sequence that raises total payload bytes fetched from 74.32 MB to 121.30 MB.
