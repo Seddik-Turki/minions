@@ -85165,3 +85165,76 @@ for width in (0, 1):
     expected = (537437, 34, 342, 584314) if width == 0 else (246745, 18, 149, 270246)
     assert (wire, split, replies, capped_bytes) == expected and largest == 15049
 ```
+
+#### Can the coordinator verify chunked wheel notices after a duplicate delivery?
+
+At the 2 KiB cap, 34 release-and-digest assignments require chunks when starting each release without retained bodies. They produce 236 chunks. For each assignment, reverse the delivery order and deliver every chunk twice. All 34 original bodies can be reconstructed byte for byte. Omitting any one chunk fails verification in 236 of 236 trials. Changing only the wheel field of any one chunk also fails in 236 of 236 trials, even though the assembled text would have the right digest.
+
+The coordinator must already have the assigned wheel, digest, and sorted list of notice paths from its own inventory. It can learn the claimed total length from the replies. Offsets count Unicode code points. Accept identical retries, check that sorted ranges tile the claimed length, and hash the reconstructed UTF-8 bytes before releasing the result. On all 34 bodies a single equal-length text substitution fails the hash check, and receiving both versions of that chunk fails the duplicate check. This replay covers complete, parsed chunk objects from the preceding protocol.
+
+Run after setting up `survey`, `wheels`, `json` and `hashlib` in the 2 KiB reply replay above:
+
+```python
+def restore(expected, parts):
+    wheel, digest, paths = expected
+    total = None
+    by_start = {}
+    for part in parts:
+        if (part["wheel"], part["sha256"], part["paths"]) != expected:
+            raise ValueError("wrong assignment")
+        start, end = part["start"], part["end"]
+        if total is None:
+            total = part["total"]
+        if any(type(n) is not int for n in (start, end, part["total"])) or part["total"] != total:
+            raise ValueError("invalid chunk coordinates")
+        if not 0 <= start < end <= total or end - start != len(part["text"]):
+            raise ValueError("invalid range")
+        value = (end, part["text"])
+        if by_start.setdefault(start, value) != value:
+            raise ValueError("conflicting retry")
+    end = 0
+    texts = []
+    for start, (stop, text) in sorted(by_start.items()):
+        if start != end:
+            raise ValueError("gap or overlap")
+        texts.append(text)
+        end = stop
+    body = "".join(texts).encode()
+    if end != total or hashlib.sha256(body).hexdigest() != digest:
+        raise ValueError("incomplete or wrong body")
+    return body
+
+def rejected(expected, parts):
+    try:
+        restore(expected, parts)
+    except ValueError:
+        return True
+    return False
+
+cases = drops = substitutions = 0
+for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=True):
+    for digest in sorted({m["sha256"] for m in row["members"]}):
+        reply = survey["read_notice_body"](wheel, digest)
+        if len(survey["compact_json_line"](reply)) <= 2048:
+            continue
+        parts = []
+        offset = 0
+        while offset < len(reply["text"]):
+            part = json.loads(survey["notice_chunk_body"](reply, offset, 2048))
+            parts.append(part)
+            offset = part["end"]
+        expected = (wheel.name, digest, sorted(m["path"] for m in row["members"] if m["sha256"] == digest))
+        assert restore(expected, list(reversed(parts)) * 2) == reply["text"].encode()
+        for i, part in enumerate(parts):
+            assert rejected(expected, parts[:i] + parts[i+1:])
+            drops += 1
+            other = dict(part, wheel="other.whl")
+            assert rejected(expected, parts[:i] + [other] + parts[i+1:])
+            substitutions += 1
+        bad = dict(parts[0], text=("X" if parts[0]["text"][0] != "X" else "Y") + parts[0]["text"][1:])
+        assert rejected(expected, [bad] + parts[1:])
+        assert rejected(expected, [bad] + parts)
+        cases += 1
+assert (cases, drops, substitutions) == (34, 236, 236)
+print(cases, drops, substitutions)
+```
