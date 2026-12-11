@@ -88184,6 +88184,50 @@ assert sum(r["payloadEntries"] for r in report["wheels"]) == 12252
 assert (report["payloadReads"], report["bytesFetched"], report["peakRetainedBytes"]) == (4096,61806829,12206853)
 ```
 
+#### Can a coordinator skip a wheel source review when the file size stays the same?
+
+Across 26 adjacent upgrades of the 27 pinned pip wheels, 10,866 Python file occurrences under `pip/` retained their path. Of those, 3,448 changed bytes. A coordinator reusing the previous review whenever the path and uncompressed size matched would skip 7,669 occurrences, including **251 changed files**. Adding the ZIP compressed size still misses 168 changes. Adding the LF count instead misses 249. Checking all three measurements together misses 167.
+
+For pip 20.0 to 20.1, `pip/__init__.py` has 453 uncompressed bytes, 289 compressed bytes and 18 LF bytes in both archives. Line 7 changes the version from `20.0` to `20.1`. A size difference can put a worker's source review back in the queue; when sizes match, compare the content digest before carrying a byte-specific finding forward. This replay counts changes to file bytes, including version edits. It does not grade whether a particular prior finding remains true after an edit.
+
+Save the following script and run it from the repository root with the wheel directory as its first argument. It checks each archive pin before comparing members in release order.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys, zipfile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = {}
+totals = Counter()
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        current = {m.filename: (archive.read(m), m.compress_size)
+                   for m in archive.infolist() if m.filename.startswith("pip/") and m.filename.endswith(".py")}
+    for path in sorted(previous.keys() & current.keys()):
+        before, old_compressed = previous[path]
+        after, new_compressed = current[path]
+        totals["retained"] += 1
+        totals["changed"] += before != after
+        if len(before) == len(after):
+            totals["same_size"] += 1
+            if before != after:
+                totals["missed"] += 1
+                totals["same_lines"] += before.count(b"\n") == after.count(b"\n")
+                totals["same_compressed"] += old_compressed == new_compressed
+                if old_compressed == new_compressed and before.count(b"\n") == after.count(b"\n"):
+                    totals["both"] += 1
+                    if totals["both"] == 1:
+                        print(name, path, len(after), new_compressed, after.count(b"\n"))
+
+    previous = current
+print(dict(totals))
+assert [totals[k] for k in ("retained", "changed", "same_size", "missed", "same_lines", "same_compressed", "both")] == [10866, 3448, 7669, 251, 249, 168, 167]
+```
+
 #### How should four workers with private caches divide a wheel review?
 
 Each worker starts empty, processes its assigned wheels in release order, and can reuse exact payload contents from the two wheels it most recently processed. Every release goes to exactly one worker. Round robin and four contiguous ranges of nearly equal length give each worker the same number of releases, but round robin makes each worker skip three intervening releases. On this sequence that raises total payload bytes fetched from 74.32 MB to 121.30 MB.
