@@ -94486,3 +94486,85 @@ for width, whole_packets, partial_packets, fewer in [(1,374,254,82), (2,263,235,
     }
     print(width, dict(attachment_counts[width]))
 ```
+
+#### Which reviewed examples should a coordinator retain under a byte cap?
+
+Consider a local cache that keeps the exact UTF-8 example body with each review. Before opening Python 3.12.1, select from the distinct reviewed interactive examples in the 3.12.0 manual by ascending or descending body length, breaking ties by byte order and skipping entries too large for the remaining space. Then check every one of the 2,333 current occurrences against this fixed cache. A hit lets the coordinator link the prior content-only review to the current page and block. Each recurring occurrence counts once; no new reviews enter the cache during the measurement.
+
+| Body budget | Smallest first: retained / current hits / hit bytes | Largest first: retained / current hits / hit bytes |
+|---|---:|---:|
+| 16 KiB | 350 / 349 / 16,318 | 4 / 3 / 8,245 |
+| 64 KiB | 854 / 856 / 65,800 | 45 / 43 / 56,315 |
+| 256 KiB | 1,828 / 1,831 / 262,384 | 465 / 461 / 252,010 |
+
+At all three budgets, retaining short examples first covered more current examples **and** more bytes of current example text. At 64 KiB, reuse across multiple current occurrences took the hit bytes above the storage budget. This compares two policies on one release pair. Storage here counts only example text; cached findings, keys and citation indexes need additional space. These results apply to review questions settled by the example text alone. A claim about runtime behavior may require executing the example against the target version.
+
+Run with the Python 3.12.0 and 3.12.1 manual ZIP paths as arguments. The parser collects rendered text inside each preformatted block.
+
+```python
+import doctest
+import hashlib
+import sys
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+
+class PreBlocks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = None
+        self.blocks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self.parts is not None:
+            self.blocks.append("".join(self.parts))
+            self.parts = None
+
+def examples(path, digest):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    counts = Counter()
+    parser = doctest.DocTestParser()
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not name.endswith(".html"):
+                continue
+            page = PreBlocks()
+            page.feed(archive.read(name).decode("utf-8"))
+            page.close()
+            for text in page.blocks:
+                if ">>>" in text:
+                    try:
+                        parsed = parser.get_examples(text)
+                    except ValueError:
+                        continue
+                    if parsed:
+                        counts[text.encode("utf-8")] += 1
+    return counts
+
+old = examples(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = examples(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+observed = []
+for cap in (16384, 65536, 262144):
+    for direction in (1, -1):
+        free = cap
+        kept = []
+        for body in sorted(old, key=lambda b: (direction * len(b), b)):
+            if len(body) <= free:
+                kept.append(body)
+                free -= len(body)
+        hits = sum(new[b] for b in kept)
+        hit_bytes = sum(new[b] * len(b) for b in kept)
+        observed.append((len(kept), hits, hit_bytes))
+        print(cap, direction, cap-free, *observed[-1])
+assert observed == [(350,349,16318), (4,3,8245), (854,856,65800), (45,43,56315),
+                    (1828,1831,262384), (465,461,252010)]
+```
