@@ -104423,3 +104423,65 @@ assert stats["transition",2,1] == 501 and stats["transition",1,0] == 44
 ```
 
 Add `--shortlist` to `--compare-declaration` to receive `shortlistedLines` beside the complete destination matches. For pip 20.0 and 20.1, run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_internal/index/package_finder.py 676 --compare-declaration --shortlist`. The output shortlists line 678 and retains both candidates. An empty shortlist with nonempty matches means the worker should inspect the changed declarations. Several shortlisted lines mean the comparison still leaves a tie.
+
+## Can the same line and function tree point to a different class after an upgrade?
+
+In pip 22.2, line 42 of `pip/_internal/metadata/pkg_resources.py` starts `WheelMetadata.__init__`. In 22.3, the same path and line start `InMemoryMetadata.__init__`. The two constructors have identical parsed function trees. A review ticket scoped specifically to `WheelMetadata` needs to check the enclosing class or investigate a possible class rename.
+
+Among the 1,504 changed-file coordinates from the pinned-wheel replay where the destination defined a different class or function name, these checks gave four disjoint outcomes:
+
+| First observed difference when reopening the original line | Coordinates |
+|---|---:|
+| Function name differs | 1,481 |
+| Same function name, different parameter tree | 9 |
+| Same function name and parameters, different function tree | 7 |
+| Identical function tree under a different enclosing class | 7 |
+
+A name-only check therefore accepts 23 wrong-owner coordinates; adding a parameter check still accepts 14. For a class-specific ticket the enclosing class is independent evidence, even if the complete method tree agrees. A different owner name alone does not establish that the implementation is unrelated. The comparison counts adjacent-release occurrences and uses the wheel locator's scope of top-level functions and direct methods. It excludes unchanged files, missing paths and lines where the destination has no supported declaration.
+
+Run from the research package root on Python 3.12 with the pinned wheel directory:
+
+```python
+import ast, hashlib, sys, warnings, zipfile
+from collections import Counter
+from pathlib import Path
+from runpy import run_path
+
+pins = run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+definitions = run_path("bench/locate-wheel-definition.py")["definitions"]
+previous, cached, examples = {}, {}, {}
+counts = Counter()
+for release, pin in pins.items():
+    path = Path(sys.argv[1]) / release
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    current = {}
+    with zipfile.ZipFile(path) as wheel:
+        for m in wheel.infolist():
+            if not m.filename.startswith("pip/") or not m.filename.endswith(".py"):
+                continue
+            data = wheel.read(m)
+            digest = hashlib.sha256(data).digest()
+            if digest not in cached:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    cached[digest] = {n.lineno: (owner, n.name, ast.dump(n.args), ast.dump(n))
+                                      for owner,n in definitions(wheel,m,source=data)}
+            current[m.filename] = digest
+    for member in sorted(previous.keys() & current.keys()):
+        if previous[member] == current[member]:
+            continue
+        dest = cached[current[member]]
+        for line,a in cached[previous[member]].items():
+            if line not in dest:
+                continue
+            b = dest[line]
+            if a[:2] == b[:2]:
+                continue
+            outcome = ("different name" if a[1] != b[1] else "parameters differ" if a[2] != b[2]
+                       else "tree differs" if a[3] != b[3] else "same tree")
+            counts[outcome] += 1
+            examples.setdefault(outcome, (release,member,line,a[:2],b[:2]))
+    previous = current
+print(counts, examples)
+assert counts == Counter({"different name":1481, "parameters differ":9, "tree differs":7, "same tree":7})
+```
