@@ -695,10 +695,28 @@ test('verify_workspace checks the active root and a fresh tool-backed read', asy
   assert.equal(first.sessionDelegation,'verified',JSON.stringify(first));
   assert.equal(first.line,2);
   assert.equal(first.workspace,realpathSync(workspace));
+  const usage=await rpc(child,{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'session_usage',arguments:{}}});
+  assert.equal(JSON.parse(usage.result.content[0].text).total.responses,2);
   const second=await check(3,{workspace});
   assert.equal(second.sessionDelegation,'verified');
   assert.notEqual(first.file,second.file);
   assert.equal((await check(4,{workspace,local:true})).sessionDelegation,'unverified');
+  assert.deepEqual((await readdir(workspace)).filter(name=>name.startsWith('minions-session-')),[]);
+});
+
+test('verify_workspace shares worker capacity and cleans the challenge after admission failure',async t=>{
+  const {workspace,child}=await serveInTempWorkspace(t,'minions-check-capacity-',async dir=>{
+    const stub=path.join(dir,'pending.mjs');
+    await writeFile(stub,"globalThis.fetch=(url,options)=>new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));");
+    return {NODE_OPTIONS:'--import='+pathToFileURL(stub).href};
+  });
+  for(let id=1;id<=8;id++){
+    const reply=await rpc(child,{jsonrpc:'2.0',id,method:'tools/call',params:{name:'spawn',arguments:{task:'Wait for the fixture.'}}});
+    assert.equal(JSON.parse(reply.result.content[0].text).status,'running');
+  }
+  const reply=await rpc(child,{jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'verify_workspace',arguments:{workspace}}});
+  assert.equal(reply.result.isError,true);
+  assert.match(reply.result.content[0].text,/Eight workers are active/);
   assert.deepEqual((await readdir(workspace)).filter(name=>name.startsWith('minions-session-')),[]);
 });
 

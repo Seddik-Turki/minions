@@ -76,10 +76,10 @@ async function verifyWorkspace(args) {
   const target = path.join(root,file);
   await writeFile(target,'Minions workspace check\n' + marker + '\n',{flag:'wx',mode:0o600});
   try {
-    const result = await delegate({task:'Read the file and return the exact text on line 2 with a filename:2 citation.',
+    const result = await jobs.delegate({compact:false,task:'Read the file and return the exact text on line 2 with a filename:2 citation.',
       files:[file], nativeFallback:false, ...(args.local ? {onlyRoute:'local'} : {})});
     const last = result.attempts?.at(-1);
-    if (!verifiedProbe(result,marker) || last.delegationId !== result.delegationId || last.turn !== 1 ||
+    if (!verifiedProbe(result,marker) || last.delegationId !== result.delegationId || result.turn !== 1 || last.turn !== result.turn ||
         !(last.requests > 0) || last.error || !result.sourceLines?.some(row => row.file === file && row.line === 2 && row.text === marker))
       return {sessionDelegation:'unverified',workspace:root,reason:result.reasonCode ?? 'worker_read_unverified'};
     return {sessionDelegation:'verified',workspace:root,delegationId:result.delegationId,served:result.served,file,line:2};
