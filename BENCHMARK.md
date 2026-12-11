@@ -91780,6 +91780,58 @@ for split, expected in [("train", (230, 219, 1)), ("val", (14, 14, 0)), ("test",
     print(split, extra, disagreements, changed)
 ```
 
+#### Can a worker receive numeric question variants without repeating the wording?
+
+Across the six pinned ChartQA files, 254 same-chart batches contain at least two distinct questions whose text between ASCII digit runs matches exactly. For those 518 annotation rows, two packet formats carry the same image filename and ordered question IDs (source file kind and zero-based row within the known split). The literal packet sends each question in full. The template packet sends the exact text segments once and the original digit strings for each ID. Keeping digits as strings preserves leading zeros. The decoder restores every original ID and question in order, including repeated annotations.
+
+| Split | Batches | Questions | Literal body tokens | Template body tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Train | 223 | 456 | 12,562 | 11,043 |
+| Validation | 14 | 28 | 718 | 648 |
+| Test | 17 | 34 | 886 | 786 |
+
+Every eligible batch used fewer tokens in the template format. The total reduction was 1,689 of 14,166 tokens (11.9%). Both sides charge one compact JSON body plus LF per batch with `o200k_base`. This measures serialized question text and framing on the selected batches. The image, decoder instructions, answers, and model accuracy are outside the measurement. A worker still owes one answer per ID.
+
+Run with Node and `js-tiktoken` 1.0.21 from the six-file annotation directory used above.
+
+```javascript
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const {getEncoding} = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const body = value => JSON.stringify(value) + "\n";
+for (const split of ["train", "val", "test"]) {
+  const groups = new Map();
+  for (const source of ["human", "augmented"]) {
+    const rows = JSON.parse(fs.readFileSync(split + "_" + source + ".json", "utf8"));
+    rows.forEach(({imgname, query}, i) => {
+      const parts = query.split(/[0-9]+/);
+      if (parts.length === 1) return;
+      const key = JSON.stringify([imgname, parts]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push([[source, i], query]);
+    });
+  }
+  let packets = 0, tickets = 0, literalTokens = 0, templateTokens = 0, wins = 0;
+  for (const [key, rows] of groups) {
+    if (new Set(rows.map(r => r[1])).size < 2) continue;
+    const [image, parts] = JSON.parse(key);
+    const literal = body([image, rows]);
+    const packed = body([image, parts, rows.map(([id, q]) => [id, q.match(/[0-9]+/g)])]);
+    const [receivedImage, chunks, records] = JSON.parse(packed);
+    const restored = records.map(([id, digits]) => {
+      assert.equal(digits.length + 1, chunks.length);
+      return [id, digits.reduce((text, d, i) => text + d + chunks[i + 1], chunks[0])];
+    });
+    assert.deepEqual([receivedImage, restored], JSON.parse(literal));
+    const before = enc.encode(literal).length, after = enc.encode(packed).length;
+    packets++; tickets += rows.length; literalTokens += before; templateTokens += after;
+    if (after < before) wins++;
+  }
+  console.log(split, packets, tickets, literalTokens, templateTokens, wins);
+}
+```
+
 #### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
 
 All 74 conflicting chart-and-question keys in the preceding replay have an upstream table. For 58, **every** candidate label occurs in the table. For five, some candidates occur, and for 11 none occur. The lookup checks whole cells, including headers, after stripping outer whitespace and folding case. It neither parses numeric units nor computes derived values. A worker that simply cites a matching cell would therefore find support for competing answers on 58 of the 74 questions.
