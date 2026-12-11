@@ -102857,3 +102857,59 @@ for filename in pins:
 print(sorted(outcomes.items()))
 assert outcomes == {(0,False):8663, (0,True):21, (1,False):23674, (1,True):124}
 ```
+
+## How many same-file definition matches fail only because the docstring changed?
+
+In pip 20.1, `print_results` still starts on line 143 of `pip/_internal/commands/show.py`. Its docstring corrected "informations" to "information". Removing that function's leading docstring statement leaves the same syntax tree in both releases. A worker reviewing the implementation can carry this forward as a candidate and report the wording change separately.
+
+Of the **8,684** old definitions with no exact match under the same path and enclosing class, **397** had exactly one match after removing the outer function's docstring: 355 edited docstrings, 41 additions and one removal. None had multiple candidates under that comparison. The other 8,287 still had no match. The comparison keeps decorators, annotations, defaults, nested definitions and all other statements. A docstring remains observable through `__doc__`, so these candidates still require review when the task concerns documentation or runtime introspection.
+
+Use the pins, imports and definition extractor from the stale-line replay on Python 3.12. The counts cover retained paths with changed file bytes across the same 26 wheel upgrades.
+
+```python
+shapes = {}
+older = {}
+states = Counter()
+first_match = None
+for filename, pin in pins.items():
+    path = Path(sys.argv[1]) / filename
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    newer = {}
+    with ZipFile(path) as wheel:
+        for item in wheel.infolist():
+            if not (item.filename.startswith("pip/") and item.filename.endswith(".py")):
+                continue
+            digest = sha256(wheel.read(item)).digest()
+            newer[item.filename] = digest
+            if digest in shapes:
+                continue
+            entries = []
+            for owner, node in extract(wheel, item):
+                doc = ast.get_docstring(node, clean=False)
+                if doc is not None:
+                    node.body = node.body[1:]
+                stripped = sha256(ast.dump(node).encode()).digest()
+                entries.append(((owner, node.name, stripped), doc, node.lineno))
+            shapes[digest] = entries
+    for name in sorted(older.keys() & newer.keys()):
+        if older[name] == newer[name]:
+            continue
+        by_shape = {}
+        for key, doc, line in shapes[newer[name]]:
+            by_shape.setdefault(key, []).append((doc, line))
+        for key, old_doc, old_line in shapes[older[name]]:
+            candidates = by_shape.get(key, [])
+            if any(doc == old_doc for doc, _ in candidates):
+                continue
+            if len(candidates) != 1:
+                states["absent" if not candidates else "ambiguous"] += 1
+                continue
+            doc, new_line = candidates[0]
+            state = "added" if old_doc is None else "removed" if doc is None else "edited"
+            states[state] += 1
+            if first_match is None:
+                first_match = filename, name, key[:2], old_line, new_line, state
+    older = newer
+print(states, first_match)
+assert states == {"absent":8287, "edited":355, "added":41, "removed":1}
+```
