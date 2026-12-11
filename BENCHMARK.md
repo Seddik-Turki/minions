@@ -83566,3 +83566,37 @@ assert len(old) == 515 and len(new) == 516 and old.keys() <= new.keys()
 assert status == {"same path": 513, "ambiguous": 1, "missing": 1}
 assert details == {(True, False): 110, (False, False): 403}
 ```
+
+#### Would a preview of the first and last examples catch a manual page change?
+
+A coordinator deciding which pages need their examples reviewed can compare the number of blocks and a few examples from each end. On the 515 shared pages of the pinned Python 3.12.0 and 3.12.1 manuals, 29 pages changed their ordered main-content `pre` texts. Comparing the count plus the first and last block misses 12 changed pages. Taking two from each end misses 11, four misses 10, and eight still misses six. In `library/typing.html`, both releases have 159 blocks. Their first difference is block 58.
+
+A set of all distinct example texts detects every changed page in this release pair. That result depends on the corpus. Reordering two blocks or dropping one of two identical copies preserves the set. For a review tied to page order and multiplicity, compare the full ordered list or its unambiguously framed digest.
+
+Continue the inventory replay under “Can an unchanged heading outline hide a changed documentation example?” with `old` and `new` from the pinned archives.
+
+```python
+from collections import Counter
+stats = Counter()
+missed = []
+for p in sorted(old.keys() & new.keys()):
+    a, b = old[p][1], new[p][1]
+    if a == b:
+        continue
+    stats["changed"] += 1
+    if set(a) == set(b):
+        stats["set"] += 1
+    if Counter(a) == Counter(b):
+        stats["multiset"] += 1
+    for width in (1, 2, 4, 8):
+        if (len(a), a[:width], a[-width:]) == (len(b), b[:width], b[-width:]):
+            stats[width] += 1
+            if width == 8:
+                missed.append((p, len(b), next(i for i,(x,y) in enumerate(zip(a,b),1) if x != y)))
+print(dict(stats), missed)
+assert [stats[i] for i in (1, 2, 4, 8)] == [12, 11, 10, 6]
+assert stats["changed"] == 29 and stats["set"] == stats["multiset"] == 0
+assert ("library/typing.html", 159, 58) in missed
+for before, after in [(["A", "B"], ["B", "A"]), (["A", "A"], ["A"])]:
+    assert before != after and set(before) == set(after)
+```
