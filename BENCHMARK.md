@@ -87758,3 +87758,57 @@ assert stored == {"answerable confirmed":494, "answerable disputed":19, "unanswe
 assert weighted["refer"] == Fraction(734,15)
 assert weighted["answerable disputed"] + weighted["unanswerable disputed"] == Fraction(367,15)
 ```
+
+#### With 20 spot checks, which agreed answers should a coordinator reopen?
+
+Suppose the coordinator has 20 checks left after referring the 49 split decisions above. Among the 541 closed questions, 19 of 513 answerable agreements and 5 of 28 unanswerable agreements have a dissenting third annotation. Sample questions without replacement and look at two different audit objectives:
+
+| How the 20 checks are drawn | Chance of finding any dissent | Chance of finding dissent in both labels | Expected dissenting questions found |
+|---|---:|---:|---:|
+| Uniform over all 541 questions | 60.32% | 8.63% | 0.89 |
+| All 20 from the 28 unanswerable agreements | 99.94% | 0% | 3.57 |
+| 13 answerable and 7 unanswerable, uniform within each label | 87.40% | 31.03% | 1.73 |
+
+The 13/7 allocation maximizes the chance of detecting dissent in both labels among fixed allocations of 20 checks. Even so, it misses at least one label more than two-thirds of the time. Reaching a 95% chance for both labels takes at least 93 checks under the best fixed allocation (75 answerable and 18 unanswerable), or 243 checks under uniform sampling. These are retrospective calculations using the known dissent counts in this archive. A coordinator applying them to new work would have to estimate the rates. A dissenting annotation identifies a question to investigate. The archive leaves correctness open.
+
+Continue the preceding pinned-archive replay:
+
+```python
+from math import comb
+from fractions import Fraction
+
+na = stored["answerable confirmed"] + stored["answerable disputed"]
+nu = stored["unanswerable confirmed"] + stored["unanswerable disputed"]
+da, du = stored["answerable disputed"], stored["unanswerable disputed"]
+
+def miss(n, disputed, k):
+    return Fraction(comb(n - disputed, k), comb(n, k))
+
+def stratified(a, u):
+    ma, mu = miss(na, da, a), miss(nu, du, u)
+    return 1-ma*mu, (1-ma)*(1-mu), Fraction(a*da, na) + Fraction(u*du, nu)
+
+def uniform(k):
+    n = na + nu
+    neither = miss(n, da+du, k)
+    return 1-neither, 1-miss(n, da, k)-miss(n, du, k)+neither, Fraction(k*(da+du), n)
+
+def best_both(k):
+    return max((stratified(k-u, u)[1], u)
+               for u in range(max(0, k-na), min(k, nu)+1))
+
+assert best_both(20)[1] == 7
+for row in (uniform(20), stratified(0, 20), stratified(13, 7)):
+    print(*(round(float(x), 6) for x in row))
+
+# Independent check: uniform sampling mixes the fixed allocations by the
+# hypergeometric probability of drawing u unanswerable agreements.
+for k in (20, 92, 93, 242, 243):
+    mix = sum(Fraction(comb(nu,u)*comb(na,k-u), comb(na+nu,k)) * stratified(k-u,u)[1]
+              for u in range(max(0,k-na), min(k,nu)+1))
+    assert mix == uniform(k)[1]
+target = Fraction(95,100)
+assert next(k for k in range(na+nu+1) if best_both(k)[0] >= target) == 93
+assert best_both(93)[1] == 18
+assert next(k for k in range(na+nu+1) if uniform(k)[1] >= target) == 243
+```
