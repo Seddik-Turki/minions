@@ -100402,3 +100402,71 @@ assert counts == dict(papers=416, assigned=1002, changed=18, affectedPapers=16)
 ```
 
 To verify a retry without retaining its original body, add `--packet-sha256` to `--plan-review-splits` or `--plan-review-tokens`. Keep each group's `questionIds` and `packetSha256`. On export, pass the same paper ID, repeat `--review-question` for the group's IDs, and supply `--expected-packet-sha256 HEX`. The digest covers the serialized packet including its final LF. A changed question, passage selection or encoding that changes those bytes causes exit 3 with empty stdout.
+
+## Which completed QASPER packets still apply after annotations are reordered?
+
+Suppose a coordinator saved a completed review for every original packet, then received the same papers with each question's annotations in reverse order. At a 4,096-byte cap, **393 of 411 new packets** had exactly the same bytes as their predecessors. Four groups had different question rosters. Another **14 kept the same ordered IDs but changed the evidence**. A cache keyed by paper and question IDs alone would silently reuse those 14 stale inputs.
+
+| Cap in bytes | Papers excluded | Identical packets | Same IDs, changed bytes | New grouping | Bytes to resend / all new packet bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 34 | 490 | 9 | 10 | 30,228 / 658,273 |
+| 4,096 | 2 | 393 | 14 | 4 | 48,659 / 777,635 |
+| 8,192 | 0 | 369 | 16 | 0 | 50,232 / 785,816 |
+
+Each row includes only papers that admit a complete plan in both orderings. At 2,048 bytes, two papers fit in only one ordering. At 4,096 and 8,192 bytes, both orders admitted the same papers. The resend column counts whole changed packet bodies, including their final LF, for a coordinator reusing completed results by packet identity. It assumes the worker instructions and grading criteria also stayed fixed. It measures input bytes, with no observed worker calls or token savings.
+
+Replay from the repository root with the pinned archive path. The check compares the actual packet bytes for each paper and independently hashes them to verify the digests in the planner output.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import json, runpy, sys, tarfile
+
+archive = Path(sys.argv[1])
+assert sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+survey = runpy.run_path("bench/survey-qasper.py")
+def packets(pid, paper, cap):
+    rows = survey["corroborated_review_rows"](pid, paper)
+    encode = survey["encode_review_rows"]
+    if any(len(encode(pid, [row])) > cap for row in rows):
+        return None
+    by_id = {r[0]: r for r in rows}
+    result = {}
+    for group in survey["plan_review_splits"](pid, rows, cap, include_digest=True):
+        ids = tuple(group["questionIds"])
+        body = encode(pid, [by_id[q] for q in ids])
+        assert len(body) == group["bytes"] <= cap
+        assert sha256(body).hexdigest() == group["packetSha256"]
+        result[ids] = body
+    return result
+
+for cap in (2048, 4096, 8192):
+    counts = Counter()
+    for pid, paper in papers.items():
+        other = {**paper, "qas": [{**q, "answers": q["answers"][::-1]} for q in paper["qas"]]}
+        old, new = (packets(pid, p, cap) for p in (paper, other))
+        if old is None or new is None:
+            counts["skipped"] += 1
+            counts["feasibility flips"] += (old is None) != (new is None)
+            continue
+        for ids, body in new.items():
+            if ids not in old:
+                status = "regrouped"
+            elif old[ids] != body:
+                status = "same IDs, changed bytes"
+            else:
+                status = "reusable"
+            counts[status] += 1
+            if status != "reusable":
+                counts["retry bytes"] += len(body)
+            counts["all bytes"] += len(body)
+    print(cap, dict(counts))
+    expected = {2048: (490, 9, 10, 30228, 658273, 34, 2),
+                4096: (393, 14, 4, 48659, 777635, 2, 0),
+                8192: (369, 16, 0, 50232, 785816, 0, 0)}
+    assert tuple(counts[k] for k in ("reusable", "same IDs, changed bytes", "regrouped",
+                                     "retry bytes", "all bytes", "skipped", "feasibility flips")) == expected[cap]
+```
