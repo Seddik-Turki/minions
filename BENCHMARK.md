@@ -87187,3 +87187,67 @@ print(observed)
 assert observed == [(0,1294,3079,1851630), (4,1191,2765,1637994), (8,1169,2692,1590924),
                     (16,1160,2641,1556624), (None,1159,2633,1553304)]
 ```
+
+#### How much serialized storage does a passage cache need on this question order?
+
+Across the same 1,294 QASPER questions, the 16-entry policy peaks at 14,717 bytes of retained passage records. A coordinator with an 8 KiB allowance makes two more batch calls than the 16-entry policy and receives 4,171 additional reply bytes. At 16 KiB it matches the unlimited cache's calls, fetched paragraphs and reply bytes. This establishes a sufficient tested capacity for this corpus and order; it does not establish the smallest sufficient capacity.
+
+| Serialized cache budget | Batch calls | Paragraphs fetched | Reply bytes | Peak retained bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 512 B | 1,272 | 2,997 | 1,821,304 | 512 |
+| 4 KiB | 1,176 | 2,710 | 1,613,890 | 4,095 |
+| 8 KiB | 1,162 | 2,644 | 1,560,795 | 8,190 |
+| 16 KiB | 1,159 | 2,633 | 1,553,304 | 16,349 |
+| 32 KiB | 1,159 | 2,633 | 1,553,304 | 19,958 |
+
+Store each verified ID and passage as one UTF-8 JSON row with a final LF. On insertion evict the least recently used rows until the new row fits. Return an oversized row to the caller and bypass caching it, preserving the other cached rows. At 512 bytes, 1,608 row visits bypass storage. Every reconstructed answer is checked against its original ordered records. The storage accounting excludes the lookup index, Python objects, archive contents and the current question's in-flight reply.
+
+Continue the preceding pinned QASPER evidence replay:
+
+```python
+from collections import OrderedDict
+def encode_row(row):
+    return (json.dumps(row) + "\n").encode("utf-8")
+
+def replay_cache(cap=None, entries=None):
+    calls = fetched_rows = traffic = peak = bypasses = 0
+    for questions in evidence_batches.values():
+        cache = OrderedDict()
+        used = 0
+        for expected in questions:
+            selected = {row["id"]: json.loads(cache[row["id"]]) for row in expected if row["id"] in cache}
+            missing = [survey["read_passage"](papers, row["id"]) for row in expected if row["id"] not in selected]
+            if missing:
+                calls += 1
+                fetched_rows += len(missing)
+                traffic += reply_bytes(missing)
+                selected.update((row["id"], row) for row in missing)
+            assert [selected[row["id"]] for row in expected] == expected
+            for row in expected:
+                key = row["id"]
+                data = encode_row(selected[key])
+                if cap is not None and len(data) > cap:
+                    bypasses += 1
+                    continue
+                used -= len(cache.pop(key, b""))
+                while cache and ((cap is not None and used + len(data) > cap) or
+                                 (entries is not None and len(cache) >= entries)):
+                    used -= len(cache.popitem(last=False)[1])
+                cache[key] = data
+                used += len(data)
+                peak = max(peak, used)
+            assert used == sum(map(len, cache.values())) and (cap is None or used <= cap)
+    return calls, fetched_rows, traffic, peak, bypasses
+
+assert replay_cache(entries=16) == (1160,2641,1556624,14717,0)
+for cap, expected_counts in [
+    (512, (1272,2997,1821304,512,1608)),
+    (4096, (1176,2710,1613890,4095,0)),
+    (8192, (1162,2644,1560795,8190,0)),
+    (16384, (1159,2633,1553304,16349,0)),
+    (32768, (1159,2633,1553304,19958,0)),
+]:
+    actual = replay_cache(cap)
+    print(cap, actual)
+    assert actual == expected_counts
+```
