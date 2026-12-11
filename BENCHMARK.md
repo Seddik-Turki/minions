@@ -98940,3 +98940,53 @@ for jobs, results in zip((grouped, interleaved), expected):
         assert check_keys(jobs, mode) == result
 ```
 
+### Does agreement on a passage give a reviewer one complete evidence set?
+
+On 1,002 QASPER questions with at least two eligible text annotations, keeping only passages cited by two or more annotators retained 1,128 of 2,282 distinct question–passage pairs. The reviewer still had a complete recorded evidence set for 774 questions. On 203 it received nothing. On another **25 it received corroborated passages that left every annotation incomplete**. Retrying only empty replies would miss those 25.
+
+For example, the two annotations on question `ebe1084a06abdabefffc66f029eeb0b69f114fd9` cite nine and three distinct passages. They overlap on two. Reading those two plus the shorter annotation's remaining passage completes one recorded set. Reading all ten distinct passages covers both.
+
+On the 228 questions where the initial selection covered no complete annotation, the cheapest additions covering one full annotation per question totalled **132,093 bytes**. Fetching every omitted citation on those same questions would add 411,145 bytes. Both count serialized evidence rows only. Selecting the cheapest completion requires the reference sets. In a live review, citation overlap alone cannot establish whether the available text answers the question.
+
+Continue with the pinned `papers` and UTF-8 row serializer `line` above. Each annotation gets one vote per distinct text. Figure markers are excluded, and every remaining citation must match a paragraph in its paper.
+
+```python
+from collections import Counter
+
+totals = Counter()
+examples = {}
+for paper in papers.values():
+    cost = {}
+    for section, sec in enumerate(paper["full_text"], 1):
+        for paragraph, text in enumerate(sec["paragraphs"], 1):
+            size = len(line([section, paragraph, text]))
+            cost[text] = min(cost.get(text, size), size)
+    for question in paper["qas"]:
+        annotations = []
+        for answer in question["answers"]:
+            texts = {t for t in answer["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if texts and texts <= cost.keys():
+                annotations.append(texts)
+        if len(annotations) < 2:
+            continue
+        counts = Counter(t for texts in annotations for t in texts)
+        shared = {t for t, votes in counts.items() if votes >= 2}
+        complete = sum(texts <= shared for texts in annotations)
+        totals.update(questions=1, annotations=len(annotations), union=len(counts), retained=len(shared),
+                      empty=int(not shared), none_complete=int(complete == 0),
+                      all_complete=int(complete == len(annotations)), complete=complete)
+        if not complete:
+            missing = min((a - shared for a in annotations), key=lambda a: sum(cost[t] for t in a))
+            assert any(a <= shared | missing for a in annotations)
+            totals["repair_bytes"] += sum(cost[t] for t in missing)
+            totals["union_extra_bytes"] += sum(cost[t] for t in counts.keys() - shared)
+        if shared and not complete:
+            examples.setdefault("partial", (question["question_id"], [len(t) for t in annotations],
+                                            len(counts), len(shared)))
+print(totals, examples)
+assert totals == dict(questions=1002, annotations=2418, union=2282, retained=1128,
+                      empty=203, none_complete=228, all_complete=469, complete=1595,
+                      repair_bytes=132093, union_extra_bytes=411145)
+assert examples["partial"] == ("ebe1084a06abdabefffc66f029eeb0b69f114fd9", [9, 3], 10, 2)
+```
+
