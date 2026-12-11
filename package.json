@@ -348,6 +348,7 @@
     "bench/plan-review-backups.py",
     "bench/plan-shared-images.py",
     "bench/survey-spdx-catalogs.py",
+    "bench/list-catalog-fallbacks.py",
     "bench/survey-spdx-upgrade.py",
     "bench/survey-spdx-fixtures.py",
     "bench/vision-controls.mjs",

@@ -93908,6 +93908,8 @@ for mode, wanted in expected.items():
 
 #### How much modality coverage survives two named provider outages?
 
+For a concrete outage, run `python bench/list-catalog-fallbacks.py docs/free-provider-catalog.json --requires image --requires text --offline "Google AI Studio" --offline Nvidia` against a saved daily catalog. Each result identifies a model advertising every requested input and lists its surviving named providers. On the pinned snapshot below, the only result is `meta/muse-ember-1.1:free` with providers Google and Meta.
+
 The [pinned daily catalog](https://github.com/Seddik-Turki/minions/blob/82d605fa660821cda610ffd5e0e7053a19925bae/docs/free-provider-catalog.json) lists ten free OpenRouter model IDs across seven named endpoint providers. Across all 21 possible pairs of unavailable providers, the worst case leaves four text-capable models and just one image-capable model. Video has the same one-model floor. With a single provider unavailable, the floors are six, three and three respectively.
 
 This check counts a model once when any of its named providers survives. It uses advertised model-level modalities and assumes OpenRouter itself remains reachable. A chart assignment still needs endpoint capacity, available quota and a successful tool call. Replay in a clone containing the pinned commit:
