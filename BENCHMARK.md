@@ -94230,3 +94230,9 @@ for both in (lo, hi):
     assert cells[0] + cells[1] == a and cells[0] + cells[2] == b
 print("Joint usage bounds at displayed precision:", lo, hi)
 ```
+
+#### Can a free worker flag the ambiguity without seeing the disputed labels?
+
+We gave Cerebras gpt-oss-120b all four validation questions and their complete source tables in one capture. The ground truth above was committed before the run. The assignment requested limitations for any question without a unique answer. The worker answered all three lookup and ranking questions correctly and gave both platform shares with the correct denominator. Its five cited lines match the capture. Its closing claim that no ambiguity remained made the first turn incorrect: the intersection of the two platform audiences was still unknown.
+
+A follow-up asked only about the joint-use reading of question 42039 and requested tight bounds. The same worker correctly derived 67.8% to 81.6% from the two cited rows. The initial turn used 2,456 input and 857 output tokens in three requests. The follow-up used another 3,411 input and 657 output tokens in three requests, despite asking about only one item. This single trial shows why to check conclusions as well as cited cells. It supplies no comparison with restarting the review or having the host answer directly. [Two-turn receipt](bench/receipts/chartqa-validation-conflicts.json)
