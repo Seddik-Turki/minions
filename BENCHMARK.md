@@ -101862,3 +101862,9 @@ assert totals == {"series with gaps":9, "observed windows":11654,
 assert worst == (217, ("LGA","OO"), [29,238,239,240,241,244,245], 7, 1)
 assert len(series)*359 == 12565
 ```
+
+## How can the CSV scanner supply calendar-complete rolling export sizes?
+
+Run `python bench/plan-csv-date-reads.py flights.csv --daily-sizes --start-date 2013-01-01 --end-date 2013-12-31`. The output is a JSON array of original data-record byte counts, one entry per calendar date in the inclusive interval. Index zero corresponds to the start date. Both bounds are required so a leading or trailing empty day has an unambiguous position. The scanner sums disjoint records for the same date, counts quoted newlines and original record terminators, and excludes the header. Zero means no matching records in this source. Check source completeness separately.
+
+Save that array as UTF-8 sizes.json and run `python bench/plan-rolling-exports.py sizes.json --window 7 --workers 8`. On the pinned flights file, every element matched a separate raw-byte tally. The 365 entries sum to 33,206,829 data bytes. Passing the scanner output directly as the planner input reproduced 359 weekly exports, a peak of 4,686,297 source bytes per worker and 37,040,951 total.

@@ -7,9 +7,12 @@ from datetime import date
 from pathlib import Path
 
 
-def plan(path, fields, *, start_date=None, end_date=None):
+def plan(path, fields, *, start_date=None, end_date=None, daily_sizes=False):
+    if daily_sizes and (start_date is None or end_date is None):
+        raise ValueError("Daily sizes require both --start-date and --end-date")
     if start_date and end_date and start_date > end_date:
         raise ValueError("Start date must be on or before end date")
+    sizes = [0] * ((end_date - start_date).days + 1) if daily_sizes else None
     blocks = []
     offset = 0
     digest = hashlib.sha256()
@@ -39,11 +42,15 @@ def plan(path, fields, *, start_date=None, end_date=None):
             if (start_date and key < start_date) or (end_date and key > end_date):
                 start = offset
                 continue
-            if blocks and blocks[-1][0] == key and blocks[-1][2] == start:
+            if daily_sizes:
+                sizes[(key - start_date).days] += offset - start
+            elif blocks and blocks[-1][0] == key and blocks[-1][2] == start:
                 blocks[-1][2] = offset
             else:
                 blocks.append([key, start, offset])
             start = offset
+    if daily_sizes:
+        return sizes
     ranges = []
     for _, start, end in sorted(blocks):
         if ranges and ranges[-1][1] == start:
@@ -60,9 +67,12 @@ def main():
                         metavar=("YEAR", "MONTH", "DAY"))
     parser.add_argument("--start-date", type=date.fromisoformat, help="first date to include (YYYY-MM-DD)")
     parser.add_argument("--end-date", type=date.fromisoformat, help="last date to include (YYYY-MM-DD)")
+    parser.add_argument("--daily-sizes", action="store_true",
+                        help="emit data bytes for each calendar date between the two bounds")
     args = parser.parse_args()
     try:
-        result = plan(args.file, args.date_fields, start_date=args.start_date, end_date=args.end_date)
+        result = plan(args.file, args.date_fields, start_date=args.start_date, end_date=args.end_date,
+                      daily_sizes=args.daily_sizes)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

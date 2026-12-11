@@ -49,6 +49,20 @@ class DateReadsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b"")
 
+    def test_daily_sizes(self):
+        args = ("--daily-sizes", "--start-date", "2024-02-27", "--end-date", "2024-03-01")
+        header = b"\xef\xbb\xbfY,M,D,note\r\n"
+        a = b'2024,2,29,"x\r\ny"\r\n'
+        b = b"2024,2,29,\xc3\xa9"
+        other = b"2024,3,2,ignored\n"
+        result = self.invoke(header + a + other + b, *args)
+        self.assertEqual(json.loads(result.stdout), [0, 0, len(a)+len(b), 0])
+        self.assertEqual(json.loads(self.invoke(header, *args).stdout), [0]*4)
+        for bound in [(), ("--start-date", "2024-02-27"), ("--end-date", "2024-03-01")]:
+            result = self.invoke(header, "--daily-sizes", *bound)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, b"")
+
     def test_empty_and_invalid(self):
         self.assertEqual(json.loads(self.invoke(b"Y,M,D\n").stdout)["ranges"], [])
         for data in (b"Y,M,D\n2023,2,29\n", b"Y,M,D\n2024,1\n", b"Y,Y,M,D\n",
