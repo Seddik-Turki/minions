@@ -84212,3 +84212,73 @@ for version, pin in [
     assert counts == dict(literal=4, dynamic=2, invalid=2, previous_assignment=1)
     assert hits == [("library/json.html", 12, ["x"])]
 ```
+
+#### How many setup bytes can a worker reuse during spaced prompt reviews?
+
+Suppose one worker reviews every fourth doctest prompt in a block and always reviews the last prompt. In Python 3.12.1 this policy produces 2,979 reads across 2,333 main-content blocks. Three additional blocks containing `>>>` failed doctest parsing and were excluded. With fresh setup on every read the reply bodies total 1,474,822 bytes. A worker retaining each reviewed prefix can use `--setup-from` on 646 subsequent reads. That reduces the total to 1,209,830 bytes (264,992 fewer, 18.0%) with the same number of replies. Reconstructing each setup and the final transcript gave exact agreement on every reviewed block.
+
+The cache starts empty for each page and block. Its identity includes the scope and block-text digest. A worker that loses the cached prefix must request full setup again. For example, on `library/json.html` block 5 the fourth prompt with full setup costs 542 bytes. Reading prompt 5 costs 644 bytes with full setup or 261 bytes with `--setup-from 5` after prompt 4. The real CLI reproduced this example with the prior block digest pinned. The replay counts default CLI JSON bodies encoded in UTF-8 with one LF. Request arguments, transport and model tokens are outside the measurement.
+
+```python
+from collections import Counter
+import doctest
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+from zipfile import ZipFile
+
+Reader = runpy.run_path("bench/audit-html-headings.py")["BlockReader"]
+stats = Counter()
+
+def size(body):
+    return len((json.dumps(body) + "\n").encode("utf-8"))
+
+class Review(Reader):
+    def finish_block(self, text):
+        if ">>>" not in text:
+            return
+        try:
+            examples = doctest.DocTestParser().get_examples(text.replace("\r\n", "\n"))
+        except ValueError:
+            stats["unparseable"] += 1
+            return
+        if not examples:
+            return
+        stats["reviewed_blocks"] += 1
+        transcript = [{"source": e.source, "expectedOutput": e.want} for e in examples]
+        targets = sorted(set(range(4, len(examples) + 1, 4)) | {len(examples)})
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        cache = []
+        for target in targets:
+            head = {**self.block, "sha256": digest, "prompt": target, **transcript[target - 1]}
+            full = {**head, "setup": transcript[:target - 1]}
+            if cache:
+                start = len(cache) + 1
+                reply = {**head, "setupFrom": start, "setup": transcript[start - 1:target - 1]}
+                wire = json.loads(json.dumps(reply))
+                assert wire["sha256"] == digest and wire["setupFrom"] == len(cache) + 1
+                stats["reused"] += 1
+            else:
+                reply = full
+                wire = json.loads(json.dumps(reply))
+            cache.extend(wire["setup"])
+            assert cache == full["setup"]
+            cache.append({key: wire[key] for key in ("source", "expectedOutput")})
+            stats.update(reads=1, full_bytes=size(full), resume_bytes=size(reply))
+            stats["larger"] += size(reply) > size(full)
+        assert cache == transcript
+
+archive = Path(os.environ["TEMP"], "minions-python-3.12.1-docs-html.zip")
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"
+with ZipFile(archive) as z:
+    for name in z.namelist():
+        if name.endswith(".html"):
+            review = Review("main", None)
+            review.feed(z.read(name).decode("utf-8"))
+            review.close()
+print(stats)
+assert stats == dict(full_bytes=1474822, resume_bytes=1209830, reads=2979, reviewed_blocks=2333,
+                     reused=646, unparseable=3, larger=0)
+```
