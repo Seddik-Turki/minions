@@ -23,6 +23,8 @@ To try a recorded example before connecting a provider, run `node bin/free-sidek
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
+After setup, run `free-sidekick triage build.log` from your project to diagnose a failed CI job. The command shares that log with an eligible worker and prints its finding, the cited source lines, and which model served it. Use `--local` to keep the log on your machine. Run it from a checkout with `node /path/to/minions/bin/free-sidekick.mjs triage build.log` from the directory containing your log.
+
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
 
 ### Ask your coding agent

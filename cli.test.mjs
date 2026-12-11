@@ -186,6 +186,34 @@ async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
   return {workspace, child};
 }
 
+test('CI triage requires a source-backed finding and prints the served model',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-triage-');
+  await writeFile(path.join(dir,'build.log'),'setup\nERROR expected 2, got 3\nexit 1\n');
+  const mock=path.join(dir,'worker.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
+    if(!String(url).includes('groq.com')) throw Error('unexpected URL');
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ?
+      {role:'assistant',content:process.env.TEST_FINDING} :
+      {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:'{"file":"build.log"}'}}]};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+  };`);
+  const run=(finding,...args)=>spawnSync(process.execPath,[bin,'triage',...args],{cwd:dir,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_FINDING:finding,
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
+  const good=run('build.log:2 says expected 2, got 3. Inspect the counter.','build.log');
+  assert.equal(good.status,0,good.stderr);
+  const receipt=JSON.parse(good.stdout);
+  assert.deepEqual(receipt.sourceLines,[{file:'build.log',line:2,text:'ERROR expected 2, got 3'}]);
+  assert.equal(receipt.served.provider,'groq');
+  for(const finding of ['see build.log:4','uncited diagnosis']) {
+    const bad=run(finding,'build.log');
+    assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/no verifiable/);
+  }
+  const local=run('','build.log','--local');
+  assert.equal(local.status,1); assert.equal(local.stdout,''); assert.match(local.stderr,/local/i);
+});
+
 test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
   const {child} = await serveInTempWorkspace(t, 'sidekick-cli-');
   const init = await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
