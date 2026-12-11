@@ -84654,3 +84654,47 @@ for count in range(1, 5):
     assert (highest, breadth(versions[-count:]), len(winners), sum(sizes[v] for v in lightest)) == expected[count - 1]
     assert breadth(sequence[:count]) == highest
 ```
+
+#### Which wheel assignments let two reviewers check the same wording in different releases?
+
+Give each worker its own set of pinned wheels, with no wheel shared between workers. Count a notice body as cross-checked when both sets contain its exact digest, and count it once toward overall coverage if either worker has it. With one download each there is a tradeoff. The pair covering the most wording together yields 18 cross-checks. Choosing pip 25.2 and 25.3 instead makes 21 cross-checks possible while reducing total coverage from 26 to 24.
+
+| Wheels per worker | Texts available to both | Texts available to either | Lightest assignment attaining both counts |
+| ---: | ---: | ---: | --- |
+| 1 | 18 | 26 | 25.2 / 26.1 |
+| 1 | 20 | 25 | 25.2 / 26.0 |
+| 1 | 21 | 24 | 25.2 / 25.3 |
+| 2 | 22 | 29 | (25.2, 26.1) / (25.3, 26.2) |
+
+With two wheels each, three assignments reach both maxima at once. The lightest uses 7,160,458 archive bytes. Across the entire 27-wheel corpus, only 25 of the 43 bodies appear in at least two releases. These counts measure which texts the assignments make available for independent review. No worker judgments were scored.
+
+Continue the minimum-download replay. The table includes every pair of coverage counts for which improving either count requires sacrificing the other, with worker swaps counted as the same assignment.
+
+```python
+from itertools import combinations
+from collections import Counter
+
+versions = sorted(coverage, key=lambda v: tuple(map(int, v.split("."))))
+for width in (1, 2):
+    pairs = list(combinations(versions, width))
+    contents = {p: set.union(*(coverage[v] for v in p)) for p in pairs}
+    counts = Counter()
+    witnesses = {}
+    for a, b in combinations(pairs, 2):
+        if set(a).intersection(b):
+            continue
+        score = len(contents[a] & contents[b]), len(contents[a] | contents[b])
+        counts[score] += 1
+        witness = (sum(sizes[v] for v in a + b), a, b)
+        if score not in witnesses or witness < witnesses[score]:
+            witnesses[score] = witness
+    frontier = sorted((x,y) for x,y in counts if not any(
+        i >= x and j >= y and (i,j) != (x,y) for i,j in counts))
+    expected = {1: [(18, 26), (20, 25), (21, 24)], 2: [(22, 29)]}
+    assert frontier == expected[width]
+    assert sum(counts.values()) == {1: 351, 2: 52650}[width]
+    assert [counts[s] for s in frontier] == {1: [2, 1, 1], 2: [3]}[width]
+    print(width, sum(counts.values()), [(s, counts[s], witnesses[s]) for s in frontier])
+print("potential cross-release", sum(len(releases) >= 2 for releases in providers.values()))
+assert sum(len(releases) >= 2 for releases in providers.values()) == 25
+```
