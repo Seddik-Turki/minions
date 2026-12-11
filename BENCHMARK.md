@@ -100739,3 +100739,34 @@ for airports in parts.values():
 print(comparison)
 assert comparison == {"wider groups": 4, "known unresolved": 118, "either unresolved": 118}
 ```
+
+### Can a plausible dashboard percentage exclude the actual count?
+
+Using the same flights, simulate a dashboard that drops all digits after the decimal point. Of 399 airport/carrier/month reports, 27 displayed percentages were impossible under half-up rounding for the stated denominator. Another **161 were plausible under half-up but excluded the actual qualifying count**. Checking only that some integer count could produce the display would miss all 161. The checker with `--rounding truncate` contained the actual count in every report.
+
+For a dashboard showing 50% of 201 observations, truncation admits 101 or 102 successes, whereas half-up admits 100 or 101. A true count of 102 passes a 50.5% threshold, which the half-up interpretation would rule out. Use `--shard-rounding ID truncate` when only that worker truncates. Keep trailing decimal places as displayed: 50.0% is a narrower interval than 50%. This study simulates truncation from the raw counts; it does not identify any dashboard's convention from its outputs.
+
+Continue the preceding flight replay with the per-airport counts in `parts`.
+
+```python
+import runpy
+summarize = runpy.run_path("bench/check-rounded-accuracy.py")["summarize"]
+counts = Counter()
+for airports in parts.values():
+    for airport, c in airports.items():
+        n, y = c.total(), c[True]
+        shown = str(100*y//n)
+        reports = [(airport, shown, str(n))]
+        bounds = summarize(reports, "80", "truncate")
+        assert bounds["minCorrect"] <= y <= bounds["maxCorrect"]
+        counts["displays"] += 1
+        try:
+            rounded = summarize(reports, "80", "half-up")
+        except ValueError:
+            counts["impossible as rounded"] += 1
+            continue
+        if not rounded["minCorrect"] <= y <= rounded["maxCorrect"]:
+            counts["accepted but excludes truth"] += 1
+print(counts)
+assert counts == {"displays": 399, "impossible as rounded": 27, "accepted but excludes truth": 161}
+```

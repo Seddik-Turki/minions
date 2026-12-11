@@ -26,10 +26,15 @@ class RoundedAccuracyTest(unittest.TestCase):
         for n in (1, 3, 8, 32, 80, 99, 100, 201, 1055):
             for digits in (0, 1, 2):
                 factor = 10 ** digits
-                for rule in ("half-up", "half-even"):
+                for rule in ("half-up", "half-even", "truncate"):
                     groups = defaultdict(list)
                     for k in range(n + 1):
-                        value = round(Fraction(100 * factor * k, n)) if rule == "half-even" else (200 * factor * k + n) // (2 * n)
+                        if rule == "truncate":
+                            value = 100 * factor * k // n
+                        elif rule == "half-even":
+                            value = round(Fraction(100 * factor * k, n))
+                        else:
+                            value = (200 * factor * k + n) // (2 * n)
                         groups[value].append(k)
                     for value, counts in groups.items():
                         whole, rest = divmod(value, factor)
