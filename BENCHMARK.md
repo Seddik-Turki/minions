@@ -99465,3 +99465,89 @@ print(joint, examples)
 assert joint == dict(both=382, token_only=1, neither=1, changed=7, token_packets=405,
                      joint_packets=411, token_sum=184043, joint_sum=184330)
 ```
+### Can sensor-data workers evaluate an unseen participant while keeping their windows local?
+
+On the UCI HAR training split, 21 participant workers sent **5,457 bytes of summaries**. The coordinator added those summaries and subtracted each participant's contribution before sending a model back to that worker. Each of the 21 resulting models matched a direct fit over the other 20 participants, down to every activity count and feature sum. Workers scored all 7,352 local windows. The returned models cost 6,836 bytes and the score replies cost 267 bytes, for **12,560 serialized bytes** across the three steps. No raw sensor window was included in a message.
+
+This also gives a coordinator a check for evaluation leakage. Sending the same all-participant model to everyone changed 567 predictions and raised the pooled score from 3,560 to 3,707 correct. With each participant held out, scores ranged from 109/409 for participant 25 to 207/347 for participant 1. These scores describe a small six-feature classifier on the training split. The published test split plays no role here.
+
+Use the first six feature columns in file order, scaled by 1,000 and rounded half-even to integers. For each activity the worker sends the number of local windows and six sums. Those fields determine its centroid exactly. The receiver compares squared distances by cross-multiplication, so float rounding cannot change a tie. Every worker must use the same feature order, rounding rule and activity order. The byte counts cover compact JSON bodies with final LF and assume workers already hold their local shards. Aggregating data this way does not itself establish privacy guarantees.
+
+Run the following with the pinned outer UCI HAR ZIP as the first argument (Python 3.10+).
+
+```python
+import hashlib, io, json, sys, zipfile
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+archive = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(archive).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with zipfile.ZipFile(io.BytesIO(archive)) as outer:
+    with zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as inner:
+        def lines(name):
+            return inner.read("UCI HAR Dataset/train/" + name + ".txt").decode("ascii").splitlines()
+        data = []
+        for person, label, features in zip(lines("subject_train"), lines("y_train"), lines("X_train"), strict=True):
+            point = [int((Decimal(v) * 1000).to_integral_value(rounding=ROUND_HALF_EVEN))
+                     for v in features.split()[:6]]
+            data.append((int(person), int(label), point))
+
+def summarize(rows):
+    out = [[0] * 7 for _ in range(6)]
+    for person, label, point in rows:
+        row = out[label-1]
+        row[0] += 1
+        for i, v in enumerate(point, 1):
+            row[i] += v
+    return out
+
+def predict(summary, point):
+    # Compare squared distances as integer ratios; ascending labels win ties.
+    best = None
+    for label, (n, *sums) in enumerate(summary, 1):
+        assert n > 0
+        numerator = sum((n*x - s)**2 for x, s in zip(point, sums))
+        if best is None or numerator * best[1] < best[0] * n*n:
+            best = (numerator, n*n, label)
+    return best[2]
+
+subjects = sorted({person for person, _, _ in data})
+shards = {p: [row for row in data if row[0] == p] for p in subjects}
+packets = {p: json.dumps([p, summarize(rows)], separators=(",", ":")) + "\n" for p, rows in shards.items()}
+combined = [[0] * 7 for _ in range(6)]
+for p, packet in packets.items():
+    key, rows = json.loads(packet)
+    assert key == p
+    for target, source in zip(combined, rows, strict=True):
+        for i, x in enumerate(source):
+            target[i] += x
+assert combined == summarize(data)
+score = Counter()
+folds = []
+model_bytes = result_bytes = 0
+for p, rows in shards.items():
+    _, local = json.loads(packets[p])
+    other = [[x-y for x,y in zip(a,b)] for a,b in zip(combined,local)]
+    assert other == summarize(row for row in data if row[0] != p)
+    model_packet = json.dumps([p, other], separators=(",", ":")) + "\n"
+    model_bytes += len(model_packet.encode())
+    worker_id, model = json.loads(model_packet)
+    assert worker_id == p
+    correct = 0
+    for _, label, point in rows:
+        held = predict(model, point)
+        full = predict(combined, point)
+        correct += held == label
+        score.update(rows=1, held=int(held == label), full=int(full == label), changed=int(held != full))
+    report = json.dumps([p, correct, len(rows)], separators=(",", ":")) + "\n"
+    result_bytes += len(report.encode())
+    worker_id, hits, reviewed = json.loads(report)
+    assert worker_id == p
+    folds.append((hits, reviewed, p))
+print(model_bytes, result_bytes, score, len(subjects), sum(len(v.encode()) for v in packets.values()),
+      min(folds,key=lambda f:f[0]/f[1]), max(folds,key=lambda f:f[0]/f[1]))
+assert score == dict(rows=7352, held=3560, full=3707, changed=567)
+assert (len(packets), sum(len(p.encode()) for p in packets.values()), model_bytes, result_bytes) == (21, 5457, 6836, 267)
+assert sum(hits for hits, _, _ in folds) == score["held"]
+```
