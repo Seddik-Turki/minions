@@ -89449,3 +89449,44 @@ for cap, batch_calls in ((1024, 5192), (2048, 2880), (4096, 1529)):
         1024: (1437, 487, 6629, 6206), 2048: (89, 27, 2969, 2935), 4096: (2, 1, 1531, 1531)
     }[cap]
 ```
+
+#### Can a coordinator recover a missing citation page after the reply cap changes?
+
+Use `python bench/reassemble-passage-pages.py PAPER/SnPm LENGTH PAGES.jsonl` with the expected source ID, character length and saved page objects. A complete result exits 0 with the ID and exact text. Gaps exit 3 with half-open character ranges to retry. Conflicting overlaps and invalid coordinates exit 1. An independently obtained `--expect-text-sha256 HEX` also detects same-length substitutions when the pages agree with one another. Keep the source archive pinned when requesting retries.
+
+Across the 487 distinct retrieved QASPER positions whose singleton replies exceed 1,024 bytes, dropping each original page in turn creates 1,014 single-loss scenarios. Retry only from the missing offset until the gap is covered, with a reduced 768-byte cap. On 527 retries the final page extends into already retained text. Comparing overlaps and accepting the matching suffix or prefix reconstructed the exact source passage in all 1,014 cases. Reversing the original delivery and repeating its first page also preserved every passage. These are simulated page losses, with code-point offsets and LF-terminated JSON replies. Continue the question-pairing setup:
+
+```python
+assemble = runpy.run_path("bench/reassemble-passage-pages.py")["reassemble"]
+counts = Counter()
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    for pos in sorted({p for positions in ranked for p in positions}):
+        record = survey["read_paper_position"](papers, paper, str(pos))
+        if len(survey["passage_reply_bytes"]([record])) <= 1024:
+            continue
+        text = record["text"]
+        key = record["id"]
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        pages = []
+        start = 0
+        while start < len(text):
+            page = survey["passage_page"](record, start, 1024)
+            pages.append(page)
+            start = page["end"]
+        assert assemble(key, len(text), [*reversed(pages), pages[0]], digest) == record
+        for i, withheld in enumerate(pages):
+            partial = pages[:i] + pages[i+1:]
+            assert assemble(key, len(text), partial, digest)["missingRanges"] == [[withheld["start"], withheld["end"]]]
+            # Resume at the missing offset with a different cap; this may cross into retained pages.
+            start = withheld["start"]
+            while start < withheld["end"]:
+                retry = survey["passage_page"](record, start, 768)
+                partial.append(retry)
+                start = retry["end"]
+            assert assemble(key, len(text), reversed(partial), digest) == record
+            counts["overlappingRetries"] += start > withheld["end"]
+            counts["losses"] += 1
+        counts["positions"] += 1
+print(dict(counts))
+assert counts == {"overlappingRetries": 527, "losses": 1014, "positions": 487}
+```
