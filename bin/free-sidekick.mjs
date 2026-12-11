@@ -938,6 +938,7 @@ Commands:
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
+  --version                                    Print the installed Minions package version
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   probe kilo <publisher/model:free>                       Verify a Kilo model with a synthetic tool round trip
   discover kilo [--vision]                                List advertised free tool-capable Kilo models
@@ -963,6 +964,12 @@ const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens
 const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case '--version': {
+    if (rest.length) fail('Usage: free-sidekick --version');
+    const manifest = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
+    console.log(manifest.version);
+    break;
+  }
   case 'session-check': {
     const selectedRoute = rest.length === 1 && rest[0] === '--local' ? 'local'
       : rest.length === 2 && rest[0] === '--runtime' && isLocalRuntime(rest[1]) ? rest[1] : '';

@@ -34,6 +34,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const offline=path.join(dir,'offline.mjs');
     await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')};\n");
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
+    assert.equal(execFileSync(process.execPath,[cli,'--version'],{env:isolated,cwd:dir,encoding:'utf8'}).trim(),manifest.version);
     const replay=JSON.parse(execFileSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],
       {env:isolated,cwd:dir,encoding:'utf8'}));
     assert.equal(replay.combinedTokensSaved,119718);
