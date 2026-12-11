@@ -156,7 +156,7 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-export async function runCliWorker({model, task, items, signal, onStepUsage, timeoutMs = 120000}) {
+export async function runCliWorker({model, task, items, lineStarts, signal, onStepUsage, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
   // Refuse a CLI without the isolation options before any input is staged or task text is passed to it.
@@ -248,8 +248,15 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
         resolve();
       });
     });
-    const answer = receipt.texts.join('\n').trim().replace(/\binputs[\\/](\d+)\.txt(?=:\d+\b)/g,
-      (match, number) => inputs.get('inputs/' + number + '.txt') ?? match);
+    const answer = receipt.texts.join('\n').trim().replace(/\binputs[\\/](\d+)\.txt:(\d+)\b/g,
+      (match, number, line) => {
+        const source=inputs.get('inputs/' + number + '.txt');
+        if(!source) return match;
+        const first=lineStarts?.get(source);
+        if(first===undefined) return source+':'+line;
+        const local=Number(line), absolute=first+local-1;
+        return local>0 && Number.isSafeInteger(absolute) ? source+':'+absolute : match;
+      });
     if (!answer) throw Error('Worker returned no answer');
     return {answer, tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
   } finally {

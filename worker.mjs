@@ -162,7 +162,7 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
     onUsage?.(route.platform,route.model,input,output);
   }
   let result,failure;
-  try { result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage}); }
+  try { result=await runner({model:route.model,task:question,items:input.items,lineStarts:input.lineStarts,signal,onStepUsage:recordUsage}); }
   catch(error) { failure=error; }
   // These routes are used only because OpenCode serves them free. A positive step cost is OpenCode's own report,
   // visible only once that step has finished; it is not a billing record. The CLI is stopped at that step

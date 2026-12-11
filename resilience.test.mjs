@@ -401,6 +401,13 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.deepEqual(seen.files.sort(), ['inputs', 'opencode.json'], 'only authorized inputs are copied');
   assert.ok(seen.inputs.includes('project data'));
   assert.deepEqual(result.sourceLines,[{file:'build.log',line:2,text:'ERROR E42 disk full'}]);
+  withFetch(t,async()=>new Response('first\nsecond\nthird\n\n'));
+  for(const [fragment,line,text] of [['#L2-L4',3,'third'],['#L3-L4',4,'']]) {
+    const file='https://github.com/example/docs/blob/main/guide.md'+fragment;
+    const ranged=await worker.delegate({task:'Cite the second staged line',publicDocs:[file],onlyRoute:'oc-deepseek'});
+    assert.ok(ranged.answer.startsWith(file+':'+line+' '));
+    assert.deepEqual(ranged.sourceLines,[{file,line,text}]);
+  }
   assert.equal(seen.inheritedKey, false);
   assert.equal(seen.home, path.join(path.dirname(seen.cwd), 'profile'));
   assert.equal(seen.dataHome, seen.home);
