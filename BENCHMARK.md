@@ -85075,6 +85075,8 @@ A live release reviewer can retain every body used in the most recent *h* releas
 
 For these 27 pip wheels, moving the live source cache from two releases to ten saves six fetches totaling 13,934 bytes, while increasing peak retained body storage by 16,799,315 bytes. The notice worker can avoid every repeat by retaining just the previous release. These are retention windows rather than hard capacity limits. Peak storage counts bodies held between releases, excluding the active read buffer and metadata. The last release needs no outgoing cache.
 
+To generate the live notice plan, run `python bench/survey-pip-vendoring.py WHEEL_DIR --group-notice-reviews --retention-releases 1` against the complete pinned corpus. Each release lists the digests to request with `--read-notice VERSION DIGEST`. The byte totals count raw bodies. The JSON replies also carry filenames, paths and framing. The last release clears the cache.
+
 Run after the preceding lookahead replay:
 
 ```python

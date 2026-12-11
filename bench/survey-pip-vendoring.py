@@ -2149,6 +2149,26 @@ def group_notice_reviews(wheels):
             "distinctNoticeBytes": sum(group["bytes"] for group in groups.values()), "bySha256": groups}
 
 
+def plan_notice_retention(wheels, width):
+    """Plan distinct body fetches while keeping the last width release inventories' bodies."""
+    cached = {}
+    rows = []
+    for index, inventory in enumerate(compare_license_files(wheels)):
+        sizes = {member["sha256"]: member["bytes"] for member in inventory["members"]}
+        fetch = sorted(sizes.keys() - cached.keys())
+        cached = {key: entry for key, entry in cached.items() if index - entry[0] < width}
+        if width and index + 1 < len(wheels):
+            cached.update((key, (index, size)) for key, size in sizes.items())
+        else:
+            cached.clear()
+        rows.append({"release": inventory["release"], "fetchDigests": fetch,
+                     "fetchBytes": sum(sizes[key] for key in fetch),
+                     "retainedBytes": sum(size for _, size in cached.values())})
+    return {"retentionReleases": width, "fetches": sum(len(row["fetchDigests"]) for row in rows),
+            "fetchBytes": sum(row["fetchBytes"] for row in rows),
+            "peakRetainedBytes": max((row["retainedBytes"] for row in rows), default=0), "releases": rows}
+
+
 def read_notice_body(wheel, digest):
     if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
         raise ValueError("expected a 64-digit SHA-256 for the notice body")
@@ -2821,6 +2841,8 @@ if __name__ == "__main__":
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="for a source line, source span or --read-notice, cap compact UTF-8 JSON including its final LF")
+    parser.add_argument("--retention-releases", type=int, metavar="N",
+                        help="with --group-notice-reviews, plan raw body fetches retaining N releases")
     parser.add_argument("--notice-reply-sizes", action="store_true",
                         help="with --group-notice-reviews --release, include each full compact reply size in bytes (null with replySizeError for non-UTF-8 text)")
     parser.add_argument("--notice-offset", type=int, metavar="N",
@@ -2828,6 +2850,9 @@ if __name__ == "__main__":
     parser.add_argument("--fit-span", action="store_true",
                         help="with a capped single-line span, return the longest fitting prefix; resume at its end")
     args = parser.parse_args()
+    if args.retention_releases is not None and (args.compare is not group_notice_reviews or
+                                               args.release is not None or args.retention_releases < 0):
+        parser.error("--retention-releases requires --group-notice-reviews, the complete corpus and N >= 0")
     if args.notice_reply_sizes and (args.compare is not group_notice_reviews or args.release is None):
         parser.error("--notice-reply-sizes requires --group-notice-reviews and --release")
     if args.notice_offset is not None and (not args.read_notice or args.max_reply_bytes is None):
@@ -3101,6 +3126,8 @@ if __name__ == "__main__":
                                           bitmap=args.changed_python_bitmap is not None)
         except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
+    elif args.retention_releases is not None:
+        result = plan_notice_retention([args.directory / name for name in PUBLISHED], args.retention_releases)
     elif args.compare:
         result = args.compare([args.directory / name for name in PUBLISHED])
     else:
