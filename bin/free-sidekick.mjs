@@ -375,14 +375,16 @@ function upsertManagedBlock(file, block) {
   if (next !== current) atomicWrite(file, next);
 }
 
-function writeClaudeProject(workspace, server) {
-  const file = path.join(workspace, '.mcp.json');
+function claudeConfigText(file, server) {
   let config = {};
   if (existsSync(file)) {
     try { config = JSON.parse(readFileSync(file, 'utf8')); } catch { fail(`${file} is not valid JSON; fix it and rerun install.`); }
   }
+  const object=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+  if(!object(config) || (Object.hasOwn(config,'mcpServers') && !object(config.mcpServers)))
+    fail(`${file} must contain a JSON object with an optional mcpServers object; fix it and rerun install.`);
   config.mcpServers = {...config.mcpServers, 'free-sidekick': {type: 'stdio', ...server}};
-  return writeHostConfig(file, JSON.stringify(config, null, 2) + '\n');
+  return JSON.stringify(config, null, 2) + '\n';
 }
 
 // Just enough TOML to find table headers and key definitions line by line. The state carries what is still
@@ -657,8 +659,10 @@ async function install(options) {
     const server = projectServer(workspace);
     const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
+      const file=path.join(workspace,'.mcp.json');
+      const text=claudeConfigText(file,server);
       written.push(installUsagePrompt('commands', path.join(workspace,'.claude','commands')));
-      written.push(writeClaudeProject(workspace, server), installSkill(path.join(workspace, '.claude', 'skills')));
+      written.push(writeHostConfig(file,text), installSkill(path.join(workspace, '.claude', 'skills')));
       upsertManagedBlock(path.join(workspace, 'CLAUDE.md'), instruction); written.push(path.join(workspace, 'CLAUDE.md'));
     }
     if (hosts.includes('codex')) {

@@ -957,6 +957,15 @@ test('project install checks all selected host destinations before writing',asyn
   const both=install('claude,codex');
   assert.equal(both.status,1); assert.match(both.stderr,/Expected a regular file at project install path/);
   assert.deepEqual(await readdir(dir),['AGENTS.md']);
+  for(const original of ['{','null','[]','{"mcpServers":["custom"]}']) {
+    const config=path.join(dir,'.mcp.json');
+    await writeFile(config,original);
+    const rejected=install('claude');
+    assert.equal(rejected.status,1); assert.match(rejected.stderr,/fix it and rerun install/);
+    assert.equal(await readFile(config,'utf8'),original);
+    assert.deepEqual((await readdir(dir)).sort(),['.mcp.json','AGENTS.md']);
+    await rm(config);
+  }
   const claude=install('claude');
   assert.equal(claude.status,0,claude.stderr);
   assert.ok(await readFile(path.join(dir,'.mcp.json'),'utf8'));
