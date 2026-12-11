@@ -296,6 +296,31 @@ test('po-entry selects one active gettext message with context and plural citati
   }
 });
 
+test('locale-entries-in selects the named object and keeps original source lines',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-locale-module-');
+  const file=path.join(dir,'messages.json');
+  await writeFile(file,'{\r\n"other":{"open":"neighbor"},\r"contents":\n{\n"a/b~c":{\n"open":\n["one",\n"two"],\n"--help":"value"\n}}}');
+  const run=(pointer,...keys)=>spawnSync(process.execPath,[bin,'locale-entries-in',file,pointer,...keys],{env,encoding:'utf8'});
+  const pointer='/contents/a~1b~0c';
+  const result=run(pointer,'open','--help','missing');
+  assert.equal(result.status,0,result.stderr);
+  const packet=JSON.parse(result.stdout);
+  assert.equal(packet.modulePointer,pointer);
+  assert.deepEqual(packet.entries,[
+    {key:'open',keyLine:6,valueLine:7,endLine:8,formLines:[7,8],value:['one','two']},
+    {key:'--help',keyLine:9,valueLine:9,endLine:9,value:'value'},
+    {key:'missing',missing:true}
+  ]);
+  assert.doesNotMatch(result.stdout,/neighbor/);
+  for (const invalid of ['/absent','/other/open','/contents/a~3','contents']) {
+    const bad=run(invalid,'open');
+    assert.equal(bad.status,1);
+    assert.equal(bad.stdout,'');
+  }
+  await writeFile(file,'{"a":{"x":"first"},"\\u0061":{"x":"second"}}');
+  assert.equal(run('/a','x').status,1);
+});
+
 test('locale-entries returns only selected strings and original physical line ranges',async t=>{
   const {dir}=await ownedTempDir(t,'minions-locale-');
   const file=path.join(dir,'messages.json');

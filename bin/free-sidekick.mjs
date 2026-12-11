@@ -907,6 +907,7 @@ First run:
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
   free-sidekick po-entry FILE MSGID [--context TEXT | --no-context]  Extract one UTF-8 gettext entry with source citations
+  free-sidekick locale-entries-in FILE POINTER KEY... Extract messages from one nested JSON module
   free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
@@ -952,7 +953,7 @@ Commands:
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // Locale extraction takes literal file and key names, including names that look like flags.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
-const literalLocaleArgs = (command === 'locale-entries' || command === 'po-entry') && rest.length >= 2;
+const literalLocaleArgs = ['locale-entries','locale-entries-in','po-entry'].includes(command) && rest.length >= 2;
 const helpRequested = command === 'help' || isHelpFlag(command) || (!literalLocaleArgs && rest.some(isHelpFlag));
 const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
 const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
@@ -1039,12 +1040,14 @@ else switch (command) {
     catch(error) { fail(error.message); }
     break;
   }
+  case 'locale-entries-in':
   case 'locale-entries': {
-    const [file,...keys] = rest;
+    const nested = command === 'locale-entries-in';
+    const file = rest[0], keys = rest.slice(nested ? 2 : 1);
     if (!file || !keys.length || new Set(keys).size !== keys.length)
-      fail('Usage: free-sidekick locale-entries FILE KEY... (distinct literal top-level keys)');
+      fail('Usage: free-sidekick '+command+(nested ? ' FILE POINTER KEY...' : ' FILE KEY...')+' (distinct literal keys)');
     const {localeEntries} = await import('./locale-entries.mjs');
-    try { console.log(JSON.stringify(localeEntries(file, keys),null,2)); }
+    try { console.log(JSON.stringify(localeEntries(file, keys, nested ? rest[1] : undefined),null,2)); }
     catch(error) { fail(error.message); }
     break;
   }

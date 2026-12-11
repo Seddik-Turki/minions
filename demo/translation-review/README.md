@@ -40,6 +40,16 @@ node bin/free-sidekick.mjs locale-entries demo/translation-review/fr.json debug.
 
 Each packet records the original file name, SHA-256 of its bytes, and the requested entries in order. Ask the worker to quote the values and use the original `keyLine`, `valueLine` and `endLine` fields for citations. For an array, `valueLine` locates the opening bracket and `formLines` locates each translated string in order. An absent key has `missing: true`. Dots in keys are literal. This command reads top-level JSON strings and arrays of translated forms locally. Pass just the filenames and keys you intend to share.
 
+### Select a module in nested JSON
+
+When several modules use a key such as `open`, select the containing object first. For example, from a VS Code localization checkout with Minions on your PATH:
+
+```sh
+free-sidekick locale-entries-in i18n/vscode-language-pack-fr/translations/main.i18n.json /contents/vs~1platform~1dialogs~1electron-main~1dialogMainService open
+```
+
+The object path uses JSON Pointer escaping: `~1` means a literal slash in a member name and `~0` means a tilde. Trailing arguments are literal message keys. The packet records the pointer, the original catalog digest and the original physical lines. An unknown module fails before printing a packet. A missing message inside a known module appears as `missing: true`. At the pinned revision, the dialog module’s `open` reads “Ouvrir” and a different module uses “&&Oui” for the same key. [Dialog module](https://github.com/microsoft/vscode-loc/blob/c5fead91906ffa561c9d217230da3217530f57bb/i18n/vscode-language-pack-fr/translations/main.i18n.json#L5294-L5295) · [App module](https://github.com/microsoft/vscode-loc/blob/c5fead91906ffa561c9d217230da3217530f57bb/i18n/vscode-language-pack-fr/translations/main.i18n.json#L13246-L13254)
+
 ### Select a gettext PO message
 
 For a UTF-8 PO file, pass the exact English message ID. For example, from a Joplin checkout with Minions on your PATH, run:
