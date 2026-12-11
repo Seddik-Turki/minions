@@ -19,7 +19,7 @@ After checking the evidence, record the verdict with `review_answer` when availa
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
 
-When the user names a model, provider or keyless route, set `onlyRoute` to that route ID from the model list, for example `oc-nemotron` for keyless OpenCode or `ollama` for local-only work. Use `onlyRoute: "local"` for any connected local runtime (`ollama`, `lmstudio`, `llamacpp`) when the work must not leave the machine. If that worker is unavailable, report it to the user rather than switching routes. Use `prefer` only when the user permits another provider to take over.
+When the user names a model, provider or keyless route, set `onlyRoute` to that route ID from the model list, for example `oc-nemotron` for keyless OpenCode or `ollama` for local-only work. Use `onlyRoute: "local"` for any connected local runtime (`ollama`, `lmstudio`, `llamacpp`, `docker-model-runner`) when the work must not leave the machine. If that worker is unavailable, report it to the user rather than switching routes. Use `prefer` only when the user permits another provider to take over.
 
 ## Usage and savings
 
@@ -40,7 +40,7 @@ After the first verified worker, or when asked to expand coverage, run `free-sid
 - No preference: `connect --workspace <project>` tries any configured worker.
 - Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
 - OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
-- Local runtimes (Ollama, LM Studio, llama.cpp): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp` and `--model <id>` for an explicitly requested runtime or model. For a runtime Minions does not list, or before loading models, follow **Local runtimes** in REFERENCE.md.
+- Local runtimes (Ollama, LM Studio, llama.cpp, Docker Model Runner): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp|docker-model-runner` and `--model <id>` for an explicitly requested runtime or model. For a runtime Minions does not list, or before loading models, follow **Local runtimes** in REFERENCE.md.
 
 If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 

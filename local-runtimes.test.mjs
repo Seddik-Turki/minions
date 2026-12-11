@@ -18,21 +18,22 @@ let counter = 0;
 // `hang` ('models' or 'chat') sends the response headers and a partial body, then never finishes.
 async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = true, wrongMarker = false, chatStatus = 0, hang = ''}) {
   const seen = [];
+  const api = kind === 'docker-model-runner' ? '/engines/v1' : '/v1';
   const server = http.createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
     const body = text ? JSON.parse(text) : null;
     seen.push({method: req.method, url: req.url, authorization: req.headers.authorization, body});
     const send = (status, value) => { res.writeHead(status, {'Content-Type': 'application/json'}); res.end(JSON.stringify(value)); };
-    if ((hang === 'models' && req.url === '/v1/models') || (hang === 'chat' && req.url === '/v1/chat/completions')) {
+    if ((hang === 'models' && req.url === api+'/models') || (hang === 'chat' && req.url === api+'/chat/completions')) {
       res.writeHead(200, {'Content-Type': 'application/json'});
       return res.write('{"data":[');
     }
-    if (req.method === 'GET' && req.url === '/v1/models') {
+    if (req.method === 'GET' && req.url === api+'/models') {
       const data = models.map(id => ({id, object: 'model', owned_by: kind}));
       return send(200, kind === 'llamacpp' ? {object: 'list', data, models: models.map(name => ({name, model: name}))} : {object: 'list', data});
     }
-    if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return send(404, {error: {message: 'not found'}});
+    if (req.method !== 'POST' || req.url !== api+'/chat/completions') return send(404, {error: {message: 'not found'}});
     const probe = body.tools?.some(tool => tool.function.name === 'record_marker');
     if (!probe && chatStatus) return send(chatStatus, {error: {message: 'busy'}});
     const message = (content, call) => send(200, {model: body.model, usage: {prompt_tokens: 12, completion_tokens: 6},
@@ -50,7 +51,7 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-  return {url: 'http://127.0.0.1:' + server.address().port, seen, chats: () => seen.filter(r => r.url === '/v1/chat/completions' && !r.body.tools?.some(tool => tool.function.name === 'record_marker'))};
+  return {url: 'http://127.0.0.1:' + server.address().port, seen, chats: () => seen.filter(r => r.url === api+'/chat/completions' && !r.body.tools?.some(tool => tool.function.name === 'record_marker'))};
 }
 
 function setEnv(t, values) {
@@ -263,7 +264,7 @@ async function profile(t) {
 }
 
 test('connect local --runtime verifies a real delegation and saves the selection', async t => {
-  for (const [kind, id, prefix] of [['lmstudio', 'lmstudio', 'LMSTUDIO'], ['llamacpp', 'llamacpp', 'LLAMACPP']]) {
+  for (const [kind, id, prefix] of [['lmstudio', 'lmstudio', 'LMSTUDIO'], ['llamacpp', 'llamacpp', 'LLAMACPP'], ['docker-model-runner','docker-model-runner','DMR']]) {
     const fixture = await startRuntime(t, {kind, models: ['text-embedding-x', 'tool-model']});
     const home = await profile(t);
     const run = await runCli(home, ['connect', 'local', '--runtime', id], {['SIDEKICK_' + prefix + '_URL']: fixture.url});
@@ -306,7 +307,7 @@ test('a repeated model ID leaves a probe slot for a working local model', async 
 });
 
 test('plain connect discovers unsaved local runtimes and verifies the worker for Codex', async t => {
-  for (const [id, prefix] of [['lmstudio','LMSTUDIO'], ['llamacpp','LLAMACPP']]) {
+  for (const [id, prefix] of [['lmstudio','LMSTUDIO'], ['llamacpp','LLAMACPP'], ['docker-model-runner','DMR']]) {
     const fixture = await startRuntime(t, {kind:id, models:['embed-a','text-only','worker'], toolCalls:m=>m==='worker'});
     const home = await profile(t);
     const guard = path.join(home, 'loopback-only.mjs');

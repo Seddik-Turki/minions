@@ -45,7 +45,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
     assert.match(firstRun.stderr,/No free worker is configured/);
-    assert.match(firstRun.stderr,/Local runtimes checked: Ollama, LM Studio, llama\.cpp\./);
+    assert.match(firstRun.stderr,/Local runtimes checked: Ollama, LM Studio, llama\.cpp, Docker Model Runner\./);
     assert.match(firstRun.stderr,/free-sidekick keys set groq/);
     await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
     const codexHome=path.join(dir,'user-codex');

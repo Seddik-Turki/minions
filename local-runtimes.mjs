@@ -10,7 +10,9 @@ export const localRuntimes = {
   lmstudio: {id:'lmstudio', label:'LM Studio', modelEnv:'SIDEKICK_LMSTUDIO_MODEL', urlEnv:'SIDEKICK_LMSTUDIO_URL',
     defaultBase:'http://127.0.0.1:1234', docs:'https://lmstudio.ai/docs/developer/openai-compat/tools'},
   llamacpp: {id:'llamacpp', label:'llama.cpp', modelEnv:'SIDEKICK_LLAMACPP_MODEL', urlEnv:'SIDEKICK_LLAMACPP_URL',
-    defaultBase:'http://127.0.0.1:8080', docs:'https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md'}
+    defaultBase:'http://127.0.0.1:8080', docs:'https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md'},
+  'docker-model-runner': {id:'docker-model-runner', label:'Docker Model Runner', modelEnv:'SIDEKICK_DMR_MODEL', urlEnv:'SIDEKICK_DMR_URL',
+    defaultBase:'http://127.0.0.1:12434', apiPath:'/engines/v1', docs:'https://docs.docker.com/ai/model-runner/api-reference/'}
 };
 export const localRuntimeIds = Object.keys(localRuntimes);
 export const localEnvNames = localRuntimeIds.flatMap(id => [localRuntimes[id].modelEnv, localRuntimes[id].urlEnv]).filter(Boolean);
@@ -32,7 +34,8 @@ export function localBase(id, env = process.env) {
     throw Error(runtime.urlEnv + ' must be a plain http://127.0.0.1:PORT origin. Minions sends local-runtime requests only to loopback.');
   return url.origin;
 }
-export const localChatUrl = (id, env) => localBase(id, env) + '/v1/chat/completions';
+const apiBase = (id, env) => localBase(id, env) + (localRuntimes[id].apiPath ?? '/v1');
+export const localChatUrl = (id, env) => apiBase(id, env) + '/chat/completions';
 
 const modelName = /^[\w./:@+-]{1,200}$/;
 const probeMs = () => Number(process.env.SIDEKICK_LOCAL_PROBE_MS) > 0 ? Number(process.env.SIDEKICK_LOCAL_PROBE_MS) : 30000;
@@ -57,7 +60,7 @@ const timedOut = error => error?.name === 'TimeoutError';
 export async function listLocalEntries(id, signal) {
   const runtime = localRuntimes[id];
   let result;
-  try { result = await requestLocal(id === 'ollama' ? ollamaBase + '/api/tags' : localBase(id) + '/v1/models', signal); }
+  try { result = await requestLocal(id === 'ollama' ? ollamaBase + '/api/tags' : apiBase(id) + '/models', signal); }
   catch (error) {
     if (signal?.aborted || /must be a plain|not a valid URL/.test(error.message)) throw error;
     if (timedOut(error)) throw Error(runtime.label + ' did not answer the model list request in time.');

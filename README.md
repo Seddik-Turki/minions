@@ -62,7 +62,7 @@ Run these commands in a terminal opened in a Minions checkout (clone it as shown
 - `node bin/free-sidekick.mjs connect --workspace "/path/to/your/project"` tests an available worker and registers it with both hosts.
 - For a first hosted worker, `node bin/free-sidekick.mjs connect openrouter --workspace "/path/to/your/project"` prints a browser authorization link and waits for approval. Minions handles the key exchange and verifies a free model can use a tool. If the probe stops with eligible models still untried, its diagnostic names the next one. Its `retry` object gives your agent the executable, arguments and working directory to resume with the same registration settings. Each run checks the available request budget.
 - With an OpenCode CLI that lists `--standalone` in `opencode run --help`, `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` tests only its built-in free routes and needs no key. Minions saves the verified executable path so a separately launched host can find it. Later delegations can still use other configured workers.
-- On a fresh profile, plain `connect` checks Ollama, LM Studio and llama.cpp for a running local worker. To require a local worker, run `node bin/free-sidekick.mjs connect local --workspace "/path/to/your/project"`. Add `--runtime ollama|lmstudio|llamacpp` to choose one.
+- On a fresh profile, plain `connect` checks Ollama, LM Studio, llama.cpp and Docker Model Runner for a running local worker. To require a local worker, run `node bin/free-sidekick.mjs connect local --workspace "/path/to/your/project"`. Add `--runtime ollama|lmstudio|llamacpp|docker-model-runner` to choose one.
 
 Use `--workspace` to register a project. For user-wide Codex registration, use `--scope user --host codex`. With neither `--workspace` nor `--scope`, `connect` only tests a worker. `install` (below) registers the project without testing a worker. Registration records the Node executable and the checkout location so desktop hosts can launch Minions with a different PATH. Rerun `install` if either path moves. When you re-register, leave out `--fallback` to keep the project's saved fallback choice; passing it replaces that choice. Saved credentials and model settings are reused across projects.
 
@@ -84,6 +84,17 @@ Hosted workers use the provider's free allowance. Local workers use your hardwar
 After setup, run `free-sidekick triage build.log` from your project to diagnose a failed CI job. The command shares that log with an eligible worker and prints a diagnosis, a quote checked against the cited log line, the suggested next check, and which model served it. The worker interprets the evidence. Use `--local` to keep the log on your machine. Run it from a checkout with `node /path/to/minions/bin/free-sidekick.mjs triage build.log` from the directory containing your log.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
+
+### Use Docker Model Runner as a local worker
+
+Enable host TCP access in Docker Model Runner and make a tool-capable model available. From your project, list the model IDs, then connect the one you want:
+
+```sh
+free-sidekick local list --runtime docker-model-runner
+free-sidekick connect local --runtime docker-model-runner --model <installed-model-id> --workspace . --host codex --fallback FreeOnly
+```
+
+Use `--host claude` for Claude Code. Minions checks for a tool call and verifies a worker read before registering the project. To keep a delegation on Docker Model Runner, use `onlyRoute: "docker-model-runner"`. [Docker host TCP setup](https://docs.docker.com/ai/model-runner/api-reference/#request-from-the-host-using-tcp)
 
 ### See what Minions knows about your workers
 
@@ -234,7 +245,7 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 | --- | --- |
 | OpenCode | With an OpenCode CLI that lists `--standalone` in `opencode run --help`, run `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` to test its built-in free routes in order and register the project, without collecting a key. |
 | OpenRouter | Run `node bin/free-sidekick.mjs keys login openrouter` and approve the browser request. Check the remaining daily requests with `node bin/free-sidekick.mjs account status openrouter`. |
-| Ollama, LM Studio, llama.cpp | Run `node bin/free-sidekick.mjs local list --runtime <ollama\|lmstudio\|llamacpp>`, then `local use <model> --runtime <runtime>` with a model that supports tools. |
+| Ollama, LM Studio, llama.cpp, Docker Model Runner | Run `node bin/free-sidekick.mjs local list --runtime <ollama\|lmstudio\|llamacpp\|docker-model-runner>`, then `local use <model> --runtime <runtime>` with a model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace "/path/to/your/project"`. |
 
 For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)

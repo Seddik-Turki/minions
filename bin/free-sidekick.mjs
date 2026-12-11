@@ -6,7 +6,7 @@
 //   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
 //   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
-//   free-sidekick local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker
+//   free-sidekick local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp|docker-model-runner]  Select a local tool-capable worker
 //   free-sidekick captures list [--workspace DIR] [--limit N] [--before ID]  Read-only list of saved command captures
 //   free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]  Exact bytes of one saved stream
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
@@ -921,7 +921,7 @@ First run:
   free-sidekick session-check [--local | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
-  free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
+  free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
@@ -931,7 +931,7 @@ Commands:
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
-  local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
+  local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp|docker-model-runner]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -1597,7 +1597,7 @@ else switch (command) {
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
-    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp [--model ID] [--workspace DIR]');
+    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
     // Preserve existing model selections; on a fresh profile, auto can discover all three runtimes.
     let local;
     const localReasons={};
@@ -1896,7 +1896,7 @@ else switch (command) {
     const {listLocalModels, inspectLocalRuntimeModel, connectLocalRuntime, localBase} = await import('../local-runtimes.mjs');
     const [action, model] = options._;
     const id = options.runtime === undefined ? 'ollama' : options.runtime;
-    if (!isLocalRuntime(id)) fail('Use --runtime ollama, lmstudio or llamacpp');
+    if (!isLocalRuntime(id)) fail('Use --runtime ollama, lmstudio, llamacpp or docker-model-runner');
     const runtime = localRuntimes[id];
     loadEnvFile(); loadSettings();
     try {
@@ -1917,7 +1917,7 @@ else switch (command) {
           console.log(name + '  ' + capabilities.join(', ') + (id === 'ollama' ? '' : ' (tool use is verified by local use)'));
         } catch (error) { console.log(name + '  unavailable: ' + error.message); }
       }
-    } else throw Error('Use local list, local use <model>, or local off, with optional --runtime ollama|lmstudio|llamacpp');
+    } else throw Error('Use local list, local use <model>, or local off, with optional --runtime ollama|lmstudio|llamacpp|docker-model-runner');
     } catch (error) { fail(error.message); }
     break;
   }
