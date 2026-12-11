@@ -101466,3 +101466,54 @@ for a, b in [(1,n), (117,131072), (n-1,n)]:
     assert locate_swap(linear, quadratic) == (a,b)
 print(n-1, n//2)
 ```
+
+## Can workers replay the flights in date order using contiguous source reads?
+
+The pinned flights CSV contains one backward date transition: after record 111,296 (December 31), record 111,297 starts February 1. Each of the 365 dates occupies one contiguous block, but reading the blocks in file order would process October through December before February. A coordinator can issue **three forward reads**, in order: records **1â€“27,004**, **111,297â€“336,776**, then **27,005â€“111,296**. These are one-based inclusive data-record ordinals after the header. The resulting stream matches a full date sort on all 336,776 records, including the original order of flights on the same day.
+
+The replay first derives the minimum span count from the sorted record ordinals. Each jump to a nonconsecutive ordinal forces a new forward read, and the three spans attain that bound. It then rebuilds the same plan by scanning the date column once, retaining only the 365 contiguous date-block summaries and sorting those summaries. The three-read count assumes an existing record-offset index or another reader able to seek by ordinal. Creating such an index or rescanning to reach a record has its own cost. If workers finish out of order, concatenate results in assignment order.
+
+Run this independent replay with the pinned CSV as its argument.
+
+```python
+import csv
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with path.open(newline="") as stream:
+    dates = [(int(r["year"]), int(r["month"]), int(r["day"])) for r in csv.DictReader(stream)]
+n = len(dates)
+stable = sorted(range(n), key=dates.__getitem__)
+# Split the target permutation wherever it stops reading consecutive physical records.
+starts = [0] + [i for i in range(1, n) if stable[i] != stable[i-1]+1]
+spans = [(stable[a]+1, stable[b-1]+1) for a,b in zip(starts, starts[1:]+[n])]
+replayed = [i for first,last in spans for i in range(first-1,last)]
+assert replayed == stable
+descents = [i for i in range(1,n) if dates[i] < dates[i-1]]
+print(n, spans, [(i, dates[i-1], dates[i]) for i in descents])
+assert spans == [(1,27004), (111297,336776), (27005,111296)]
+assert descents == [111296]
+# Build the same plan from one summary per contiguous date group.
+def chronological_spans(records):
+    blocks = []
+    for pos, date in enumerate(records, 1):
+        if blocks and blocks[-1][0] == date:
+            blocks[-1][2] = pos
+        else:
+            blocks.append([date, pos, pos])
+    plan = []
+    for _, first, last in sorted(blocks):
+        if plan and plan[-1][1]+1 == first:
+            plan[-1] = (plan[-1][0], last)
+        else:
+            plan.append((first, last))
+    return len(blocks), plan
+
+assert chronological_spans(iter(dates)) == (365, spans)
+# A repeated date in disjoint blocks retains source order across both blocks.
+assert chronological_spans([2,1,2,1]) == (4, [(2,2),(4,4),(1,1),(3,3)])
+assert chronological_spans([]) == (0, [])
+```
