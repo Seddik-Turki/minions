@@ -92219,3 +92219,47 @@ for mode, wanted in expected.items():
     assert result == wanted
     print(mode, result)
 ```
+
+#### Does the daily free-provider catalog show a fallback for a large chart request?
+
+For the December 11 snapshot on master at `82d605fa`, filter OpenRouter listings to models advertising image input. Check three separate token limits for each provider endpoint: total context, maximum prompt and maximum completion. A possible fit passes all disclosed limits. A fully documented fit also publishes all three limits. Then remove each exact provider label in turn and count the minimum number of distinct surviving model IDs. The unit changes from endpoint pairs before the outage to model IDs after it.
+
+| Prompt / completion budget | Fully documented pairs | Possible pairs including unknowns | Minimum fully documented models after one provider loss | Minimum possible models after one provider loss |
+| --- | ---: | ---: | ---: | ---: |
+| 32,768 / 4,096 | 1 | 6 | 0 | 3 |
+| 868,928 / 131,072 | 1 | 3 | 0 | 1 |
+| 868,929 / 131,072 | 0 | 2 | 0 | 1 |
+
+At the middle budget, Nvidia's listed Super VL endpoint exactly fits both published caps and the combined million-token context. Its loss leaves two endpoint listings of the same Muse model, on Google and Meta, each with an unpublished prompt cap. An extra prompt token rules out the Nvidia endpoint before any outage. When dispatching a large batch, report the missing limit alongside each possible fallback. These are catalog capacity checks. Account access, actual image tokenization and successful inference require separate evidence.
+
+```python
+import hashlib, json
+from urllib.request import urlopen
+
+url = "https://raw.githubusercontent.com/Seddik-Turki/minions/82d605fa/docs/free-provider-catalog.json"
+with urlopen(url, timeout=30) as response:
+    raw = response.read()
+models = json.loads(raw)["openRouterFreeEndpoints"]
+assert hashlib.sha256(raw).hexdigest() == "fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23"
+all_hosts = {p for m in models for p in m["providers"]}
+observed = []
+for prompt, reply in [(32768, 4096), (868928, 131072), (868929, 131072)]:
+    known, possible = set(), set()
+    for model in models:
+        if "image" not in model["inputModalities"]:
+            continue
+        for ep in model["endpointLimits"]:
+            limits = [ep["contextLength"], ep["maxPromptTokens"], ep["maxCompletionTokens"]]
+            needs = [prompt+reply, prompt, reply]
+            if any(limit is not None and limit < n for limit,n in zip(limits,needs)):
+                continue
+            pair = (model["model"], ep["provider"])
+            possible.add(pair)
+            if None not in limits:
+                known.add(pair)
+    def floor(pairs):
+        return min(len({m for m,p in pairs if p != lost}) for lost in all_hosts)
+    print(prompt, reply, len(known), len(possible), floor(known), floor(possible))
+    observed.append((len(known), len(possible), floor(known), floor(possible)))
+assert observed == [(1,6,0,3), (1,3,0,1), (0,2,0,1)]
+```
