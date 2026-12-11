@@ -398,6 +398,43 @@ test('GitHub line links preserve source coordinates and limit all document tools
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
+test('early GitHub passages fit the byte budget even when the changelog does not',async t=>{
+  const worker=await import('./worker.mjs?fixture=large-changelog');
+  const base='https://github.com/example/docs/blob/main/changes.md';
+  const raw='https://raw.githubusercontent.com/example/docs/main/changes.md';
+  const first=base+'#L1',third=raw+'#L3';
+  let chunks,downloads=0,readTargets=[first,third];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url)===raw) {
+      downloads++;
+      return new Response(new ReadableStream({
+        start(controller) {
+          for(const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        }
+      }));
+    }
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
+      : {role:'assistant',tool_calls:readTargets.map((file,i)=>({id:String(i),type:'function',
+          function:{name:'read_file',arguments:JSON.stringify({file})}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const run=publicDocs=>worker.delegate({task:'Compare the excerpts.',publicDocs,nativeFallback:false});
+  chunks=[Buffer.from('one\r'),Buffer.from('\ntwo\rthree\n'),Buffer.alloc(600000,120)];
+  assert.deepEqual(JSON.parse((await run([first,third])).answer),['1: one','3: three']);
+  assert.equal(downloads,1);
+  await assert.rejects(run([first,base]),/512 KiB/);
+  const limit=512*1024;
+  chunks=[Buffer.from('a'.repeat(limit-3)+'\nb\n'+'extra')];
+  const second=base+'#L2';
+  // The full second line including its terminator fits exactly at the byte limit.
+  readTargets=[second];
+  assert.deepEqual(JSON.parse((await run([first,second])).answer),['2: b']);
+  chunks=[Buffer.from('a'.repeat(limit-2)+'\nb\n'+'extra')];
+  await assert.rejects(run([first,second]),/512 KiB/);
+});
 test('file reads, overview and citations agree on physical lines at EOF',async t=>{
   const file='eof.txt';
   let expected, replies;

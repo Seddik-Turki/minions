@@ -569,16 +569,31 @@ function publicDocumentUrl(source) {
   url.hash='';
   return {url,first,last};
 }
-async function readPublicDocument(source,url,signal) {
+async function readPublicDocument(source,url,signal,lastLine) {
   const timeout=AbortSignal.timeout(12000);
   const repository=url.hostname==='api.github.com';
   const response=await fetch(url,{redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,timeout]):timeout});
   if(!response.ok || !response.body) throw Error('Public document returned HTTP '+response.status);
   const chunks=[];
-  let bytes=0;
+  const limit=(repository?1024:512)*1024;
+  let bytes=0,completeLines=0,previousCR=false;
   for await(const chunk of response.body) {
+    if(Number.isFinite(lastLine)) {
+      // CR and LF are single bytes in UTF-8. A split CRLF still ends just one line.
+      const available=Math.min(chunk.byteLength,limit-bytes);
+      let end=0;
+      while(end<available && completeLines<lastLine) {
+        const byte=chunk[end++];
+        if(byte===13 || (byte===10 && !previousCR)) completeLines++;
+        previousCR=byte===13;
+      }
+      if(completeLines===lastLine) {
+        chunks.push(chunk.subarray(0,end));
+        break;
+      }
+    }
     bytes+=chunk.byteLength;
-    if(bytes>(repository?1024:512)*1024) throw Error('Public document exceeds 512 KiB');
+    if(bytes>limit) throw Error('Public document exceeds 512 KiB');
     chunks.push(chunk);
   }
   const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -600,10 +615,14 @@ function physicalLines(text) {
 }
 async function addPublicDocuments(input,docs,signal) {
   const downloads=new Map();
+  const lastLines=new Map();
+  for(const {url,last} of docs.values()) {
+    lastLines.set(url.href,Math.max(lastLines.get(url.href)??0,last??Infinity));
+  }
   for(const [source,{url,first,last}] of docs) {
     let doc=downloads.get(url.href);
     if(!doc) {
-      doc=await readPublicDocument(source,url,signal);
+      doc=await readPublicDocument(source,url,signal,lastLines.get(url.href));
       downloads.set(url.href,doc);
     }
     const citation=doc.citation ?? source;

@@ -130,6 +130,8 @@ https://github.com/pydantic/pydantic/blob/58e61fa3c60ffb8140d01ca9f74ff7528326a0
 
 Check the two cited lines before editing the note. Here the release note names `encoded_string()` on line 16 and the method declaration on line 220 confirms it.
 
+For a long changelog, link directly to the release entry. ESLint's [release note on line 8](https://github.com/eslint/eslint/blob/ac3a60dffc29d8d4d5031621bc062e77f891532a/CHANGELOG.md#L8) says a duplicate class member now highlights its key. Compare that with the [rule's report location on line 109](https://github.com/eslint/eslint/blob/ac3a60dffc29d8d4d5031621bc062e77f891532a/lib/rules/no-dupe-class-members.js#L109). Minions stops reading each source once it reaches the last requested line.
+
 ### Review deletions and replacements in a Terraform plan
 
 Pipe an existing saved plan into Minions before deciding whether to apply it:
