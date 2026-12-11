@@ -235,6 +235,30 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   }
 });
 
+test('host-status distinguishes a listed launcher from a verified delegation', () => {
+  const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
+  const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,
+    args:[bin,'serve','--workspace',process.cwd()],env:{TOKEN:'private-sentinel'}}};
+  function expect(rows, code, status) {
+    const result = check(JSON.stringify(rows));
+    assert.equal(result.status, code, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, status);
+    assert.equal(report.sessionDelegation, 'unchecked');
+    assert.doesNotMatch(result.stdout + result.stderr, /private-sentinel/);
+  }
+  expect([entry], 0, 'project-launcher-listed');
+  expect([{...entry, transport:{...entry.transport,args:[bin,'serve']}}], 0, 'unscoped-launcher-listed');
+  expect([{...entry, transport:{...entry.transport,command:'different-node'}}], 3, 'different-launcher');
+  expect([{...entry,enabled:false}], 3, 'disabled');
+  expect([], 3, 'missing');
+  for (const invalid of ['', '{}', '[null]', JSON.stringify([entry,entry])]) {
+    const result = check(invalid);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
+});
+
 test('npm-lock distinguishes declarations from recorded install locations', async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'minions-npm-lock-'));
   t.after(() => rm(cwd, {recursive:true, force:true}));

@@ -39,7 +39,7 @@ After `connect` verifies a worker, run the following from the project directory,
 codex mcp list --json | free-sidekick host-status codex
 ```
 
-This local check reports whether Codex lists the exact project launcher, the launcher without a fixed workspace, a different launcher, a disabled entry, or no entry. Exit code 3 means the entry needs attention. The result includes a next step and leaves `sessionDelegation` unchecked. To finish setup, ask Minions in the active Codex chat to read a synthetic file through a worker and verify the line it returns.
+If you cloned Minions for setup, replace `free-sidekick` in the pipeline with `node /path/to/minions/bin/free-sidekick.mjs`. This local check reports whether Codex lists the exact project launcher, the launcher without a fixed workspace, a different launcher, a disabled entry, or no entry. Exit code 3 means the entry needs attention. The result includes a next step and leaves `sessionDelegation` unchecked. To finish setup, ask Minions in the active Codex chat to read a synthetic file through a worker and verify the line it returns.
 
 ### Terminal setup
 
