@@ -87812,3 +87812,68 @@ assert next(k for k in range(na+nu+1) if best_both(k)[0] >= target) == 93
 assert best_both(93)[1] == 18
 assert next(k for k in range(na+nu+1) if uniform(k)[1] >= target) == 243
 ```
+
+#### Does using other papers to plan spot checks improve coverage?
+
+In the preceding replay the coordinator knew both dissent counts before choosing an allocation. Here each paper belongs to one of five fixed groups determined by hashing its paper ID. Give each group four spot checks. For each group in turn, withhold all its third judgments, estimate dissent rates by label using the other four groups, and choose the allocation with the highest estimated probability of detecting dissent in both labels in the held-out group. The planner sees the counts of closed questions per label there. It adds one dissent and one confirmation per training label to smooth the rates, assumes independent draws when planning, and breaks ties toward fewer unanswerable checks.
+
+All five allocations were two answerable and two unanswerable checks. With uniform sampling within those labels, the exact chance of detecting dissent somewhere among the 20 checks was 94.66%, and the chance of detecting dissent in both labels across the five groups was 29.03%. Sampling four questions uniformly in each group gave 60.39% and 8.85%, respectively. A fixed two-per-label rule produced the same allocation as the estimated rates every time. This replay supports covering both labels for this corpus and budget. It gives no evidence of an additional benefit from fitting the rates. The third group had only two unanswerable agreements, neither disputed, so even exhausting that group could not surface dissent in that label there.
+
+Use the pinned `papers` from the third-review replay above. Each group's contribution below is an exact without-replacement calculation from its held-out outcomes. Group draws are independent conditional on the recorded corpus.
+
+```python
+from collections import Counter
+from fractions import Fraction
+from itertools import combinations
+from math import comb
+import hashlib
+
+folds = [Counter() for _ in range(5)]
+for pid, paper in papers.items():
+    fold = int.from_bytes(hashlib.sha256(pid.encode()).digest(), "big") % 5
+    for q in paper["qas"]:
+        votes = [(a["worker_id"], a["answer"]["unanswerable"]) for a in q["answers"]]
+        triple = next((t for t in combinations(votes, 3)
+                       if all(w for w, _ in t) and len({w for w, _ in t}) == 3), None)
+        if triple and triple[0][1] == triple[1][1]:
+            label = triple[0][1]
+            folds[fold][label, triple[2][1] != label] += 1
+
+def roster(counts, label):
+    return counts[label, False] + counts[label, True]
+
+def evaluate(counts, u):
+    # Exact probabilities of missing each class and both in this held-out fold.
+    misses = []
+    for label, k in [(False, 4-u), (True, u)]:
+        n = roster(counts, label)
+        misses.append(Fraction(comb(n-counts[label, True], k), comb(n,k)))
+    return [*misses, misses[0]*misses[1]]
+
+products = {name: [Fraction(1)]*3 for name in ("trained", "uniform")}
+allocations = []
+for i, test in enumerate(folds):
+    train = sum((counts for j, counts in enumerate(folds) if j != i), Counter())
+    # Add one dissent and one confirmation to each training label.
+    pa, pu = [Fraction(train[label, True]+1, roster(train,label)+2) for label in (False,True)]
+    na, nu = roster(test, False), roster(test, True)
+    choices = range(max(0,4-na), min(4,nu)+1)
+    u = max(choices, key=lambda k: (1-(1-pa)**(4-k))*(1-(1-pu)**k))
+    allocations.append(u)
+    trained = evaluate(test, u)
+    uniform = [Fraction(0)]*3
+    for k in choices:
+        weight = Fraction(comb(nu,k)*comb(na,4-k), comb(na+nu,4))
+        for j, miss in enumerate(evaluate(test,k)):
+            uniform[j] += weight*miss
+    for name, row in (("trained",trained), ("uniform",uniform)):
+        for j, value in enumerate(row):
+            products[name][j] *= value
+    print(i, na, nu, test[False,True], test[True,True], u)
+assert allocations == [2]*5 and sum(sum(c.values()) for c in folds) == 541
+for name, (ma, mu, neither) in products.items():
+    any_hit, both_hit = 1-neither, 1-ma-mu+neither
+    print(name, float(any_hit), float(both_hit))
+    expected = (9466, 2903) if name == "trained" else (6039, 885)
+    assert (round(10000*any_hit), round(10000*both_hit)) == expected
+```
