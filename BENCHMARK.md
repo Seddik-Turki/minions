@@ -93467,3 +93467,48 @@ assert (len(names), affected, extra_runs, most) == (312, 107, 215, 4)
 ```
 
 To generate a key, run `python bench/survey-tzdata.py WHEEL --retry-key catalog-refresh Europe/Berlin 2025-10-26T02:30+02:00` with the pinned 2025.2 wheel. This returns `["catalog-refresh", "2025-10-26T00:30:00+00:00"]`. The second occurrence carries offset `+01:00` and resolves to 01:30 UTC. An ambiguous time without an offset, a nonexistent wall time, or an offset inconsistent with the zone produces an error. Reuse the original scheduled timestamp for every delivery of that job.
+
+#### Can a backfill worker reconstruct a stored run ID after a time-zone database update?
+
+A coordinator that rebuilds a retry key from an archived local timestamp can assign the retry to a different instant, even if the new rules give a single answer. Compare the pinned tzdata 2025.1 and 2025.2 wheels on every UTC hour from 1970 through 2025. Of 597 zone IDs present in both wheels, 595 have identical zone files. The other two, Asia/Tehran and its alias Iran, describe the same affected clock. For each name, 1,224 of 490,896 original hourly instants disappear from the set of interpretations of their saved local time. Each of those times now resolves to exactly one different instant. The alias repeats the same observations.
+
+For example, a worker running at 20:00 UTC on November 10, 1978 would save midnight in Tehran under the older rules. Reconstructing midnight under the newer rules gives 20:30 UTC. To retry the original execution, retain its scheduled UTC instant in the receipt. To reproduce the historical conversion itself, retain the zone name and the time-zone release used at dispatch.
+
+Run from the repository root with the 2025.1 and 2025.2 wheel paths in that order. The comparison covers the hourly grid for shared zone IDs. It excludes new zone IDs and changes to the zone a user chooses for a location.
+
+```python
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+import runpy
+import sys
+from zoneinfo import ZoneInfo
+
+survey = runpy.run_path("bench/survey-tzdata.py")
+old, new = [survey["zone_files"](Path(path), digest)
+            for path, digest in zip(sys.argv[1:], survey["DIGESTS"], strict=True)]
+start, stop = datetime(1970, 1, 1, tzinfo=timezone.utc), datetime(2026, 1, 1, tzinfo=timezone.utc)
+shared = old.keys() & new.keys()
+changed = sorted(name for name in shared if old[name] != new[name])
+print(len(shared), changed, (stop-start).days * 24)
+for name in changed:
+    before, after = [ZoneInfo.from_file(BytesIO(files[name])) for files in (old, new)]
+    outcomes = Counter()
+    examples = {}
+    instant = start
+    while instant < stop:
+        wall = instant.astimezone(before).replace(tzinfo=None)
+        candidates = survey["utc_candidates"](wall, after)
+        if instant not in candidates:
+            outcome = {0: "gap", 1: "shifted", 2: "ambiguous"}[len(candidates)]
+            outcomes[outcome] += 1
+            examples.setdefault(outcome, (instant.isoformat(), wall.isoformat(),
+                                          sorted(t.isoformat() for t in candidates)))
+        instant += timedelta(hours=1)
+    assert outcomes == {"shifted": 1224}
+    assert examples["shifted"] == ("1978-11-10T20:00:00+00:00", "1978-11-11T00:00:00",
+                                   ["1978-11-10T20:30:00+00:00"])
+    print(name, dict(outcomes), examples)
+assert (len(shared), changed) == (597, ["Asia/Tehran", "Iran"])
+```
