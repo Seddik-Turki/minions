@@ -91665,6 +91665,8 @@ A host can group questions sharing an image and still send each question ID for 
 
 On the test split, reusing answers by chart and exact text could eliminate just 10 of 2,500 question evaluations (0.4%), even though sharing chart attachments saved 39.6%. The training split illustrates why a coordinator should keep separate source row IDs. The same question about the most popular female name in Sweden on `two_col_20640.png` has labels “Anna” and “Eva”. Even a worker that reproduces the first label exactly disagrees with the second. This replay compares annotation strings. Deciding which label the chart supports requires inspecting the image.
 
+Would agreement among earlier reviewers make a question-only cache safe for a new chart? Freeze the 28,299 training rows and look up each evaluation question verbatim. Returning the first training label would answer 97 validation rows and 153 test rows, matching the recorded label on 16 rows in each split. Requiring all available training labels to agree (including single observations) reduces coverage to 41 validation rows and 69 test rows. Only 14 and 12, respectively, match. For “How many colors are represented in the bar?”, both training rows say “3”, while test chart `04675954001679.png` is labeled “2”. A coordinator can reuse the instruction to count colors and still ask the worker to inspect the current chart. These counts measure exact agreement with the recorded label.
+
 ```python
 from collections import defaultdict
 import hashlib, json
@@ -91696,6 +91698,21 @@ for split in ("train", "val", "test"):
     if split == "train":
         key = ("two_col_20640.png", "What is the most popular female name in Sweden?")
         assert groups[key] == ["Anna", "Eva"]
+        training = by_text
+    else:
+        hits = first_matches = unanimous = unanimous_matches = 0
+        for question, labels in by_text.items():
+            prior = training.get(question)
+            if prior:
+                hits += len(labels)
+                matches = labels.count(prior[0])
+                first_matches += matches
+                if len(set(prior)) == 1:
+                    unanimous += len(labels)
+                    unanimous_matches += matches
+        result = hits, first_matches, unanimous, unanimous_matches
+        assert result == {"val": (97, 16, 41, 14), "test": (153, 16, 69, 12)}[split]
+        print(split, "training answer reuse", result)
 ```
 
 #### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
