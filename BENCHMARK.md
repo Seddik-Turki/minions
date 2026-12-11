@@ -93683,6 +93683,8 @@ assert sum(widths[:23]) == 99 and sum(widths[:24]) == 103
 
 #### How many random checks would expose a mistake both chart reviewers made?
 
+To draw the actual review queue, append `--draw-from IDS.json` to the sample-size command below. Supply one distinct string ID per item, including the split name when row numbers are split-local. The result includes the selected IDs in roster order and the SHA-256 of the original file bytes. Save this output for retries. A fresh invocation draws a new random subset. Freeze the worker replies and the eligible roster before drawing.
+
 For your own batch, run `python bench/size-review-sample.py 2500 --min-errors 25 --confidence 95`. The JSON field `sampleSize` gives the smallest uniform sample without replacement that meets the target, assuming at least the specified number of items are wrong. Use the count of distinct items in the population you actually sample. A clean sample can occur even when errors are present.
 
 Suppose both workers give the same wrong answer on 25 distinct rows of the 2,500-question ChartQA test roster. A coordinator checking **281 uniformly sampled questions without replacement** has at least a 95% chance of encountering one of those rows, wherever the errors sit. Checking 280 falls below the threshold. The 281 questions would require opening 266.23 distinct charts on average if the coordinator reuses images. Detection assumes the reviewer can recognize a wrong answer when inspecting it.

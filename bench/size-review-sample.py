@@ -1,7 +1,10 @@
 """Size a uniform sample without replacement to encounter at least one wrong answer."""
 import argparse
+from hashlib import sha256
 import json
 from math import comb
+from pathlib import Path
+from random import SystemRandom
 
 
 def minimum_checks(population, errors, confidence):
@@ -30,15 +33,32 @@ def minimum_checks(population, errors, confidence):
     return hi
 
 
+def draw_ids(raw, population, count):
+    ids = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(ids, list) or len(ids) != population:
+        raise ValueError("Expected one roster ID per population item")
+    if not all(isinstance(key, str) and key.strip() for key in ids):
+        raise ValueError("Expected nonblank string roster IDs")
+    if len(set(ids)) != population:
+        raise ValueError("Repeated roster ID")
+    positions = sorted(SystemRandom().sample(range(population), count))
+    return dict(rosterSha256=sha256(raw).hexdigest(), selectedIds=[ids[i] for i in positions])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("population", type=int, help="number of distinct reviewable items")
     parser.add_argument("--min-errors", required=True, type=int, help="assumed minimum number of wrong items")
     parser.add_argument("--confidence", required=True, type=int, help="target detection probability in percent")
+    parser.add_argument("--draw-from", type=Path, metavar="IDS.json",
+                        help="draw distinct IDs uniformly from an ordered JSON array of strings")
     args = parser.parse_args()
     try:
         count = minimum_checks(args.population, args.min_errors, args.confidence)
-    except ValueError as exc:
+        report = dict(population=args.population, minimumErrors=args.min_errors,
+                      confidencePercent=args.confidence, sampleSize=count)
+        if args.draw_from is not None:
+            report.update(draw_ids(args.draw_from.read_bytes(), args.population, count))
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
-    print(json.dumps(dict(population=args.population, minimumErrors=args.min_errors,
-                          confidencePercent=args.confidence, sampleSize=count)))
+    print(json.dumps(report))

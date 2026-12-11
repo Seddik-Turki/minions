@@ -1,13 +1,28 @@
 from itertools import combinations
+from hashlib import sha256
 from pathlib import Path
 import runpy
 import unittest
 
 
-minimum_checks = runpy.run_path(str(Path(__file__).with_name("size-review-sample.py")))["minimum_checks"]
+sampler = runpy.run_path(str(Path(__file__).with_name("size-review-sample.py")))
+minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_roster_draw_preserves_identity_and_order(self):
+        raw = b'\xef\xbb\xbf["02","2","Z","a"]\r\n'
+        ids = ["02", "2", "Z", "a"]
+        for count in (1, 3, 4):
+            report = sampler["draw_ids"](raw, len(ids), count)
+            chosen = report["selectedIds"]
+            self.assertEqual(len(chosen), count)
+            self.assertEqual(chosen, [item for item in ids if item in chosen])
+            self.assertEqual(report["rosterSha256"], sha256(raw).hexdigest())
+        for bad in (b'["a","a"]', b'["a",1]', b'[" ","b"]', b'["a"]', b'{}'):
+            with self.assertRaises(ValueError):
+                sampler["draw_ids"](bad, 2, 1)
+
     def test_every_subset_on_small_populations(self):
         for n in range(1, 9):
             for errors in range(1, n + 1):
