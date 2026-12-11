@@ -975,7 +975,7 @@ else switch (command) {
   }
   case 'npm-lock': {
     const [name, file = 'package-lock.json'] = rest;
-    if (rest.length < 1 || rest.length > 2 || !/^(?:@[a-z0-9_~-][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/i.test(name) || !file || file.startsWith('-'))
+    if (rest.length < 1 || rest.length > 2 || !/^(?:@[a-z0-9._~!()'-]+\/)?[a-z0-9._~!()'-]+$/i.test(name) || name.startsWith('--') || name.split('/').some(part => part === '.' || part === '..') || !file || file.startsWith('-'))
       fail('Usage: free-sidekick npm-lock PACKAGE [LOCKFILE]');
     let lock;
     try { lock = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }

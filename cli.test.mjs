@@ -252,6 +252,13 @@ test('npm-lock distinguishes declarations from recorded install locations', asyn
   let result = check();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), {package:name, optionalDeclarations:1, recordedLocations:2, linkedLocations:1});
+  for (const scoped of ['@team/_adapter', '@team/-adapter']) {
+    const lock = {lockfileVersion:3, packages:{'':{optionalDependencies:{[scoped]:'1'}}, ['node_modules/' + scoped]:{version:'1'}}};
+    await writeFile(file, JSON.stringify(lock));
+    result = spawnSync(process.execPath, [bin, 'npm-lock', scoped], {cwd, env, encoding:'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {package:scoped, optionalDeclarations:1, recordedLocations:1, linkedLocations:0});
+  }
   delete packages['node_modules/' + name];
   delete packages['workspaces/app/node_modules/' + name];
   await writeFile(file, JSON.stringify({lockfileVersion:2, packages, dependencies:{[name]:{version:'1'}}}));
