@@ -89141,3 +89141,41 @@ assert all_refs == dict(localBytes=78559,stableBytes=81491,packets=828,localToke
 controls = [compact_reply([["q",[pos]]]) for pos in (0,241,999,1000)]
 assert json.loads(subprocess.check_output(["node","-e",count_js],input=json.dumps(controls).encode())) == [7,7,7,8]
 ```
+
+#### Can a worker's paper position reopen the wrong source paragraph?
+
+The dispatch study numbers nonblank paragraphs from zero within each paper. Source citations count every paragraph from one within each section. Using a dispatch position directly against the unfiltered source opened the wrong paragraph on **370 of 4,353** top-three references, affecting 182 questions in 64 papers. Of those 370 lookups, 315 returned different nonblank text and 55 returned a blank. These are lookup errors in the simulated coordinator; the experiment does not measure model accuracy.
+
+For example, position 35 in paper 1604.02038 refers to S7P6. Direct indexing returns S7P5. Run `python bench/survey-qasper.py ARCHIVE --read-paper-position 1604.02038 35` to recover the original section-qualified ID and text. Pass the dispatch archive's digest with `--expect-archive-sha256` when reopening a saved reply. Continue the setup in “Which two research questions should share a worker packet?” to reproduce the comparison:
+
+```python
+from collections import Counter
+
+counts = Counter()
+affected_papers = set()
+affected_questions = set()
+first_shift = None
+for paper_id, rows, questions, ranked, _ in dispatch_inputs:
+    raw = [(f"{paper_id}/S{s}P{p}", text)
+           for s, section in enumerate(papers[paper_id]["full_text"], 1)
+           for p, text in enumerate(section["paragraphs"], 1)]
+    nonblank = [entry for entry in raw if entry[1].strip()]
+    assert [text for _, text in nonblank] == rows
+    for q, positions in zip(questions, ranked, strict=True):
+        for pos in positions:
+            citation, text = nonblank[pos]
+            assert survey["read_passage"](papers, citation) == {"id": citation, "text": text}
+            raw_id, raw_text = raw[pos]
+            counts["references"] += 1
+            if raw_id != citation:
+                counts["shifted"] += 1
+                counts["blank" if not raw_text.strip() else
+                       "same text" if raw_text == text else "different text"] += 1
+                affected_papers.add(paper_id)
+                affected_questions.add((paper_id, q["question_id"]))
+                if first_shift is None:
+                    first_shift = (q["question_id"], pos, raw_id, citation)
+print(dict(counts), len(affected_papers), len(affected_questions), first_shift)
+assert counts == {"references": 4353, "shifted": 370, "different text": 315, "blank": 55}
+assert (len(affected_questions), len(affected_papers)) == (182, 64)
+```

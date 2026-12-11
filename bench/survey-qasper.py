@@ -742,6 +742,22 @@ def read_passage(papers, citation):
     return {"id": citation, "text": sections[section - 1]["paragraphs"][paragraph - 1]}
 
 
+def read_paper_position(papers, paper_id, position):
+    if paper_id not in papers:
+        raise ValueError(f"unknown paper ID: {paper_id}")
+    if not re.fullmatch(r"[0-9]+", position):
+        raise ValueError("paper position must be a nonnegative integer")
+    target = int(position)
+    index = 0
+    for section, entry in enumerate(papers[paper_id]["full_text"], 1):
+        for paragraph, text in enumerate(entry["paragraphs"], 1):
+            if text.strip():
+                if index == target:
+                    return {"id": f"{paper_id}/S{section}P{paragraph}", "text": text}
+                index += 1
+    raise ValueError(f"unknown paper position: {paper_id} {position}")
+
+
 def passage_page(passage, offset, cap):
     text = passage["text"]
     if not 0 <= offset <= len(text):
@@ -2216,6 +2232,8 @@ if __name__ == "__main__":
                                help="export up to two agreed questions per paper fold and answerability label for fresh review")
     source_lookup.add_argument("--section-directory", metavar="OFFSET", type=int,
                                help="page sorted paper IDs and section counts under --max-reply-bytes")
+    source_lookup.add_argument("--read-paper-position", nargs=2, metavar=("PAPER", "INDEX"),
+                               help="read a zero-based nonblank paper position with its original source ID")
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
     source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
@@ -2358,10 +2376,11 @@ if __name__ == "__main__":
         parser.error("--section-or-sizes requires --section-passages and --max-reply-bytes")
     if args.section_reply_sizes and not args.section_passages:
         parser.error("--section-reply-sizes requires --section-passages")
-    if args.passage_offset is not None and (args.read_passage is None or args.max_reply_bytes is None):
-        parser.error("--passage-offset requires --read-passage and --max-reply-bytes")
+    single_passage = args.read_passage is not None or args.read_paper_position is not None
+    if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
+        parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or args.read_passage is not None or args.read_passages):
+        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages):
             parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
@@ -2540,7 +2559,7 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
-    if args.section_directory is not None or args.section_passages or args.read_passage is not None or args.read_passages:
+    if args.section_directory is not None or args.section_passages or single_passage or args.read_passages:
         try:
             if args.section_directory is not None:
                 result = section_directory(papers, args.section_directory, args.max_reply_bytes)
@@ -2553,7 +2572,8 @@ if __name__ == "__main__":
                     result["replySizes"] = [[row["id"], len(passage_reply_bytes(row))]
                                             for row in result.pop("paragraphs")]
             else:
-                result = read_passage(papers, args.read_passage)
+                result = (read_paper_position(papers, *args.read_paper_position) if args.read_paper_position
+                          else read_passage(papers, args.read_passage))
                 if args.passage_offset is not None:
                     result = passage_page(result, args.passage_offset, args.max_reply_bytes)
             if args.max_reply_bytes is None:
