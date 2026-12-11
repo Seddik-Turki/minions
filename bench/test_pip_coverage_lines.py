@@ -37,6 +37,30 @@ class CoverageLinesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "single-line"):
             survey["fitted_span_body"]({**span, "end": "4:0"}, 4096)
 
+    def test_eol_span_returns_numeric_completion_target_on_every_page(self):
+        from unittest.mock import patch
+
+        lookup = survey["python_source_span"]
+        text = chr(0x1f600) * 30
+        source = (text + "\r\n\n").encode()
+        with patch.dict(lookup.__globals__, read_python_member=lambda *args: (None, source)):
+            start, pieces = "1:0", []
+            while True:
+                span = lookup(".", "1", "m.py", start, "eol")
+                page = json.loads(survey["fitted_span_body"](span, 110))
+                self.assertEqual(page["lineEnd"], "1:120")
+                self.assertTrue(page["text"])
+                pieces.append(page["text"])
+                start = page["end"]
+                if start == page["lineEnd"]:
+                    break
+            self.assertGreater(len(pieces), 1)
+            self.assertEqual("".join(pieces), text)
+            blank = lookup(".", "1", "m.py", "2:0", "eol")
+            self.assertEqual((blank["end"], blank["lineEnd"], blank["text"]), ("2:0", "2:0", ""))
+            with self.assertRaisesRegex(ValueError, "outside source"):
+                lookup(".", "1", "m.py", "3:0", "eol")
+
     def test_source_span_uses_utf8_boundaries_and_exclusive_end(self):
         from unittest.mock import patch
 

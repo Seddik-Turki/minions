@@ -82815,3 +82815,5 @@ assert counts == {"blocked": 133, "character packets": 323, "peak packets per li
 ```
 
 To retrieve a long line in bounded pieces, add `--fit-span --max-reply-bytes 4096` to a single-line `--python-source-span` request. For example, request pip 22.0 member `pip/_vendor/pygments/unistring.py` from `74:0` to `74:10457`. Use each returned exclusive `end` as the next `start` and keep the requested end fixed. Three CLI replies reconstruct that line. A nonempty span must advance by at least one complete Unicode character or the command exits 1 with empty stdout.
+
+If the coordinator knows only the line number, use `74:0 eol` as the initial span with the same cap. The reply includes the resolved `lineEnd` in its byte budget. Request each subsequent span from the returned `end` to `eol` and stop when `end == lineEnd`. This also handles a blank line in one reply.

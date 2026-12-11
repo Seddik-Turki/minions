@@ -302,14 +302,18 @@ def python_source_span(directory, version, member, start, end):
             raise ValueError(f"column splits a UTF-8 character: {value}") from None
         return row - 1, character
 
-    first, last = position(start), position(end)
+    first = position(start)
+    through_line = end == "eol"
+    if through_line:
+        end = f"{first[0]+1}:{len(lines[first[0]].encode('utf-8'))}"
+    last = position(end)
     if last < first:
         raise ValueError("end precedes start")
     excerpt = lines[first[0]:last[0] + 1]
     excerpt[-1] = excerpt[-1][:last[1]]
     excerpt[0] = excerpt[0][first[1]:]
     return {"version": version, "member": member, "start": start, "end": end,
-            "text": "\n".join(excerpt)}
+            **({"lineEnd": end} if through_line else {}), "text": "\n".join(excerpt)}
 
 
 def fitted_span_body(span, limit):
@@ -2729,7 +2733,7 @@ if __name__ == "__main__":
     comparisons.add_argument("--python-source-line", nargs=3, metavar=("VERSION", "MEMBER", "LINE"),
                              help="quote a whole Python source line by its one-based physical line number")
     comparisons.add_argument("--python-source-span", nargs=4, metavar=("VERSION", "MEMBER", "START", "END"),
-                             help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive)")
+                             help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive); use eol for the end of the starting line")
     comparisons.add_argument("--main-guard-lines", nargs=2, metavar=("VERSION", "MEMBER"),
                              help="quote module-level __name__ equality guards through the end of their true branch")
     comparisons.add_argument("--docstring-lines", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
