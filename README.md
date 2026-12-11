@@ -97,6 +97,8 @@ For a provider such as Groq, put your free-tier key in the checkout's `.env`. Ru
 
 Run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project"` from the Minions checkout. It prints a JSON configuration for clients that accept an `mcpServers` map. For clients with a different settings format, copy the server's `command` and `args` into the corresponding fields. The paths are specific to this machine. The command only prints settings; after adding them in your client, verify the connection with a tool-backed delegation.
 
+For Hermes Agent, run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project" --hermes` in the same environment as Hermes. Merge the output into your profile's `config.yaml` (default `~/.hermes/config.yaml`). If `mcp_servers` already exists, add only the indented `free-sidekick` entry under it. Run `hermes mcp test free-sidekick` to check the connection, then ask Hermes to delegate a task. This entry always targets the workspace you specified. [Hermes MCP guide](https://hermesagent.com/docs/user-guide/features/mcp)
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
