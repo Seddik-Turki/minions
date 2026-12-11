@@ -92719,3 +92719,66 @@ for (target, hashes), expected in zip((patch, minor), ((0, 0, 0, 0), (22, 6816, 
     assert len(first) == 25978 and counts["unchanged"] + counts["vanished"] == len(first)
     print(expected, counts["unchanged"])
 ```
+
+#### Does a one-hour local worker availability window guarantee 60 minutes of execution time?
+
+Suppose a coordinator offers a job that requires 60 uninterrupted minutes. A worker advertises availability from 01:30 to 02:30 local time, specifying a calendar date and named zone. Using the 312 geographic zone names in `zone1970.tab` from tzdata 2025.2, test that offer on every date in 2025. Each of the 113,880 zone-date pairs has equal weight. These are synthetic availability windows.
+
+| UTC instants for start | UTC instants for end | Windows |
+| ---: | ---: | ---: |
+| 0 | 0 | 1 |
+| 0 | 1 | 6 |
+| 1 | 0 | 80 |
+| 1 | 1 | 113,705 |
+| 1 | 2 | 27 |
+| 2 | 1 | 60 |
+| 2 | 2 | 1 |
+
+Checking just the start leaves 107 windows with a unique start and a missing or ambiguous end. Even checking both endpoints for uniqueness leaves one short window. On October 5 at Lord Howe Island, 01:30 uses UTC+10:30 and 02:30 uses UTC+11:00. Both endpoints exist exactly once, but the worker has only 30 elapsed minutes. For a fixed-duration job, resolve both endpoints, ask for the intended instant when a clock time repeats, and compare the duration in UTC with the job requirement. Request a revised window when an endpoint falls in a clock gap.
+
+Pass the tzdata 2025.2 wheel path to the replay. Each proposed UTC instant must map back to the supplied local clock time under that wheel's rules.
+
+```python
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
+import sys
+
+wheel = Path(sys.argv[1])
+assert sha256(wheel.read_bytes()).hexdigest() == "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8"
+def instants(local, zone):
+    result = set()
+    for fold in (0, 1):
+        utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+        if utc.astimezone(zone).replace(tzinfo=None) == local:
+            result.add(utc)
+    return result
+
+counts = Counter()
+duration = Counter()
+examples = {}
+with ZipFile(wheel) as archive:
+    lines = archive.read("tzdata/zoneinfo/zone1970.tab").decode().splitlines()
+    zones = [line.split("\t")[2] for line in lines if line and not line.startswith("#")]
+    assert len(zones) == len(set(zones))
+    for name in zones:
+        with archive.open("tzdata/zoneinfo/" + name) as stream:
+            zone = ZoneInfo.from_file(stream)
+        for day in range(365):
+            local = datetime(2025, 1, 1, 1, 30) + timedelta(days=day)
+            starts = instants(local, zone)
+            ends = instants(local + timedelta(hours=1), zone)
+            counts[len(starts), len(ends)] += 1
+            if len(starts) == len(ends) == 1:
+                minutes = int((next(iter(ends)) - next(iter(starts))).total_seconds() // 60)
+                duration[minutes] += 1
+                examples.setdefault(minutes, (name, local.isoformat()))
+assert len(zones) == 312 and sum(counts.values()) == 113880
+assert counts == {(0,0):1, (0,1):6, (1,0):80, (1,1):113705, (1,2):27, (2,1):60, (2,2):1}
+assert duration == {30:1, 60:113704}
+assert examples[30] == ("Australia/Lord_Howe", "2025-10-05T01:30:00")
+print(counts, duration)
+```
