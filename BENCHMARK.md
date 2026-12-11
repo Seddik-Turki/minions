@@ -84570,3 +84570,47 @@ for cap, counts in expected.items():
     if envelope_reject < len(large):
         print("first understated:", next(r for r in large if r[2]+r[3] <= cap))
 ```
+
+#### How many wheel downloads does a worker need to review every distinct notice body?
+
+A coordinator already holding the digest-to-release inventory can route a wording review to a fresh worker with 18 of the 27 pip wheels. Those 18 contain all 43 distinct declared or project notice bodies. Sixteen releases are mandatory because each ships at least one body found in no other wheel. Together they cover 41 bodies. Of the two remaining bodies, one occurs only in 20.0, 20.1 and 20.2, and the other only in 21.1, 21.2 and 21.3. With disjoint alternatives, 17 downloads cannot suffice. All nine ways of choosing one wheel from each trio attain the minimum count.
+
+Selecting the lightest archive in each trio (20.1 and 21.1) also minimizes total archive bytes. The selected wheels total 32,535,373 bytes, saving 16,672,831 bytes (33.9%) against downloading all 27. This counts archive payloads for a worker starting with no local wheels. Building the coordinator's original inventory still requires the corpus. The smaller assignment covers the notice texts. Release-specific path checks on omitted wheels still require their inventories.
+
+Run with the pinned wheel directory as the first argument.
+
+```python
+from collections import defaultdict
+import hashlib
+from pathlib import Path
+import runpy
+import sys
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+wheel_dir = Path(sys.argv[1])
+providers = defaultdict(list)
+sizes, coverage = {}, {}
+for name, pin in survey["PUBLISHED"].items():
+    wheel = wheel_dir / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    version = name.split("-")[1]
+    sizes[version] = wheel.stat().st_size
+    coverage[version] = set(survey["group_notice_reviews"]([wheel])["bySha256"])
+    for digest in coverage[version]:
+        providers[digest].append(version)
+forced = {versions[0] for versions in providers.values() if len(versions) == 1}
+known = set().union(*(coverage[v] for v in forced))
+residual = sorted(set(providers) - known)
+print("forced", sorted(forced), "residual",len(residual))
+assert len(sizes) == 27 and len(providers) == 43
+assert len(forced) == 16 and len(known) == 41 and len(residual) == 2
+choices = [set(providers[d]) for d in residual]
+assert choices[0].isdisjoint(choices[1])
+assert {frozenset(v) for v in choices} == {
+    frozenset(("20.0", "20.1", "20.2")), frozenset(("21.1", "21.2", "21.3"))}
+plan = forced | {min(versions, key=sizes.__getitem__) for versions in choices}
+assert len(plan) == 18 and plan - forced == {"20.1", "21.1"}
+assert set().union(*(coverage[v] for v in plan)) == set(providers)
+assert sum(sizes[v] for v in plan) == 32535373 and sum(sizes.values()) == 49208204
+print("selected", sorted(plan))
+```
