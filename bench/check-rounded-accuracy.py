@@ -18,6 +18,18 @@ def percent(text):
     return value, scale
 
 
+def display_bounds(n, display, rule):
+    value, scale = display
+    if rule == "truncate":
+        return (value * n + scale - 1) // scale, min(n, ((value + 1) * n - 1) // scale)
+    divisor = 2 * scale
+    odd_display = value % 2 == 1
+    lower_open = rule == "half-even" and odd_display
+    upper_open = rule == "half-up" or odd_display
+    return (max(0, ((2 * value - 1) * n + lower_open + divisor - 1) // divisor),
+            min(n, ((2 * value + 1) * n - upper_open) // divisor))
+
+
 def minimum_corrections(gains, needed):
     chosen = []
     # Each exact correction independently tightens the same pooled bound.
@@ -29,7 +41,7 @@ def minimum_corrections(gains, needed):
     return chosen
 
 
-def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False, *, shard_rounding=()):
+def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False, *, shard_rounding=(), complements=()):
     if rounding not in ROUNDING_RULES:
         raise ValueError(f"Unknown rounding rule: {rounding!r}")
     overrides = {}
@@ -37,6 +49,11 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         if name in overrides or rule not in ROUNDING_RULES:
             raise ValueError(f"Expected one valid rounding rule for {name!r}, got {rule!r}")
         overrides[name] = rule
+    opposite = {}
+    for name, shown in complements:
+        if name in opposite:
+            raise ValueError(f"Repeated complement for {name!r}")
+        opposite[name] = percent(shown)
     target, target_scale = percent(threshold)
     reports = {}
     total = lower = upper = 0
@@ -49,28 +66,30 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
 
     for name, shown, denominator in shards:
         n = shard_size(name, denominator)
-        value, scale = percent(shown)
-        # Adding one to an integer boundary makes the lower endpoint strict.
-        # Subtracting one makes the upper endpoint strict.
-        divisor = 2 * scale
-        odd_display = value % 2 == 1
+        display = percent(shown)
         rule = overrides.pop(name, rounding)
-        # "either" includes a midpoint if at least one supported rule includes it.
-        lower_open = rule == "half-even" and odd_display
-        upper_open = rule == "half-up" or odd_display
-        if rule == "truncate":
-            first = (value * n + scale - 1) // scale
-            last = min(n, ((value + 1) * n - 1) // scale)
-        else:
-            first = max(0, ((2 * value - 1) * n + lower_open + divisor - 1) // divisor)
-            last = min(n, ((2 * value + 1) * n - upper_open) // divisor)
+        first, last = display_bounds(n, display, rule)
         if first > last:
             raise ValueError(f"{name}: no integer correct count gives {shown}% of {n}")
+        if name in opposite:
+            complement = opposite.pop(name)
+            compatible = []
+            for convention in (("half-up", "half-even") if rule == "either" else (rule,)):
+                lo, hi = display_bounds(n, display, convention)
+                other_lo, other_hi = display_bounds(n, complement, convention)
+                lo, hi = max(lo, n - other_hi), min(hi, n - other_lo)
+                if lo <= hi:
+                    compatible.append((lo, hi))
+            if not compatible:
+                raise ValueError(f"{name}: no count satisfies both displayed percentages")
+            first, last = min(lo for lo, hi in compatible), max(hi for lo, hi in compatible)
         reports[name] = {"observations": n, "minCorrect": first, "maxCorrect": last}
         total += n
         lower += first
         upper += last
 
+    if opposite:
+        raise ValueError(f"Complement requires a rounded shard: {sorted(opposite)!r}")
     if overrides:
         raise ValueError(f"Rounding override requires a rounded shard: {sorted(overrides)!r}")
 
@@ -159,6 +178,8 @@ if __name__ == "__main__":
     parser.add_argument("--shard", nargs=3, action="append", default=[],
                         metavar=("ID", "PERCENT", "TOTAL"),
                         help="repeat per disjoint shard; keep displayed decimal places, including trailing zeros")
+    parser.add_argument("--complement", nargs=2, action="append", default=[], metavar=("ID", "PERCENT"),
+                        help="independently displayed nonqualifying percentage for a rounded shard, using its display rule")
     parser.add_argument("--exact-shard", nargs=3, action="append", default=[], metavar=("ID", "CORRECT", "TOTAL"),
                         help="include an exact count and positive denominator from one disjoint shard")
     parser.add_argument("--missing-shard", nargs=2, action="append", default=[], metavar=("ID", "TOTAL"),
@@ -184,7 +205,7 @@ if __name__ == "__main__":
             raise ValueError("Conflicting --answer-at-least replies for one outstanding question")
         result = summarize(args.shard, args.threshold, args.rounding, args.correct, args.missing_shard,
                            args.exact_shard, next(iter(replies), None), args.suggest_next, args.minimum_corrections,
-                           shard_rounding=args.shard_rounding)
+                           shard_rounding=args.shard_rounding, complements=args.complement)
         if args.expect_shard:
             expected = {}
             for name, size in args.expect_shard:

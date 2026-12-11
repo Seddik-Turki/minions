@@ -100820,3 +100820,5 @@ assert summary == {"sites": 399, "already exact": 86, "narrower": 22, "now exact
                    "initially open": 102, "settled": 1, "impossible derived pair": 364,
                    "feasible derived pair excludes truth": 15}
 ```
+
+Run `python bench/check-rounded-accuracy.py --rounding truncate --threshold 61 --shard JFK 60 1080 --complement JFK 40` to reproduce the June JFK count of 648. Pass the complement only when the second tile was computed from the complementary records with the same denominator and display rule. The two tiles may use different decimal precision. With `either`, the checker requires one common midpoint convention that explains both values for that shard.

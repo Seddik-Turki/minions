@@ -13,6 +13,30 @@ summarize = runpy.run_path(str(Path(__file__).with_name("check-rounded-accuracy.
 
 
 class RoundedAccuracyTest(unittest.TestCase):
+    def test_complement_uses_the_same_convention_within_a_shard(self):
+        for rule in ("half-up", "half-even", "either", "truncate"):
+            for n in (8, 50, 200, 1000):
+                groups = defaultdict(set)
+                for k in range(n + 1):
+                    for convention in (("half-up", "half-even") if rule == "either" else (rule,)):
+                        pair = []
+                        for count, factor in [(k, 1), (n-k, 10)]:
+                            scaled = Fraction(100*factor*count, n)
+                            if convention == "truncate":
+                                value = int(scaled)
+                            elif convention == "half-even":
+                                value = round(scaled)
+                            else:
+                                value = int(scaled + Fraction(1, 2))
+                            pair.append(str(value) if factor == 1 else f"{value//10}.{value%10}")
+                        groups[tuple(pair)].add(k)
+                for (shown, other), counts in groups.items():
+                    r = summarize([("a", shown, str(n))], "50", rule, complements=[("a", other)])
+                    self.assertEqual(set(range(r["minCorrect"], r["maxCorrect"]+1)), counts)
+        for complements in [[("a", "52")], [("b", "50")], [("a", "50"), ("a", "50")]]:
+            with self.assertRaises(ValueError):
+                summarize([("a", "50", "100")], "50", complements=complements)
+
     def test_mixed_rounding_at_a_pooled_threshold(self):
         rows = [("A", "51", "200"), ("B", "50", "200")]
         result = summarize(rows, "50.75", shard_rounding=[("B", "half-even")])
