@@ -89179,3 +89179,73 @@ print(dict(counts), len(affected_papers), len(affected_questions), first_shift)
 assert counts == {"references": 4353, "shifted": 370, "different text": 315, "blank": 55}
 assert (len(affected_questions), len(affected_papers)) == (182, 64)
 ```
+
+#### In what order should a coordinator verify questions to keep fewer passage bytes live?
+
+A coordinator validating the three retrieved positions for every question can fetch each paper position once and release it immediately after its final use. On the pinned QASPER dispatch workload, this needs **3,330 reads for 4,353 references**, transferring 2,087,539 bytes of passage text instead of 2,822,195. This models verification of every retrieved position, irrespective of which positions a worker might ultimately cite.
+
+Question order changes the temporary storage required even with exactly the same reads. Processing each paper in archive order peaks at 9,311 bytes of live text across the workload. Choosing the order per paper reduces that peak to **8,329 bytes** and lowers the peak for 158 papers. The largest individual reduction is 2,820 bytes on paper 2004.03090. This assumes independent questions, one paper in flight and all three source texts available together while checking a question. The byte counts exclude identifiers, serialization, indexing and runtime allocations.
+
+Use this when the coordinator already has every question’s retrieval list before verification. For a given set of completed questions, the passages that must stay live are exactly those used by both a completed and a remaining question. Try each remaining question next, count the bytes in the union of its passages and the live set, and minimize the maximum over the remaining steps. There are at most ten questions per paper here. Replay after the setup in “Which two research questions should share a worker packet?”:
+
+```python
+from functools import lru_cache
+
+stats = Counter()
+largest_drop = (0, "")
+for paper_id, rows, questions, ranked, _ in dispatch_inputs:
+    needed = [set(indices) for indices in ranked]
+    sizes = [len(row.encode("utf-8")) for row in rows]
+    full = (1 << len(questions)) - 1
+
+    @lru_cache(None)
+    def used(mask):
+        return frozenset().union(*(group for i, group in enumerate(needed) if mask & (1 << i)))
+
+    @lru_cache(None)
+    def best(done):
+        if done == full:
+            return 0, ()
+        live = used(done) & used(full ^ done)
+        choices = []
+        for i, group in enumerate(needed):
+            if done & (1 << i):
+                continue
+            peak, tail = best(done | (1 << i))
+            choices.append((max(peak, sum(sizes[p] for p in live | group)), (i,) + tail))
+        return min(choices)
+
+    def replay(order):
+        remaining = Counter(p for group in needed for p in group)
+        cache = {}
+        reads = []
+        peak = 0
+        for i in order:
+            for p in ranked[i]:
+                if p not in cache:
+                    result = survey["read_paper_position"](papers, paper_id, str(p))
+                    cache[p] = result["text"]
+                    reads.append(p)
+            assert [cache[p] for p in ranked[i]] == [rows[p] for p in ranked[i]]
+            peak = max(peak, sum(len(text.encode("utf-8")) for text in cache.values()))
+            for p in needed[i]:
+                remaining[p] -= 1
+                if remaining[p] == 0:
+                    del cache[p]
+        assert not cache and len(reads) == len(set(reads)) == len(used(full))
+        return peak
+
+    original = replay(range(len(questions)))
+    optimum, order = best(0)
+    assert replay(order) == optimum <= original
+    stats["reads"] += len(used(full))
+    stats["readBytes"] += sum(sizes[p] for p in used(full))
+    stats["improved"] += optimum < original
+    stats["archivePeak"] = max(stats["archivePeak"], original)
+    stats["optimalPeak"] = max(stats["optimalPeak"], optimum)
+    largest_drop = max(largest_drop, (original - optimum, paper_id))
+print(dict(stats), largest_drop)
+assert stats == {"reads": 3330, "readBytes": 2087539, "improved": 158,
+                 "archivePeak": 9311, "optimalPeak": 8329}
+assert largest_drop == (2820, "2004.03090")
+```
