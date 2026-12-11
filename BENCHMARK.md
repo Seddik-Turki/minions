@@ -84006,3 +84006,77 @@ assert changed_fragments == {(f"package/docs/output/configuring-npm/{page}.html"
 for p in sorted(changed_fragments):
     print(p, previous[p][0].strip(), current[p][0].strip())
 ```
+
+#### Does a JSON syntax-highlighting label identify every parseable npm manual example?
+
+In each pinned npm release, 116 preformatted blocks carry the `language-json` class on `pre` or a nested `code` element. Of those, 103 parse as standalone JSON, eight parse as quoted property lists enclosed in braces, and five fit neither rule. A worker that inspects only JSON-labelled blocks would find 111 of the 119 parseable candidates and miss eight: five unlabelled standalone values, one unlabelled property list, and two Bash-labelled property lists.
+
+The two Bash-labelled examples are blocks 3 and 4 in `commands/npm-run-script.html`. Each is a `scripts` property containing a test command. The embedded command explains why a shell label may look plausible, while the enclosing property remains relevant to a JSON review. The classification measures syntax only. A parseable scalar in a manual may serve another purpose.
+
+Run from the repository root with the two pinned npm tarballs in release order.
+
+```python
+import hashlib
+import json
+import sys
+import tarfile
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+
+class Samples(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = None
+        self.rows = []
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            assert self.parts is None
+            self.parts = []
+            self.labels = set()
+        if self.parts is not None and tag in ("pre", "code"):
+            self.labels.update(dict(attrs).get("class","").split())
+    def handle_data(self, text):
+        if self.parts is not None:
+            self.parts.append(text)
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.rows.append((tuple(sorted(self.labels)), "".join(self.parts)))
+            self.parts = None
+
+def reject(value):
+    raise ValueError(value)
+def parses(text):
+    try:
+        json.loads(text, parse_constant=reject)
+        return True
+    except ValueError:
+        return False
+
+for path, pin in zip(sys.argv[1:3], ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+                                    "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"], strict=True):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    counts = Counter()
+    with tarfile.open(path) as archive:
+        for m in archive:
+            if m.isfile() and m.name.startswith("package/docs/output/") and m.name.endswith(".html"):
+                parser = Samples()
+                parser.feed(archive.extractfile(m).read().decode())
+                parser.close()
+                for i, (labels, text) in enumerate(parser.rows, 1):
+                    kind = "other"
+                    if parses(text):
+                        kind = "standalone"
+                    elif text.lstrip().startswith('"') and parses("{" + text + "}"):
+                        kind = "properties"
+                    counts[labels, kind] += 1
+                    if labels == ('language-bash',) and kind == 'properties':
+                        print(m.name, i, text[:50])
+    print(counts)
+    labelled = Counter({kind: sum(n for (labels, k), n in counts.items() if k == kind and "language-json" in labels)
+                        for kind in ("standalone", "properties", "other")})
+    assert labelled == {"standalone": 103, "properties": 8, "other": 5}
+    assert counts[(), "standalone"] == 5 and counts[(), "properties"] == 1
+    assert counts[("language-bash",), "properties"] == 2
+    assert sum(n for (_, k), n in counts.items() if k != "other") == 119
+```
