@@ -27,6 +27,10 @@ After setup, run `free-sidekick triage build.log` from your project to diagnose 
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
 
+### See what Minions knows about your workers
+
+Run `free-sidekick capabilities show` from your project, or pass `--workspace DIR`. The JSON report groups configured models by provider. Each model lists its capabilities and availability. After attempts or reviews, its `performance` field shows the recorded results by task. Use those observations when choosing a worker for a similar job. A new model can have a capability listed before your project has any results for it.
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:

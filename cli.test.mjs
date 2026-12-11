@@ -2317,6 +2317,11 @@ test('capabilities note records a sourced capability in the history a fresh lean
   assert.equal(unsupported.status,0,unsupported.stderr);
   assert.equal(await lines(),1);
   const afterFirst=rowOf(), first=await saved(0);
+  const show=spawnSync(process.execPath,[bin,'capabilities','show','--workspace',workspace],{env:childEnv,encoding:'utf8'});
+  assert.equal(show.status,0,show.stderr);
+  const report=JSON.parse(show.stdout);
+  assert.deepEqual(report.providers.flatMap(p=>p.models).find(m=>m.id==='groq-vision'),afterFirst);
+  assert.equal(await lines(),1,'reading the report does not append observations');
   assert.ok(!afterFirst.capabilities.includes('vision'),'a fresh session sees the unsupported note');
   assert.equal(first.source,route.source);
   assert.ok(Number.isFinite(Date.parse(first.time)));

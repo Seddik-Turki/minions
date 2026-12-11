@@ -877,6 +877,7 @@ Commands:
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
+  capabilities show [--workspace DIR]           Show configured workers and observed performance by task
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1114,6 +1115,16 @@ else switch (command) {
   }
   case 'capabilities': {
     const [action, model, capability, verdict] = options._;
+    if (action==='show') {
+      const validWorkspace = rest.length===3 && rest[1]==='--workspace' ||
+        rest.length===2 && rest[1].startsWith('--workspace=');
+      if(rest[0]!=='show' || (rest.length!==1 && (!validWorkspace || typeof options.workspace!=='string' || !options.workspace.trim())))
+        fail('Usage: free-sidekick capabilities show [--workspace DIR]');
+      await prepareEnvironment(options);
+      const {capabilityReport}=await import('../worker.mjs');
+      console.log(JSON.stringify(await capabilityReport({view:'summary'}),null,2));
+      break;
+    }
     if (action !== 'note' || options._.length !== 4 || !['supported', 'unsupported'].includes(verdict) || typeof options.source !== 'string') {
       fail('Usage: free-sidekick capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL [--workspace DIR]');
     }
