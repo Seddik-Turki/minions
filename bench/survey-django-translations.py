@@ -76,6 +76,14 @@ def survey(wheel):
         print(f"{key}: {value}")
 
 
+def source_candidates(messages, translation):
+    candidates = []
+    for key in sorted(k for k, v in messages.items() if isinstance(k, str) and k and v == translation):
+        context, separator, message = key.rpartition("\x04")
+        candidates.append(dict(context=context if separator else None, message=message))
+    return candidates
+
+
 def lookup_message(path, message, context=None, fallbacks=()):
     key = message if context is None else f"{context}\x04{message}"
     result = dict(message=message, context=context, template=message, source="fallback", catalogPath=None)
@@ -142,6 +150,7 @@ if __name__ == "__main__":
                       help="list singular translations with changed plain named string fields in one .mo catalog")
     mode.add_argument("--lookup-message", metavar="MSGID", help="locate the catalog entry used for a singular gettext lookup")
     mode.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
+    mode.add_argument("--find-translation", metavar="TEXT", help="list all singular source keys with this exact stored translation in one .mo file")
     parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
     parser.add_argument("--context", help="exact gettext message context")
     parser.add_argument("--fallback-catalog", action="append", type=Path, default=[], metavar="FILE",
@@ -159,6 +168,15 @@ if __name__ == "__main__":
         try:
             result = compare_plural_rules(args.input, args.compare_plural_rules, args.through_count)
         except (OSError, ValueError, struct.error, ArithmeticError) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(result, separators=(",", ":")))
+    elif args.find_translation is not None:
+        if args.count or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
+            parser.error("--find-translation reads one catalog and takes no lookup options")
+        try:
+            with args.input.open("rb") as stream:
+                result = source_candidates(GNUTranslations(stream)._catalog, args.find_translation)
+        except (OSError, ValueError, struct.error) as exc:
             parser.exit(1, f"{exc}\n")
         print(json.dumps(result, separators=(",", ":")))
     elif args.review_fields:

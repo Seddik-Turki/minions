@@ -92599,3 +92599,48 @@ for split in ("train", "val", "test"):
     assert totals == expected[split]
     print(split, totals, example)
 ```
+
+#### Can a worker identify a source message from a localized UI label?
+
+When a localization reviewer sends a visible label, the coordinator can search the compiled catalog before requesting a screenshot or call site. From the package root, run `python bench/survey-django-translations.py de.mo --find-translation Mai` on the German core catalog. The four candidate keys include ordinary `May` and `may`, plus `May` with contexts `abbrev. month` and `alt. month`. Ask for the UI call site or the exact source key to distinguish them. The lookup compares the stored singular template verbatim, before interpolation. An empty list means that this catalog contains no matching singular template.
+
+Across 98 Django 5.1.4 core catalogs, 27,738 singular source keys produced 25,978 distinct (catalog, translation) pairs. Of those labels, 1,204 had multiple candidate keys, covering 2,964 source entries. If each entry generated one review request, choosing a single candidate for every label would misidentify 1,760 requests. Supplying the exact gettext context, including its absence, reduces that count to 388. Actual UI frequencies can differ. The replay takes the pinned wheel path as its first argument.
+
+```python
+from collections import Counter, defaultdict
+from gettext import GNUTranslations
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+
+wheel = Path(sys.argv[1])
+assert sha256(wheel.read_bytes()).hexdigest() == "236e023f021f5ce7dee5779de7b286565fdea5f4ab86bae5338e3f7b69896cf0"
+counts = Counter()
+with ZipFile(wheel) as archive:
+    for path in sorted(archive.namelist()):
+        parts = path.split("/")
+        if len(parts) != 6 or parts[:3] != ["django", "conf", "locale"] or parts[4:] != ["LC_MESSAGES", "django.mo"]:
+            continue
+        with archive.open(path) as stream:
+            catalog = GNUTranslations(stream)._catalog
+        by_text = defaultdict(list)
+        for key, translation in catalog.items():
+            if isinstance(key, str) and key:
+                by_text[translation].append(key)
+        counts["catalogs"] += 1
+        counts["keys"] += sum(map(len, by_text.values()))
+        counts["labels"] += len(by_text)
+        for label, keys in by_text.items():
+            if len(keys) > 1:
+                counts["ambiguous_labels"] += 1
+                counts["at_risk"] += len(keys)
+                counts["first_only_misses"] += len(keys) - 1
+            by_context = Counter(key.rpartition("\x04")[0] for key in keys)
+            counts["misses_with_context"] += sum(n - 1 for n in by_context.values())
+        if parts[3] == "de":
+            assert set(by_text["Mai"]) == {"May", "may", "abbrev. month\x04May", "alt. month\x04May"}
+assert counts == dict(catalogs=98, keys=27738, labels=25978, ambiguous_labels=1204,
+                      at_risk=2964, first_only_misses=1760, misses_with_context=388)
+print(dict(counts))
+```
