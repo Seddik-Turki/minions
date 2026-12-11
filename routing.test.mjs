@@ -839,6 +839,11 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
       return Response.json({html_url:'https://github.com/example/docs/blob/trunk/docs/README.rst',
         encoding:'base64',size:content.length,content:content.toString('base64')});
     }
+    if(String(url).startsWith('https://raw.githubusercontent.com/example/docs/'+'a'.repeat(40)+'/model.')){
+      assert.equal(opts.credentials,'omit');
+      assert.equal(opts.redirect,'error');
+      return new Response('unrelated\nUse the --brief option.\nunrelated');
+    }
     if(String(url)==='https://raw.githubusercontent.com/example/docs/main/guide.md'){
       downloads++;
       assert.equal(opts.redirect,'error');
@@ -862,6 +867,12 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
   const readme=await worker.delegate({...args,publicDocs:['https://github.com/example/docs/']});
   assert.ok(readme.answer.startsWith('https://github.com/example/docs/blob/trunk/docs/README.rst:2:9 '));
   await assert.rejects(worker.delegate({...args,publicDocs:[source.replace('github.com','example.org')]}),/Expected a public GitHub/);
+  for(const extension of ['py','rs','js','mjs','cjs','ts','tsx','jsx']) {
+    const pinned=source.replace('main/guide.md','a'.repeat(40)+'/model.'+extension)+'#L2';
+    const review=await worker.delegate({...args,publicDocs:[pinned]});
+    assert.ok(review.answer.startsWith(pinned+':2:9 '));
+  }
+  await assert.rejects(worker.delegate({...args,publicDocs:[source.replace('guide.md','model.py')]}),/full commit SHA/);
   oversized=true;
   await assert.rejects(worker.delegate(args),/512 KiB/);
 });

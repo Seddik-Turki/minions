@@ -113,6 +113,23 @@ free-sidekick upgrade-check ci/runner-inventory.txt "actions/checkout v5" --guid
 
 Both files are available to the worker. With `--local`, Minions uses a local model and reads the guide from disk. Keep the guide revision with your project so others can reproduce the review.
 
+### Verify a release note against shipped code
+
+Paste this into a connected Codex or Claude Code session to check what Pydantic 2.11 shipped. Both links point to the same release commit.
+
+```text
+Use Minions to check the URL method in this release note against the implementation.
+Pass both links in publicDocs. Quote the note and the method declaration with their
+original line numbers. Tell me whether the published API name needs a correction.
+
+Release note
+https://github.com/pydantic/pydantic/blob/58e61fa3c60ffb8140d01ca9f74ff7528326a0c6/HISTORY.md#L14-L17
+Released implementation
+https://github.com/pydantic/pydantic/blob/58e61fa3c60ffb8140d01ca9f74ff7528326a0c6/pydantic/networks.py#L220-L225
+```
+
+Check the two cited lines before editing the note. Here the release note names `encoded_string()` on line 16 and the method declaration on line 220 confirms it.
+
 ### Review deletions and replacements in a Terraform plan
 
 Pipe an existing saved plan into Minions before deciding whether to apply it:
