@@ -94703,3 +94703,77 @@ To send a worker both versions for comparison, run `python bench/plan-doctest-re
 In a synthetic control modeled on the helper rename, we gave a Cerebras gpt-oss-120b worker two complete definitions and identical positional examples. The second parameter changed from `items` to `values`. The prompt asked for a distinguishing call and predicted results. The worker cited definition lines 2 and 9 and proposed `collect(1, items=[2, 3])`. Running the two fixture definitions locally confirmed that the old version returns `[1, 2, 3]` and the new version raises an unexpected-keyword TypeError. The positional example passed both. Using the new keyword reversed the two outcomes.
 
 The accepted turn made two requests, used read_file, and reported 522 input and 509 output tokens. This tests one synthetic helper and establishes no general detection rate or savings. It illustrates a review handoff: ask for a call with different predicted outcomes, then have the coordinator verify that call on the reviewed fixture. [Saved assignment and answer](bench/receipts/doctest-helper-rename.json)
+
+#### Which manual recipes reject an earlier keyword call?
+
+Across the pinned Python 3.12.0 and 3.12.1 manuals, 399 top-level example functions met a narrow comparison rule: the same page and function name occurred exactly once per release, both definitions had the same arity, and all parameters were required positional-or-keyword parameters. Only one new signature rejected an all-keyword call that the earlier signature accepted. In block 30 of `library/itertools.html`, the recipe changed from `prepend(value, iterator)` to `prepend(value, iterable)`. Two positional arguments bind in both versions. Passing `value` and `iterator` by keyword binds only in the older one. This checks argument binding for displayed definitions, without executing either helper; it says nothing about compatibility of installed library APIs.
+
+Parsing the complete rendered block matters here. Truncating at the first apparent doctest prompt before parsing produced only 380 eligible pairs and missed this rename. The itertools recipes are valid Python source with prompts embedded in a multiline string. Cutting inside that string can make the entire prefix unparsable. The replay tries the complete block first, then the prefix for mixed source/transcript blocks. It skips nested definitions, unparseable source, and more complex signatures.
+
+Use the imports and `PreBlocks` parser from the bounded-cache replay, and supply the same two ZIP paths in release order.
+
+```python
+import ast, warnings
+from collections import defaultdict
+from inspect import Parameter, Signature
+
+def signatures(path, digest):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    found = defaultdict(list)
+    with ZipFile(path) as archive:
+        for name in sorted(n for n in archive.namelist() if n.endswith(".html")):
+            raw = archive.read(name)
+            if b"def" not in raw:
+                continue
+            html = PreBlocks()
+            html.feed(raw.decode("utf-8"))
+            html.close()
+            for block, text in enumerate(html.blocks, 1):
+                prefix = text.splitlines()
+                stop = next((i for i, line in enumerate(prefix) if line.lstrip().startswith(">>>")), len(prefix))
+                source = "\n".join(prefix[:stop])
+                if "def " not in text:
+                    continue
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", SyntaxWarning)
+                        try:
+                            tree = ast.parse(text)
+                        except SyntaxError:
+                            tree = ast.parse(source)
+                except (SyntaxError, ValueError):
+                    continue
+                for node in tree.body:
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        found[name.split("/",1)[-1], node.name].append((node.args, block))
+    return found
+
+old = signatures(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = signatures(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+eligible = 0
+changes = []
+for key in sorted(old.keys() & new.keys()):
+    if len(old[key]) != 1 or len(new[key]) != 1:
+        continue
+    (left, i), (right, j) = old[key][0], new[key][0]
+    if any(a.posonlyargs or a.kwonlyargs or a.vararg or a.kwarg or a.defaults for a in (left, right)):
+        continue
+    names = [[arg.arg for arg in a.args] for a in (left, right)]
+    if len(names[0]) != len(names[1]):
+        continue
+    eligible += 1
+    if names[0] != names[1]:
+        sigs = [Signature([Parameter(n, Parameter.POSITIONAL_OR_KEYWORD) for n in ns]) for ns in names]
+        for sig in sigs:
+            sig.bind(*range(len(names[0])))
+        kwargs = dict.fromkeys(names[0], 1)
+        sigs[0].bind(**kwargs)
+        try:
+            sigs[1].bind(**kwargs)
+        except TypeError:
+            changes.append((key, i, j, names))
+print(eligible, changes)
+assert eligible == 399
+assert changes == [(("library/itertools.html", "prepend"), 30, 30,
+                    [["value", "iterator"], ["value", "iterable"]])]
+```
