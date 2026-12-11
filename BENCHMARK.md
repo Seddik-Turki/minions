@@ -100272,3 +100272,66 @@ assert {k: (v["100"], v["110"]) for k, v in origins.items()} == {
 assert examples["100"] == ("755", ["2016", "", ""])
 assert examples["110"] == ("472", ["1525", "1934", ""])
 ```
+
+## How many arrival-delay estimates would a route-specific review queue send back?
+
+Freeze the minimum and maximum observed change from departure delay to arrival delay using January through June. For July through December, estimate arrival delay from the arrival clocks using the candidate closest to departure delay, breaking half-day ties toward the earlier candidate. Send a row for review when its implied change lies outside the frozen interval or its route had no training observations. Apply the same rule to known delays with their labels hidden from the estimator and to blank delays with usable clocks.
+
+| January-June reference | Later known delays inside / outside / unseen | Later missing delays inside / outside / unseen |
+| --- | ---: | ---: |
+| All routes pooled | 166,667 / 1 / 0 | 237 / 101 / 0 |
+| Origin and destination | 165,543 / 864 / 261 | 96 / 242 / 0 |
+
+Route-specific ranges send **141 additional missing-delay rows** to a worker. They also flag **1,125 known-delay rows**, including 261 on previously unseen routes. The clock estimate agreed with the recorded delay on all 166,668 held-out known rows, including every flagged one. At EWR-GSP, row 27,108 had a real change of -27 minutes, five minutes below the earlier route minimum. At EWR-MCI, row 29,104 had an implied change of +186 minutes against an earlier maximum of +90, but its arrival delay is missing. A worker can verify both range violations. Only the first row has a recorded outcome to check. The queue sizes measure review workload; the accuracy on the 338 unlabeled rows remains unknown.
+
+Run from the checkout with the pinned flight CSV path as the argument. Both passes select by calendar month, independently of physical CSV order.
+
+```python
+import csv
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1])
+assert sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+def minutes(value):
+    hours, minute = divmod(int(value), 100)
+    assert minute < 60 and (hours < 24 or hours == 24 and minute == 0)
+    return hours * 60 + minute
+
+bounds = defaultdict(dict)
+with source.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        if int(row["month"]) > 6 or not row["arr_delay"]:
+            continue
+        change = int(row["arr_delay"]) - int(row["dep_delay"])
+        for scope, key in [("pooled", "*"), ("route", (row["origin"], row["dest"]))]:
+            low, high = bounds[scope].get(key, (change, change))
+            bounds[scope][key] = min(low, change), max(high, change)
+
+counts = Counter()
+first = {}
+with source.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        if int(row["month"]) <= 6 or not all(row[k] for k in ("dep_delay", "arr_time", "sched_arr_time")):
+            continue
+        dep = int(row["dep_delay"])
+        change = (minutes(row["arr_time"]) - minutes(row["sched_arr_time"]) - dep + 720) % 1440 - 720
+        cohort = "known" if row["arr_delay"] else "missing"
+        if cohort == "known":
+            assert dep + change == int(row["arr_delay"])
+        for scope, key in [("pooled", "*"), ("route", (row["origin"], row["dest"]))]:
+            interval = bounds[scope].get(key)
+            status = ("unseen" if interval is None else
+                      "inside" if interval[0] <= change <= interval[1] else "outside")
+            counts[scope, cohort, status] += 1
+            first.setdefault((scope, cohort, status), (row["rownames"], key, change, interval))
+print(sorted(counts.items()))
+print(first.get(("route", "known", "outside")), first.get(("route", "missing", "outside")))
+print(bounds["pooled"])
+assert [counts["route", "known", k] for k in ("inside", "outside", "unseen")] == [165543, 864, 261]
+assert [counts["route", "missing", k] for k in ("inside", "outside", "unseen")] == [96, 242, 0]
+assert [counts["pooled", "known", k] for k in ("inside", "outside", "unseen")] == [166667, 1, 0]
+assert [counts["pooled", "missing", k] for k in ("inside", "outside", "unseen")] == [237, 101, 0]
+```
