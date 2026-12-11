@@ -102385,3 +102385,56 @@ assert (len(flat), len(grouped)) == (13613, 13503)
 ```
 
 To export the grouped reply with the CSV checker, add `--group-column net` to the pinned `--daily-corrections` command above. The output preserves group values as literal strings, including leading zeros and empty cells. A day appears whenever any group changes, even when its overall delta is zero.
+
+## Can an annual control total catch a misleading single-month repair?
+
+For EWR carrier 9E, add one scheduled flight to January and another to October while keeping all weekly counts and the January check accurate. The checker finds a unique single-reply explanation: reduce September from 87 to 86. September was correct. Applying that repair leaves 1,269 scheduled flights against an independently retained annual total of 1,268.
+
+Across all 66 pairs of distinct months in each of the 70 flight series, the checker reported 4,501 inconsistent reports and 119 unique repairs. **All 119 proposed repairs failed the annual control.** This tests a specific failure mode in which two workers each overcount by one. The annual control detects the discrepancy but cannot locate the two months. Opposite errors can cancel in the annual sum. A coordinator using this check needs an annual count obtained independently of the suspect monthly replies.
+
+Run from the package root with the pinned flights CSV as the argument.
+
+```python
+import csv, hashlib, sys
+from calendar import monthrange
+from collections import Counter, defaultdict
+from datetime import date
+from itertools import accumulate, combinations
+from pathlib import Path
+from runpy import run_path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+daily = defaultdict(lambda: [0]*365)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        day = (date(2013, int(row["month"]), int(row["day"])) - date(2013, 1, 1)).days
+        for metric, count in (("scheduled", 1), ("missing", int(row["arr_delay"] == ""))):
+            daily[metric, row["origin"], row["carrier"]][day] += count
+diagnose = run_path("bench/check-monthly-totals.py")["diagnose"]
+bounds = [0, *accumulate(monthrange(2013, m)[1] for m in range(1, 13))]
+stats = Counter()
+example = None
+for key, days in sorted(daily.items()):
+    weekly = [sum(days[i:i+7]) for i in range(359)]
+    monthly = [sum(days[a:b]) for a, b in zip(bounds, bounds[1:])]
+    annual = sum(days)
+    for a, b in combinations(range(12), 2):
+        observed = monthly.copy()
+        observed[a] += 1
+        observed[b] += 1
+        report = dict(year=2013, weekly=weekly, monthly=observed, check=sum(days[2:4]))
+        result = diagnose(report)
+        stats[result["status"]] += 1
+        for repair in result["repairs"]:
+            adjusted = sum(observed)
+            if repair["report"] != "check":
+                adjusted += repair["corrected"] - repair["observed"]
+            stats["annual survivors"] += adjusted == annual
+            if example is None:
+                example = key, (a+1,b+1), repair, annual, adjusted
+print(stats, example)
+assert stats == {"inconsistent":4501, "unique":119, "annual survivors":0}
+assert example[:2] == (("scheduled", "EWR", "9E"), (1, 10))
+assert example[2:] == ({"report":"2013-09", "observed":87, "corrected":86}, 1268, 1269)
+```
