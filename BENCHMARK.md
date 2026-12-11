@@ -89523,11 +89523,14 @@ assert counts == {"batches": 1451, "bodyBytes": 3002832, "manifestBytes": 543055
 
 Save the ordered array from a trusted `--passage-manifest` lookup, then run `python bench/reassemble-passage-pages.py --manifest MANIFEST.json PAGES.jsonl`. The output follows manifest order, including repeated requested IDs. Exit 3 returns verified text for complete citations and missing character ranges for the rest. Conflicting manifest entries, pages for an unassigned citation, or a completed passage with the wrong digest fail the batch with empty stdout.
 
-On the 1,451 three-citation QASPER retrieval lists, split all requested texts into pages capped at 1,024 serialized bytes. Mix the streams in descending start-offset order and duplicate the first delivery. All full batches reproduced their source records. Withhold each individual page in turn: in all 5,177 scenarios, the two unaffected citations still verified and the third reported exactly the withheld range. This tests one lost page per delivery against a fixed trusted manifest. Continue the question-pairing setup:
+On the 1,451 three-citation QASPER retrieval lists, split all requested texts into pages capped at 1,024 serialized bytes. Mix the streams in descending start-offset order and duplicate the first delivery. All full batches reproduced their source records. Withhold each individual page in turn: in all 5,177 scenarios, the two unaffected citations still verified and the third reported exactly the withheld range. This tests one lost page per delivery against a fixed trusted manifest. If the next worker needs only the retry instructions, add `--missing-only`. The coordinator still verifies complete passages against the manifest. A repeated manifest ID contributes just one retry row. Across the 5,177 independent loss scenarios, sending only the missing ranges takes 298,905 serialized bytes versus 7,703,216 for the full partial results. The largest retry is 63 bytes versus 7,644 bytes for the largest full result. These sizes count one JSON array with an LF per scenario and exclude the input manifest, incoming pages and subsequent worker replies. Once all records verify, retry-only output is an empty array.
+
+Continue the question-pairing setup:
 
 ```python
 merge_pages = runpy.run_path("bench/reassemble-passage-pages.py")["reassemble_manifest"]
 counts = Counter()
+traffic = Counter()
 for paper, rows, questions, ranked, _ in dispatch_inputs:
     for positions in ranked:
         records = survey["read_paper_positions"](papers, paper, list(map(str, positions)))
@@ -89545,8 +89548,15 @@ for paper, rows, questions, ranked, _ in dispatch_inputs:
             partial = merge_pages(manifest, delivery[:i] + delivery[i+1:])
             missing = {"id": lost["id"], "missingRanges": [[lost["start"], lost["end"]]]}
             assert partial == [missing if r["id"] == lost["id"] else r for r in records]
+            retry = merge_pages(manifest, delivery[:i] + delivery[i+1:], missing_only=True)
+            assert retry == [missing]
+            for name, result in (("full", partial), ("retry", retry)):
+                size = len(survey["passage_reply_bytes"](result))
+                traffic[name] += size
+                traffic[name + "Peak"] = max(traffic[name + "Peak"], size)
             counts["singleLosses"] += 1
         counts["batches"] += 1
-print(dict(counts))
+print(dict(counts), dict(traffic))
 assert counts == {"singleLosses": 5177, "batches": 1451}
+assert traffic == {"full": 7703216, "fullPeak": 7644, "retry": 298905, "retryPeak": 63}
 ```

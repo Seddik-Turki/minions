@@ -52,7 +52,7 @@ def reassemble(passage_id, length, pages, expected_digest=None):
     return {"id": passage_id, "text": joined}
 
 
-def reassemble_manifest(manifest, pages):
+def reassemble_manifest(manifest, pages, *, missing_only=False):
     if not isinstance(manifest, list):
         raise ValueError("Expected an ordered array of passage identities")
     identities = {}
@@ -77,6 +77,8 @@ def reassemble_manifest(manifest, pages):
     verified = {}
     for key, (length, digest) in identities.items():
         verified[key] = reassemble(key, length, by_id[key], digest)
+    if missing_only:
+        return [row for row in verified.values() if "missingRanges" in row]
     return [verified[row["id"]] for row in manifest]
 
 
@@ -87,7 +89,11 @@ def main():
     parser.add_argument("pages", type=Path, help="one page object per line")
     parser.add_argument("--expect-text-sha256", help="expected SHA-256 of the UTF-8 passage text")
     parser.add_argument("--manifest", type=Path, help="trusted JSON array produced by --passage-manifest")
+    parser.add_argument("--missing-only", action="store_true",
+                        help="with --manifest, emit one retry row per incomplete passage")
     args = parser.parse_args()
+    if args.missing_only and args.manifest is None:
+        parser.error("--missing-only requires --manifest")
     if args.manifest is None and (args.passage_id is None or args.length is None):
         parser.error("expected a passage ID and length or --manifest FILE")
     if args.manifest is not None and any(x is not None for x in
@@ -101,7 +107,7 @@ def main():
                 incomplete = "missingRanges" in result
             else:
                 manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-                result = reassemble_manifest(manifest, pages)
+                result = reassemble_manifest(manifest, pages, missing_only=args.missing_only)
                 incomplete = any("missingRanges" in row for row in result)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
