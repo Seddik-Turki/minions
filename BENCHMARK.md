@@ -55347,6 +55347,56 @@ print([ambiguous[w] for w in (1, 2, 3)])
 assert [ambiguous[w] for w in (1, 2, 3)] == [20, 20, 0]
 ```
 
+#### Which overload citations survive the mypy 1.15.0 to 1.16.0 upgrade?
+
+Of 2,255 earlier overload citations, **2,197** still matched at the same ordinal, **3** moved to a different ordinal, and **55** had no exact match. None had multiple matches. The later inventory contained 2,312 declarations. For a worker updating citations, the 55 unmatched cases form a manual review queue. Changes to a parameter, return annotation or enclosing test can reopen a review even if the API still accepts the same calls.
+
+For example, the packaged locator with `slice.__new__ 3 --include-conditions --show-source` on the two `builtins.pyi` files finds the same positional-only `stop: _T2` declaration at ordinal 2. Its definition moved from line 859 to 866. Matching here uses file, qualified name, parsed parameters, return annotation and ordered condition path. It compares static declarations only.
+
+Continue the pinned 1.15.0 inventory replay above, passing the 1.16.0 stdlib directory as its first argument. Obtain that directory in a separate environment with `uv run --isolated --no-project --python 3.12 --with mypy==1.16.0 python -c "from pathlib import Path; import mypy; print(Path(mypy.__file__).parent / 'typeshed' / 'stdlib')"`. The assertions below pin the later inventory and the measured outcomes.
+
+```python
+from collections import Counter
+import sys
+
+def index_overloads(stub_root, inventory):
+    signatures = {}
+    last = None
+    for name, rows in sorted(inventory.items()):
+        if name[0] != last:
+            tree = ast.parse((stub_root / name[0]).read_bytes())
+            functions = {n.lineno: n for n in ast.walk(tree)
+                         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            last = name[0]
+        signatures[name] = []
+        for line, guards in rows:
+            node = functions[line]
+            returns = ast.dump(node.returns) if node.returns else None
+            signatures[name].append((ast.dump(node.args), returns, guards))
+    return signatures
+
+new_root = Path(sys.argv[1])
+new_files, new_digest, new_groups = collect(new_root)
+old = index_overloads(root, groups)
+new = index_overloads(new_root, new_groups)
+status = Counter()
+first_move = None
+for name, signatures in old.items():
+    candidates = new.get(name, [])
+    for ordinal, signature in enumerate(signatures, 1):
+        hits = [i for i, candidate in enumerate(candidates, 1) if candidate == signature]
+        if len(hits) == 1:
+            status["same" if hits == [ordinal] else "moved"] += 1
+            if hits != [ordinal] and first_move is None:
+                first_move = (name, ordinal, hits[0])
+        else:
+            status["ambiguous" if hits else "absent"] += 1
+print(new_files, new_digest, sum(map(len, new.values())), status, first_move)
+assert (new_files, new_digest) == (726, "0c52d852cdf999c94562ea04874be0ebb44b880fddd7dcb77e9fff46a8d140d6")
+assert sum(map(len, new.values())) == 2312
+assert status == {"same": 2197, "moved": 3, "absent": 55}
+```
+
 #### Is the target Python version enough to select overload citations?
 
 At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.
