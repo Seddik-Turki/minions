@@ -610,6 +610,15 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
   return destination;
 }
 
+function connectCommand(modeArgs, options, workspace) {
+  const args = [binPath, 'connect', ...modeArgs];
+  if (options.workspace) args.push('--workspace', workspace);
+  for (const name of ['scope','host','fallback']) {
+    if (options[name] !== undefined) args.push('--'+name, options[name]);
+  }
+  return {command:process.execPath, args, cwd:process.cwd()};
+}
+
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
@@ -1591,14 +1600,7 @@ else switch (command) {
     if(!receipt && hosted) {
       const nextModel = routes[tried.length];
       const report = {tried, untried:routes.length-tried.length};
-      if (nextModel) {
-        const args = [binPath, 'connect', 'openrouter', '--model', nextModel];
-        if (options.workspace) args.push('--workspace', workspace);
-        for (const name of ['scope','host','fallback']) {
-          if (options[name] !== undefined) args.push('--'+name, options[name]);
-        }
-        report.retry = {command:process.execPath, args, cwd:process.cwd()};
-      }
+      if (nextModel) report.retry = connectCommand(['openrouter','--model',nextModel], options, workspace);
       const guidance = nextModel
         ? 'When ready, repeat your original connect command with --model '+nextModel+'. The next run rechecks the free request budget.'
         : 'All matching candidates were tried. Run doctor for provider details before retrying.';
@@ -1610,9 +1612,14 @@ else switch (command) {
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       const localCheck=checkedLocal.length ? 'Local runtimes checked: '+checkedLocal.join(', ')+'. ' : '';
+      const setupCommands = {};
+      if (openCode !== 'disabled') setupCommands.opencode = connectCommand(['opencode'], options, workspace);
+      setupCommands.openrouter = connectCommand(['openrouter'], options, workspace);
+      setupCommands.local = connectCommand(['local'], options, workspace);
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
-        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
+        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
+        '\nAfter choosing a provider and completing its prerequisites, use the matching command: '+JSON.stringify({setupCommands}));
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(isLocalRuntime(receipt.served.provider) && local?.id===receipt.served.provider) {
