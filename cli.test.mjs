@@ -666,6 +666,13 @@ test('CI triage requires a source-backed finding and prints the served model',as
   const tap=run(JSON.stringify({...answer,location:'line 3'}),tapFile);
   assert.equal(tap.status,0,tap.stderr);
   assert.deepEqual(JSON.parse(tap.stdout).sourceLines,[{file:tapFile,line:3,text:'not ok 2 - counter expected 2, got 3'}]);
+  for(const [input,diagnostic] of [['missing.tap',/Workspace input not found/],['../outside.tap',/File outside permitted source scope/]]){
+    const rejected=run(JSON.stringify(answer),input);
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+    assert.match(rejected.stderr.trim(),diagnostic);
+    assert.equal(rejected.stderr.trim().split(/\r?\n/).length,1);
+  }
   const textFile='build output.txt';
   await writeFile(path.join(dir,textFile),'setup\nERROR expected 2, got 3\nexit 1\n');
   const text=run(JSON.stringify(answer),textFile);
