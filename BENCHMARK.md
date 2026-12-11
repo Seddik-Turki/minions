@@ -97619,3 +97619,73 @@ assert sum(map(len,separate)) == 177 and fixed == 75
 assert replay(jobs) == (72,55) and replay(reversed(jobs)) == (71,53)
 assert (min(trials),max(trials),sum(trials)) == (70,74,7162)
 ```
+
+### What is the smallest review queue for the whole chart batch?
+
+Given all 84 year-pair assignments up front, exactly **69 distinct cells** suffice to confirm their original leader sets when the rereadings agree. This is one fewer than the best of 100 shuffled incremental schedules, three fewer than chronological scheduling and six fewer than deduplicating independently selected minimum plans. Each cell is charged once per pinned table, year and series. The result depends on the same independent one-percentage-point error bound and on exact rereadings. It does not predict the work needed after a correction.
+
+To see why 68 cannot suffice, consider a leader and a rival in a single assignment. Only four cells can shrink their margin: the two starts and two ends. Enumerate permitted one-point moves in the adverse direction. Every combination that would break a tie, create a new tie with a lower-ranked rival, or reverse the comparison needs at least one checked cell. Conversely, checking a cell in every such combination prevents every change to the leader set. Within one assignment all four cells are distinct. Across assignments, the same cell can satisfy several requirements. Different tables share no cells, so their minima add.
+
+The replay below continues the preceding block. It chooses one cell from an unsatisfied requirement and tries each choice recursively. A second check enumerates review subsets in increasing size after collecting mandatory single-cell checks. The selected 69 cells are then passed back through the packaged planner for every assignment.
+
+```python
+from collections import defaultdict
+from functools import lru_cache
+
+risks = defaultdict(set)
+truth = {}
+for name,digest,a,b,items in jobs:
+    gains = {label:y-x for label,x,y in items}
+    best = max(gains.values())
+    for label,x,y in items:
+        truth[name,digest,a,label] = x
+        truth[name,digest,b,label] = y
+    for leader, gain in gains.items():
+        if gain != best:
+            continue
+        for rival, other in gains.items():
+            if leader == rival:
+                continue
+            # The worst moves increase the leader's start and the rival's end.
+            moves = [(a,leader,1), (b,leader,-1), (a,rival,-1), (b,rival,1)]
+            cells = [(name,digest,year,label) for year,label,_ in moves]
+            for mask in range(1,16):
+                changed = frozenset(cell for i,cell in enumerate(cells) if mask & (1<<i)
+                                    and 0 <= truth[cell]+moves[i][2] <= 100)
+                margin = gain-other-len(changed)
+                if margin < 0 or (margin == 0 and other < best):
+                    risks[name].add(changed)
+
+def minimal(edges):
+    return frozenset(e for e in edges if not any(f < e for f in edges))
+
+@lru_cache(maxsize=None)
+def cover(edges):
+    if not edges:
+        return ()
+    first = min(edges, key=lambda e:(len(e),sorted(e)))
+    return min(((cell,) + cover(frozenset(e for e in edges if cell not in e))
+                for cell in sorted(first)), key=len)
+
+chosen = set()
+print("table, necessary review constraints, minimum cells")
+for name in sorted({j[0] for j in jobs}):
+    edges = minimal(risks[name])
+    optimum = cover(edges)
+    assert all(set(optimum) & edge for edge in risks[name])
+    chosen.update(optimum)
+    print(name,len(edges),len(optimum))
+cached = {key:truth[key] for key in chosen}
+assert all(request(job,cached)[0]["status"] == "confirmed" for job in jobs)
+print("total",len(chosen))
+# Verify minimality again by enumerating subsets of the remaining cells after mandatory singletons.
+for name in risks:
+    edges = minimal(risks[name])
+    forced = {next(iter(e)) for e in edges if len(e) == 1}
+    rest = [e for e in edges if forced.isdisjoint(e)]
+    cells = sorted(set().union(*rest))
+    count = next(k for k in range(len(cells)+1) if any(all(edge.intersection(subset) for edge in rest)
+                 for subset in itertools.combinations(cells,k)))
+    assert len(forced)+count == len(cover(edges))
+assert len(chosen) == 69
+```
