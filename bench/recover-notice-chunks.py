@@ -16,7 +16,7 @@ def unique_fields(pairs):
     return result
 
 
-def recover(assignment, replies):
+def recover(assignment, replies, *, include_missing_ranges=False):
     if (not isinstance(assignment, dict) or set(assignment) != {"wheel", "sha256", "paths"}
             or not isinstance(assignment["wheel"], str) or not assignment["wheel"]
             or not isinstance(assignment["sha256"], str)
@@ -41,31 +41,42 @@ def recover(assignment, replies):
         total = length
         if chunks.setdefault(start, (end, text)) != (end, text):
             raise ValueError("Conflicting chunks at the same offset")
-    first_gap = None
+    gaps = []
     cursor = 0
     for start, (end, _) in sorted(chunks.items()):
         if start < cursor:
             raise ValueError("Overlapping chunks")
-        if start > cursor and first_gap is None:
-            first_gap = cursor
+        if start > cursor:
+            gaps.append([cursor, start])
         cursor = end
-    if first_gap is not None or total is None or cursor < total:
-        return {"complete": False, "nextOffset": cursor if first_gap is None else first_gap}
+    if total is None or cursor < total:
+        gaps.append([cursor, total])
+    if gaps:
+        result = {"complete": False, "nextOffset": gaps[0][0]}
+        if include_missing_ranges:
+            result["missingRanges"] = gaps
+        return result
     text = "".join(chunks[start][1] for start in sorted(chunks))
     if hashlib.sha256(text.encode("utf-8")).hexdigest() != assignment["sha256"]:
         raise ValueError("Reconstructed notice SHA-256 differs")
-    return {"complete": True, "text": text}
+    result = {"complete": True, "text": text}
+    if include_missing_ranges:
+        result["missingRanges"] = []
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assignment", type=Path, help="trusted JSON object with wheel, sha256 and ordered paths")
     parser.add_argument("replies", type=Path, help="UTF-8 JSONL file of complete chunk replies, possibly empty")
+    parser.add_argument("--missing-ranges", action="store_true",
+                        help="include half-open missing code-point ranges (null end until a chunk arrives)")
     args = parser.parse_args()
     try:
         spec = json.loads(args.assignment.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
         with args.replies.open(encoding="utf-8-sig") as stream:
-            result = recover(spec, (json.loads(line, object_pairs_hook=unique_fields) for line in stream))
+            replies = (json.loads(line, object_pairs_hook=unique_fields) for line in stream)
+            result = recover(spec, replies, include_missing_ranges=args.missing_ranges)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8"))

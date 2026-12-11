@@ -29,6 +29,15 @@ class NoticeRecoveryTest(unittest.TestCase):
             with self.subTest(parts=parts), self.assertRaises(ValueError):
                 recover(self.spec, parts)
 
+    def test_missing_ranges_include_unknown_end_and_skip_duplicates(self):
+        middle = self.chunk(1, 3)
+        for parts, expected in [([], [[0, None]]), ([middle, middle], [[0, 1], [3, 4]]),
+                                ([self.chunk(0, 4)], [])]:
+            with self.subTest(parts=parts):
+                original = recover(self.spec, parts)
+                report = recover(self.spec, parts, include_missing_ranges=True)
+                self.assertEqual(report, {**original, "missingRanges": expected})
+
     def test_empty_body_requires_evidence(self):
         spec = {**self.spec, "sha256": hashlib.sha256(b"").hexdigest()}
         self.assertFalse(recover(spec, [])["complete"])

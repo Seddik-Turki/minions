@@ -85299,3 +85299,46 @@ assert traffic["all"]["empty"] == 34 and traffic["all"]["retryBytes"] == traffic
 for loss, counts in traffic.items():
     print(loss, dict(counts))
 ```
+
+#### When can two lost notice chunks be retried in one round?
+
+Add `--missing-ranges` to `bench/recover-notice-chunks.py` to report all uncovered intervals in Unicode code points. Each pair contains the start and exclusive end. With an empty transcript the report is `[[0,null]]` because the total is still unknown. With the original release, digest and reply cap, request one chunk at each gap start concurrently, merge the replies, and compute the remaining gaps again.
+
+Across all 718 two-chunk losses from the preceding study, 516 losses left two separated gaps. Both chunks could be requested in the first round. The other 202 losses removed adjacent chunks, leaving one gap whose second chunk boundary was unknown until the first retry returned. The replay used exactly two requests in every case and recovered every original body. Compared with requesting only the first missing offset, the total fell from 1,436 sequential request rounds to 920. This counts request dependencies and assumes concurrent worker capacity. Elapsed time was not measured.
+
+Continue the preceding replay with:
+
+```python
+recover = runpy.run_path("bench/recover-notice-chunks.py")["recover"]
+rounds = Counter()
+for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=True):
+    for digest in sorted({m["sha256"] for m in row["members"]}):
+        reply = survey["read_notice_body"](wheel, digest)
+        if len(survey["compact_json_line"](reply)) <= 2048:
+            continue
+        assignment = {k: reply[k] for k in ("wheel", "sha256", "paths")}
+        parts = []
+        offset = 0
+        while offset < len(reply["text"]):
+            p = json.loads(survey["notice_chunk_body"](reply, offset, 2048))
+            parts.append(p)
+            offset = p["end"]
+        for absent in combinations(range(len(parts)), 2):
+            saved = [p for i, p in enumerate(parts) if i not in absent]
+            waves = requests = 0
+            while True:
+                state = recover(assignment, saved, include_missing_ranges=True)
+                if state["complete"]:
+                    assert state["text"] == reply["text"] and not state["missingRanges"]
+                    break
+                wave = [json.loads(survey["notice_chunk_body"](reply, start, 2048))
+                        for start, end in state["missingRanges"]]
+                requests += len(wave)
+                assert requests <= 2
+                saved.extend(reversed(wave))
+                waves += 1
+            assert requests == 2
+            rounds[waves] += 1
+assert rounds == {1: 516, 2: 202}
+print(rounds)
+```
