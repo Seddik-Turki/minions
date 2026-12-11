@@ -100770,3 +100770,53 @@ for airports in parts.values():
 print(counts)
 assert counts == {"displays": 399, "impossible as rounded": 27, "accepted but excludes truth": 161}
 ```
+
+### When does a second displayed percentage settle a carrier's rate?
+
+Simulate two dashboard tiles computed from the same denominator: the percentage arriving at most 15 minutes late and the percentage arriving more than 15 minutes late. Each tile independently drops the fractional part of its percentage. Across 399 airport/carrier/month reports, the first tile alone fixed the count in 86. Checking the second tile narrowed 22 ranges and made seven additional counts exact. Across all 185 carrier-months and 99 integer thresholds, this settled one of the 102 previously open verdicts.
+
+For carrier 9E at JFK in June, the first tile showed 60% of 1,080 flights. That allows 648 through 658 qualifying arrivals. The second tile showed 40%, forcing exactly 648: two complementary percentages can both be integers after truncation and sum to 100 only if neither discarded a fraction. Combining the airports then fixed the carrier's total at 787, below the 794 required to reach 63%. In October the same airport and carrier showed 80% and 19%; the second tile eliminated just one candidate, leaving 825 through 834 of 1,030.
+
+Ask the worker how the dashboard produced its second tile. If it merely subtracted the first displayed value from 100, the second carries no new evidence. Treating such a derived tile as an independent truncation produced 364 impossible pairs. Another 15 pairs admitted an integer count but excluded the actual one. The replay simulates both display policies from the same flight counts; it makes no claim about a particular dashboard product.
+
+Continue the pinned flight replay using `parts`. The enumeration retains every integer numerator that reproduces both displayed values.
+
+```python
+from collections import Counter
+summary = Counter()
+example = {}
+for key, sites in sorted(parts.items()):
+    single_lo = single_hi = paired_lo = paired_hi = total = 0
+    for airport, c in sorted(sites.items()):
+        y, n = c[True], c.total()
+        yes_pct, no_pct = 100*y//n, 100*(n-y)//n
+        singles = [k for k in range(n+1) if 100*k//n == yes_pct]
+        paired = [k for k in singles if 100*(n-k)//n == no_pct]
+        forced = [k for k in singles if 100*(n-k)//n == 100-yes_pct]
+        summary["impossible derived pair"] += not forced
+        summary["feasible derived pair excludes truth"] += bool(forced) and y not in forced
+        assert y in paired
+        summary["sites"] += 1
+        summary["already exact"] += len(singles) == 1
+        summary["narrower"] += len(paired) < len(singles)
+        summary["now exact"] += len(singles) > 1 and len(paired) == 1
+        if len(paired) < len(singles):
+            example.setdefault("exact" if len(paired)==1 else "narrower",
+                               (key, airport, y, n, yes_pct, no_pct, singles[0], singles[-1], paired[0], paired[-1]))
+        total += n
+        single_lo += singles[0]
+        single_hi += singles[-1]
+        paired_lo += paired[0]
+        paired_hi += paired[-1]
+    for threshold in range(1, 100):
+        required = (threshold*total+99)//100
+        if single_lo < required <= single_hi:
+            summary["initially open"] += 1
+            if not paired_lo < required <= paired_hi:
+                summary["settled"] += 1
+                example.setdefault("verdict", (key, threshold, required, single_lo, single_hi, paired_lo, paired_hi))
+print(summary, example)
+assert summary == {"sites": 399, "already exact": 86, "narrower": 22, "now exact": 7,
+                   "initially open": 102, "settled": 1, "impossible derived pair": 364,
+                   "feasible derived pair excludes truth": 15}
+```
