@@ -55,6 +55,29 @@ def maxima(stream, group_by, value_column, id_column):
             for key, (peak, ids) in peaks.items()]
 
 
+def top_with_ties(stream, group_by, value_column, id_column, limit):
+    if limit < 1:
+        raise ValueError("--top-with-ties requires a positive row count")
+    groups = {}
+    for key, source_id, (raw,), line in records(stream, group_by, [value_column], id_column):
+        bands = groups.setdefault(key, {})
+        if raw:
+            value = decimal_value(raw, line)
+            bands.setdefault(value, []).append(source_id)
+    result = []
+    for key, bands in groups.items():
+        ranked = []
+        count = 0
+        for value in sorted(bands, reverse=True):
+            ids = bands[value]
+            ranked.append({"value": str(value), "ids": ids})
+            count += len(ids)
+            if count >= limit:
+                break
+        result.append({"group": key, "ranked": ranked})
+    return result
+
+
 def interval_maxima(stream, group_by, bounds, id_column):
     floors, upper_bounds = {}, {}
     for key, source_id, (low, high), line in records(stream, group_by, bounds, id_column):
@@ -78,12 +101,18 @@ if __name__ == "__main__":
     mode.add_argument("--value")
     mode.add_argument("--bounds", nargs=2, metavar=("LOWER", "UPPER"),
                       help="Return possible winners under independent closed intervals")
+    parser.add_argument("--top-with-ties", type=int, metavar="K",
+                        help="with --value, return the first K scored rows per group and all ties at the cutoff")
     parser.add_argument("--id", required=True)
     args = parser.parse_args()
+    if args.top_with_ties is not None and (args.bounds or args.top_with_ties < 1):
+        parser.error("--top-with-ties requires --value and a positive row count")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as stream:
             if args.bounds:
                 result = interval_maxima(stream, args.group_by, args.bounds, args.id)
+            elif args.top_with_ties is not None:
+                result = top_with_ties(stream, args.group_by, args.value, args.id, args.top_with_ties)
             else:
                 result = maxima(stream, args.group_by, args.value, args.id)
         print(json.dumps(result, separators=(",", ":")))

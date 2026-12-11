@@ -14,6 +14,16 @@ class GroupMaximaTests(unittest.TestCase):
             {"group": ("A","x"), "maximum": "-1.20", "ids": ["01","3"]},
             {"group": ("A","y"), "maximum": None, "ids": []}])
 
+    def test_top_counts_rows_and_includes_all_boundary_ties(self):
+        data = "g,v,id\nA,1,low\nA,2.00,01\nB,,blank\nA,3,top\nA,2e0,1\nA,-4,neg\n"
+        ranked = tool["top_with_ties"](io.StringIO(data), ["g"], "v", "id", 2)
+        self.assertEqual(ranked, [
+            {"group": ("A",), "ranked": [{"value": "3", "ids": ["top"]}, {"value": "2.00", "ids": ["01", "1"]}]},
+            {"group": ("B",), "ranked": []}])
+        self.assertEqual(tool["top_with_ties"](io.StringIO(data), ["g"], "v", "id", 3), ranked)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            tool["top_with_ties"](io.StringIO(data), ["g"], "v", "id", 0)
+
     def test_bad_rows(self):
         for body in ["A,NaN,1", "A,Infinity,1", "A,1_0,1", "A,2,1\nA,,1", "A,,", "A,3"]:
             with self.subTest(body=body), self.assertRaises(ValueError):

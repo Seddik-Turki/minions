@@ -104745,3 +104745,5 @@ assert summary == Counter({"eager rows":1342, "selected":1279, "fixed rows":1153
                           "empty":238, "extra":177, "omitted":177, "positive flags":123,
                           "more than three":118, "incomplete":117, "flagged requests":117})
 ```
+
+Run `python bench/group-csv-maxima.py events.csv --group-by date --group-by net --value mag --id id --top-with-ties 3` on an event export with a UTC date column. Each group returns descending numeric value bands with all source IDs at each selected value. Equal decimal spellings compare numerically; IDs within a tie retain source order. Groups with only blank values return an empty ranked list. Omitting the network grouping on this replay gives the 1,279 daily selections directly. Including the network returns the 1,342 candidates that workers can send in one round.
