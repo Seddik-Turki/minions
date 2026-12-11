@@ -1,6 +1,7 @@
 """List advertised OpenRouter fallback providers from a saved Minions catalog."""
 import argparse
 import json
+from itertools import combinations, product
 from pathlib import Path
 
 
@@ -35,6 +36,16 @@ def fallbacks(catalog, required, offline):
     return matches
 
 
+def reviewer_pairs(matches):
+    pairs = []
+    for first, second in combinations(matches, 2):
+        for left, right in product(first["providers"], second["providers"]):
+            if left != right:
+                pairs.append([{"model": first["model"], "provider": left},
+                              {"model": second["model"], "provider": right}])
+    return pairs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
@@ -42,13 +53,15 @@ def main():
                         help="require this advertised input modality (repeat for all required inputs)")
     parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER",
                         help="exclude this exact provider name (repeat for multiple outages)")
+    parser.add_argument("--reviewer-pairs", action="store_true",
+                        help="list unordered pairs of distinct model IDs on distinct named providers")
     args = parser.parse_args()
     try:
         catalog = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
         matches = fallbacks(catalog, set(args.requires), set(args.offline))
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
-    print(json.dumps(matches))
+    print(json.dumps(reviewer_pairs(matches) if args.reviewer_pairs else matches))
 
 
 if __name__ == "__main__":
