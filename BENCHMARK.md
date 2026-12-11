@@ -94411,6 +94411,16 @@ The last row is a coverage calculation. It assumes the coordinator has retained 
 
 The planner can emit the last policy directly. With `--review-disputes current.json --accepted-figures accepted.json`, supply a JSON array of [paper ID, question ID, image filename] triples drawn from accepted evidence on the same roster and source assets. The planner expands disputes before dropping individual pairs, so a previously seen figure can still be assigned for a different question. Repeated triples are harmless; an unknown triple fails validation. Leave this option off for workers that need to see all of a question's figures together.
 
+At retry time a figure can serve several questions in one packet. Across these same outages, retrying outstanding pairs sent 254 image attachments, compared with 374 for retries that reopened whole questions. Of the 231 scenarios, 82 sent fewer attachments and four others reduced question–figure assignments while sending the same number of attachments. An attachment is counted each time its filename occupies a packet slot. The byte size of that image and any provider-side caching are outside this measure.
+
+| Maximum images per retry packet | Whole-question packets | Outstanding-pair packets | Scenarios with fewer packets |
+|---:|---:|---:|---:|
+| 1 | 374 | 254 | 82 |
+| 2 | 263 | 235 | 18 |
+| 3 | 241 | 231 | 10 |
+
+Only the retry packet width varies here. The earlier review always used one image per packet and lost one packet. With room for three images, dropping a figure often shrank the payload while leaving the number of dispatches unchanged.
+
 To replay, run the preceding snippet through the assignment of `plan` (loading the digest-checked archive), then run:
 
 ```python
@@ -94418,6 +94428,7 @@ def cells(packet):
     return {(q, packet["images"][slot]) for q, slots in packet["questions"] for slot in slots}
 
 totals = Counter()
+attachment_counts = {width: Counter() for width in (1, 2, 3)}
 for paper, data in papers.items():
     lookup = {item["caption"]: item["file"] for item in data["figures_and_tables"]}
     rows = []
@@ -94448,9 +94459,30 @@ for paper, data in papers.items():
             accepted = [[paper, q, f] for q, f in received]
             retry = plan(rows, 1, disputes=[[paper, new]], accepted_figures=accepted)
             assert Counter(pair for p in retry for pair in cells(p)) == Counter(outstanding)
+            for width in (1, 2, 3):
+                whole = plan([row for row in rows if row[1] in reopen], width)
+                partial = plan(rows, width, disputes=[[paper, new]], accepted_figures=accepted)
+                assert Counter(pair for p in partial for pair in cells(p)) == Counter(outstanding)
+                whole_images = sum(len(p["images"]) for p in whole)
+                partial_images = sum(len(p["images"]) for p in partial)
+                assert partial_images <= whole_images
+                attachment_counts[width].update({
+                    "wholeImages": whole_images, "partialImages": partial_images,
+                    "wholePackets": len(whole), "partialPackets": len(partial),
+                    "fewerImages": int(partial_images < whole_images),
+                    "fewerPackets": int(len(partial) < len(whole)),
+                    "lessWorkSameImages": int(len(outstanding) < sum(len(cells(p)) for p in whole)
+                                              and partial_images == whole_images),
+                })
             # Recover the original missing packet, then apply the completed-dispute delta.
             assert wanted <= received | cells(lost) | incremental
 print(dict(totals))
 assert totals == {"outages": 231, "incomplete": 122, "omittedQuestions": 246,
                   "fromScratch": 604, "wholeQuestions": 550, "missingCells": 406}
+for width, whole_packets, partial_packets, fewer in [(1,374,254,82), (2,263,235,18), (3,241,231,10)]:
+    assert attachment_counts[width] == {
+        "wholeImages": 374, "partialImages": 254, "fewerImages": 82, "lessWorkSameImages": 4,
+        "wholePackets": whole_packets, "partialPackets": partial_packets, "fewerPackets": fewer,
+    }
+    print(width, dict(attachment_counts[width]))
 ```
