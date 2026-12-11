@@ -145,6 +145,6 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
-    assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});
+    assert.deepEqual(reply.result.serverInfo,{name:manifest.name,title:'Minions',version:manifest.version});
   } finally {await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
 });
