@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -80,6 +80,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(hermesYaml.startsWith(hermesPrefix));
     const hermesEntry=JSON.parse(hermesYaml.slice(hermesPrefix.length));
     assert.deepEqual(hermesEntry,exported);
+    const unusualDir=path.join(dir,'left\u0085middle\u007fright');
+    await mkdir(unusualDir);
+    const unusualYaml=execFileSync(process.execPath,[cli,'mcp-config','--workspace',unusualDir,'--hermes'],
+      {env:isolated,encoding:'utf8'});
+    assert.ok(unusualYaml.includes('left\\u0085middle\\u007fright'));
+    assert.equal(JSON.parse(unusualYaml.slice(hermesPrefix.length)).args.at(-1),unusualDir);
+    const placeholderDir=path.join(dir,'literal-${HOME}');
+    await mkdir(placeholderDir);
+    assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--hermes'],
+      {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Hermes expands/.test(error.stderr));
     const registrations=[claudeRegistration,exported,hermesEntry];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');

@@ -844,8 +844,14 @@ else switch (command) {
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
     const server = projectServer(workspace);
-    if (hermes) console.log('mcp_servers:\n  free-sidekick: '+JSON.stringify(server));
-    else console.log(JSON.stringify({mcpServers:{'free-sidekick':server}}, null, 2));
+    if (hermes) {
+      if ([server.command, ...server.args].some(value => value.includes('${')))
+        fail('Hermes expands ${...} in launch paths. Use paths without that sequence.');
+      // YAML treats NEL as a line break and rejects several literal control characters.
+      const entry = JSON.stringify(server).replace(/[\u007f-\u009f\u2028\u2029\ufffe\uffff]/g,
+        char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
+      console.log('mcp_servers:\n  free-sidekick: '+entry);
+    } else console.log(JSON.stringify({mcpServers:{'free-sidekick':server}}, null, 2));
     break;
   }
   case 'demo': {
