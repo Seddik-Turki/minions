@@ -493,11 +493,13 @@ def noqa_locations(source, member):
     return groups
 
 
-def compare_noqa_locations(directory, before, after, member):
-    releases = [directive_rows(directory, version, member, noqa_locations)
-                for version in (before, after)]
+def compare_noqa_locations(directory, before, after, member, *, after_member=None):
+    releases = [directive_rows(directory, before, member, noqa_locations),
+                directive_rows(directory, after, after_member or member, noqa_locations)]
     result = {"path": member, "releases": [{"version": r["version"], "present": r["present"]}
                                            for r in releases]}
+    if after_member is not None:
+        result["afterPath"] = after_member
     if not all(r["present"] for r in releases):
         return {**result, "status": "missing-member", "changes": None}
     old, new = (r["directives"] for r in releases)
@@ -2897,7 +2899,11 @@ if __name__ == "__main__":
                         help="with --read-notice and --max-reply-bytes, fit a chunk from zero-based Unicode code point N")
     parser.add_argument("--fit-span", action="store_true",
                         help="with a capped single-line span, return the longest fitting prefix; resume at its end")
+    parser.add_argument("--after-member", metavar="PATH",
+                        help="compare noqa locations against this Python member in the later wheel")
     args = parser.parse_args()
+    if args.after_member is not None and (not args.compare_noqa_locations or not args.after_member.endswith(".py")):
+        parser.error("--after-member requires --compare-noqa-locations and a .py path")
     if args.retention_releases is not None and (args.compare is not group_notice_reviews or
                                                args.release is not None or args.retention_releases < 0):
         parser.error("--retention-releases requires --group-notice-reviews, the complete corpus and N >= 0")
@@ -3142,7 +3148,7 @@ if __name__ == "__main__":
         if not member.endswith(".py"):
             parser.error("expected a .py archive member")
         try:
-            result = compare_noqa_locations(args.directory, before, after, member)
+            result = compare_noqa_locations(args.directory, before, after, member, after_member=args.after_member)
         except (ValueError, SyntaxError, TokenError) as error:
             parser.error(str(error))
     elif (args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines or

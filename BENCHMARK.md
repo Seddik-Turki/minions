@@ -100130,6 +100130,8 @@ print(sorted(counts.items()))
 assert counts == {(0, 0): 273, (0, 1): 2, (1, 1): 2, (2, 2): 1}
 ```
 
+To inspect the urllib3 candidate directly, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-noqa-locations 21.3 22.0 pip/_vendor/urllib3/packages/ssl_match_hostname/_implementation.py --after-member pip/_vendor/urllib3/util/ssl_match_hostname.py`. The checker finds one added `# noqa: F821` on line 82 of the later member. The caller supplies both paths; the wheel pins identify the snapshots.
+
 ## Can a coordinator reuse lint-suppression citations when the Python tree matches?
 
 Of 3,448 retained Python paths whose bytes changed across 26 pinned pip upgrades, 568 had identical parsed trees. In 561 of those comparisons, every inspected `noqa` comment kept its text and line number, including files with no such comments. In five, the comment texts and their counts stayed the same but at least one line number changed. In two, the suppression text or count changed.

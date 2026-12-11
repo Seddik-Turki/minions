@@ -24,6 +24,7 @@ class CoverageLinesTest(unittest.TestCase):
                 wheels[version] = Path(directory) / (version + ".whl")
                 with ZipFile(wheels[version], "w") as archive:
                     archive.writestr("m.py", text)
+                    archive.writestr("sub/m.py", "\n" + text)
             with patch.dict(compare.__globals__, pinned_wheel=lambda _, v: wheels[v]):
                 def report(a, b, path="m.py"):
                     return compare(directory, a, b, path)
@@ -34,6 +35,13 @@ class CoverageLinesTest(unittest.TestCase):
                 self.assertEqual(report("old", "fewer")["status"], "inventory-changed")
                 self.assertEqual(report("empty", "empty")["changes"], [])
                 self.assertEqual(report("old", "old")["status"], "unchanged")
+                self.assertNotIn("afterPath", moved)
+                renamed = compare(directory, "old", "old", "m.py", after_member="sub/m.py")
+                self.assertEqual(renamed["afterPath"], "sub/m.py")
+                self.assertEqual(renamed["changes"], moved["changes"])
+                missing = compare(directory, "old", "old", "m.py", after_member="absent.py")
+                self.assertEqual(missing["status"], "missing-member")
+                self.assertEqual([r["present"] for r in missing["releases"]], [True, False])
                 self.assertIsNone(report("old", "empty", "missing.py")["changes"])
 
     def test_match_source_line_distinguishes_empty_neighbor_from_eof(self):
