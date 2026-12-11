@@ -17,3 +17,16 @@ Use Minions to draft a short PR comment explaining why Lodash is in this build. 
 Check the comment against the packet. The import comes from `src/timeout.worker.js` at `1:10-27`. The worker compilation emits `bundle.worker.js` at 72,438 bytes; the root `main` entry lists `bundle.js`. The 542,563-byte figure belongs to the Lodash module stat. Ask when the application starts the worker before attributing any of those bytes to initial page load. [Pinned worker build](https://github.com/webpack/webpack-bundle-analyzer/blob/a90b30c6dedae8343acaed2b0f7857c95ec89bd1/test/stats/with-worker-loader/stats.json)
 
 For the second build, run the helper with `with-multiple-entrypoints`, save to a new file, and use that filename in the prompt. The affected asset is `other-vendors.js` (79,779 bytes). The reason records identify active imports from `app.js`, `lazy.js`, and `other-vendors.js`. A proposal to defer the lazy import should account for the other two importers. Neither fixture measures compressed transfer size or bytes saved by a future edit. [Pinned multiple-entrypoint build](https://github.com/webpack/webpack-bundle-analyzer/blob/a90b30c6dedae8343acaed2b0f7857c95ec89bd1/test/stats/with-multiple-entrypoints/stats.json)
+
+
+## Review your own build
+
+Generate a JSON stats file with your project's Webpack build and copy the exact module name from its module records. From your project, run:
+
+```sh
+python "/path/to/minions/demo/bundle-review/evidence.py" --stats stats.json --module "./node_modules/lodash/lodash.js" > bundle-evidence.jsonl
+```
+
+This command reads the saved file locally. Inspect the packet before sharing it with a worker: module and importer names, source locations, entrypoint names, and asset filenames can identify your project. Use the prompt above with `bundle-evidence.jsonl`. To keep the packet local during delegation, request `onlyRoute: local`.
+
+The helper searches listed modules in the root build, child compilations, and nested module records. It reports asset associations only when the module and asset explicitly share chunk IDs in the same compilation. If that join is unavailable, the packet says so. Missing or filtered reasons limit what the review can conclude about importers. If the module is unlisted, regenerate stats with module details or check its exact name. [Webpack stats options](https://webpack.js.org/configuration/stats/)
