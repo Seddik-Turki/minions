@@ -84614,3 +84614,43 @@ assert set().union(*(coverage[v] for v in plan)) == set(providers)
 assert sum(sizes[v] for v in plan) == 32535373 and sum(sizes.values()) == 49208204
 print("selected", sorted(plan))
 ```
+
+#### Which pip wheels should a wording reviewer download first?
+
+When review time covers only a few archives, pip 25.2 is the unique best starting point in this corpus. It supplies 23 of the 43 distinct notice texts, versus 21 for the latest wheel, 26.2. Counting each exact body once, the sequence **25.2, 26.2, 26.0, 20.1** reaches the maximum coverage at every stopping point through four downloads. It assumes the coordinator already has the cross-release digest inventory.
+
+| Downloads | Maximum distinct texts | Newest releases first | Tied optimal sets | Smallest archive total among optimal sets |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 23 | 21 | 1 | 1,752,557 bytes |
+| 2 | 26 | 23 | 2 | 3,565,361 bytes |
+| 3 | 28 | 26 | 2 | 5,356,596 bytes |
+| 4 | 29 | 28 | 37 | 6,846,382 bytes |
+
+If the worker will stop after two downloads, use 25.2 and 26.1 for the lightest optimal pair. Choosing 26.2 instead costs 3,671 more bytes at that point and lets the worker extend to the lightest optimal three- and four-wheel sets. All sizes are wheel payload bytes. Coverage measures reviewable wording and gives each digest the same weight.
+
+Continue the minimum-download replay above. Enumerating every set at each size checks the ceilings and the ties independently of the proposed order.
+
+```python
+from itertools import combinations
+
+versions = sorted(coverage, key=lambda v: tuple(map(int, v.split("."))))
+def breadth(picks):
+    return len(set().union(*(coverage[v] for v in picks)))
+
+sequence = ("25.2", "26.2", "26.0", "20.1")
+expected = [(23, 21, 1, 1752557), (26, 23, 2, 3565361),
+            (28, 26, 2, 5356596), (29, 28, 37, 6846382)]
+for count in range(1, 5):
+    highest = 0
+    winners = []
+    for picks in combinations(versions, count):
+        n = breadth(picks)
+        if n > highest:
+            highest, winners = n, []
+        if n == highest:
+            winners.append(picks)
+    lightest = min(winners, key=lambda picks: (sum(sizes[v] for v in picks), picks))
+    print(count, highest, breadth(versions[-count:]), len(winners), lightest, sum(sizes[v] for v in lightest))
+    assert (highest, breadth(versions[-count:]), len(winners), sum(sizes[v] for v in lightest)) == expected[count - 1]
+    assert breadth(sequence[:count]) == highest
+```
