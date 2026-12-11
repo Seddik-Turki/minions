@@ -86165,3 +86165,58 @@ print(examples)
 assert len(base) - 1 == 209 and len(edges) == 377
 assert counts == {"unchanged": 77998, "unresolved": 342, "different identity": 35}
 ```
+
+#### Does finding another installed copy satisfy the declared dependency range?
+
+For each of the 35 fallbacks in the preceding single-installation-removal study, compare the requester's unchanged declaration with both the old and replacement manifest versions. All 35 original versions satisfied their ranges. **Zero of the 35 fallback versions did.** The trials yielded 19 distinct combinations of dependency name, range, old version and new version. For example, the nested `strip-ansi` declares `ansi-regex` at `^6.0.1`: the original 6.1.0 passes and the surviving 5.0.1 fails.
+
+A worker answering “which manifest can be found?” can return the fallback citation. A worker answering “does the bundled version meet this declaration?” needs the version-range check as well. This result covers the 35 simulated fallbacks, all of which used valid semver ranges. It does not predict runtime behavior or handle non-semver npm dependency specifications.
+
+Continue the preceding pinned-archive replay with Python 3 and Node.js on PATH. This block uses semver 7.6.3 from the verified archive and invokes it once for the whole batch.
+
+```python
+import json, subprocess, tarfile, tempfile
+from pathlib import PurePosixPath
+
+checks = []
+for removed in sorted(base.keys() - {"package/package.json"}):
+    prefix = removed.removesuffix("package.json")
+    surviving = {p: m for p, m in base.items() if not p.startswith(prefix)}
+    for (requester, dep), old in edges.items():
+        if requester not in surviving or old["manifest"] in surviving:
+            continue
+        try:
+            new = lookup(surviving, requester, dep, True)
+        except ValueError as error:
+            if not str(error).startswith("No bundled manifest found"):
+                raise
+            continue
+        checks.append([dep, old["declared"], old["version"], new["version"]])
+
+with tempfile.TemporaryDirectory() as tmp, tarfile.open(archive) as tar:
+    package = Path(tmp) / "semver"
+    for member in tar:
+        if not member.isfile() or not member.name.startswith("package/node_modules/semver/"):
+            continue
+        rel = PurePosixPath(member.name).relative_to("package/node_modules/semver")
+        destination = package.joinpath(*rel.parts)
+        assert destination.resolve().is_relative_to(package.resolve())
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(tar.extractfile(member).read())
+    assert json.loads((package / "package.json").read_bytes())["version"] == "7.6.3"
+    js = """
+const semver = require(process.argv[1]);
+const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(([name, spec, before, after]) => {
+  if (!semver.validRange(spec) || !semver.valid(before) || !semver.valid(after))
+    throw Error('Expected semver inputs: ' + JSON.stringify([name,spec,before,after]));
+  return [semver.satisfies(before, spec), semver.satisfies(after, spec)];
+})));
+"""
+    child = subprocess.run(["node", "-e", js, str(package)], input=json.dumps(checks),
+                           text=True, capture_output=True, check=True)
+verdicts = json.loads(child.stdout)
+print(Counter(tuple(pair) for pair in verdicts), len(set(tuple(row) for row in checks)))
+assert len(checks) == len(verdicts) == 35 and all(pair == [True, False] for pair in verdicts)
+assert ["ansi-regex", "^6.0.1", "6.1.0", "5.0.1"] in checks
+```
