@@ -494,6 +494,7 @@
     "bench/receipts/chartqa-three-image-reply.json",
     "bench/receipts/chartqa-blind-conflict.json",
     "bench/receipts/chartqa-validation-conflicts.json",
+    "bench/receipts/chartqa-fresh-retries.json",
     "bench/receipts/chartqa-blind-route-pair.json",
     "bench/receipts/chartqa-second-blind-pair.json",
     "bench/receipts/chartqa-operand-recovery.json",

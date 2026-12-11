@@ -94236,3 +94236,34 @@ print("Joint usage bounds at displayed precision:", lo, hi)
 We gave Cerebras gpt-oss-120b all four validation questions and their complete source tables in one capture. The ground truth above was committed before the run. The assignment requested limitations for any question without a unique answer. The worker answered all three lookup and ranking questions correctly and gave both platform shares with the correct denominator. Its five cited lines match the capture. Its closing claim that no ambiguity remained made the first turn incorrect: the intersection of the two platform audiences was still unknown.
 
 A follow-up asked only about the joint-use reading of question 42039 and requested tight bounds. The same worker correctly derived 67.8% to 81.6% from the two cited rows. The initial turn used 2,456 input and 857 output tokens in three requests. The follow-up used another 3,411 input and 657 output tokens in three requests, despite asking about only one item. This single trial shows why to check conclusions as well as cited cells. It supplies no comparison with restarting the review or having the host answer directly. [Two-turn receipt](bench/receipts/chartqa-validation-conflicts.json)
+
+#### How much did a fresh assignment cost for the same chart clarification?
+
+We sent the preceding follow-up prompt verbatim to fresh Cerebras gpt-oss-120b workers with either the original four-table capture or just its first question and table. Both successful fresh runs derived the sharp 67.8%–81.6% interval and pointed to the platform shares on lines 4 and 5. The single-table answer also included line 6 in one citation range; that extra row is Instagram. Both answers require the denominator to be Nigerian internet users.
+
+| Completed turn | Requests | Worker input | Worker output | Combined worker tokens |
+|---|---:|---:|---:|---:|
+| Earlier follow-up on existing delegation | 3 | 3,411 | 657 | 4,068 |
+| Fresh delegation, four tables | 2 | 1,616 | 490 | 2,106 |
+| Fresh delegation, one table | 2 | 598 | 540 | 1,138 |
+
+The single-table turn used 968 fewer worker tokens than the completed fresh four-table turn. The original parallel four-table attempt also consumed quota and ended at HTTP 429. Its partial receipt reported 836 input and 132 output tokens with incomplete usage. We retried after the provider cooldown. That failure prevents an exact total for the full-batch strategy across attempts. The three completed turns are individual observations, with different generated responses and tool activity. These figures exclude host usage. [Fresh retry receipts](bench/receipts/chartqa-fresh-retries.json)
+
+```python
+import json
+from pathlib import Path
+receipts = Path("bench/receipts")
+original = json.loads((receipts / "chartqa-validation-conflicts.json").read_text("utf-8"))
+fresh = json.loads((receipts / "chartqa-fresh-retries.json").read_text("utf-8"))
+assert fresh["task"] == original["turns"][1]["task"]
+assert fresh["singleTable"] == original["terminalOutput"].split("\n\n")[0]
+rows = fresh["singleTable"].splitlines()
+assert rows[3:5] == ["Facebook,86.2%", "YouTube,81.6%"]
+for name, result in [("follow-up", original["turns"][1]["result"])] + [
+    (run["capture"], run["result"]) for run in fresh["runs"]
+]:
+    a, = result["attempts"]
+    assert a["model"] == "gpt-oss-120b" and a["platform"] == "cerebras"
+    print(name, result["status"], a["requests"], a["inputTokens"], a["outputTokens"],
+          a["inputTokens"] + a["outputTokens"] if a["usageComplete"] else None)
+```

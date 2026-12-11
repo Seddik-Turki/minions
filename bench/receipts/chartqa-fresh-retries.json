@@ -1,0 +1,130 @@
+{
+  "originalReceipt": "chartqa-validation-conflicts.json",
+  "task": "Revisit only ID 42039. If the reader means the same people using both platforms, what can the data establish? Derive the tightest possible percentage interval treating the displayed shares as exact for the same population. Cite the data lines.",
+  "singleTable": "42039 | What percentage of Nigerians use Facebook and Youtube?\nCharacteristic,Share of internet users\nWhatsApp,93%\nFacebook,86.2%\nYouTube,81.6%\nInstagram,73.1%\nFB Messenger,67.2%\nTwitter,61.4%\nTelegram,56.3%\nLinkedIn,32.8%\nTiktok,31.9%\nSnapchat,31.2%\nPinterest,26.8%\nSkype,12.1%\nGoogle Hangouts,11.6%\nReddit,9.1%\nWeChat,5.7%\nTumblr,4.1%",
+  "runs": [
+    {
+      "capture": "full batch",
+      "result": {
+        "delegationId": "ea8d9874-4e75-447c-bbf7-a8fda9d8fbf1",
+        "name": "sidekick",
+        "status": "unavailable",
+        "reasonCode": "retry_after_reset",
+        "reason": "1 eligible route(s) are cooling down; 0 cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.",
+        "onlyRoute": "cerebras-gptoss",
+        "retryAt": "2026-12-11T07:50:39.449Z",
+        "retryAtRoute": "cerebras-gptoss",
+        "retryAtBasis": "retry-after",
+        "attempts": [
+          {
+            "delegationId": "ea8d9874-4e75-447c-bbf7-a8fda9d8fbf1",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "cerebras",
+            "route": "sidekick-cerebras-gptoss",
+            "model": "gpt-oss-120b",
+            "requests": 2,
+            "inputTokens": 836,
+            "outputTokens": 132,
+            "usageComplete": false,
+            "tools": [
+              "search_text",
+              "read_file"
+            ],
+            "httpAttempts": 3,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "failedRound": 3,
+            "error": "Provider HTTP 429",
+            "reason": "rate_limited",
+            "cooldown": 1796975439449,
+            "cooldownBasis": "retry-after",
+            "cooldownObservedAt": 1796975380449,
+            "providerDeadline": true,
+            "elapsedMs": 968
+          }
+        ],
+        "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+        "turn": 1
+      }
+    },
+    {
+      "capture": "single table",
+      "result": {
+        "delegationId": "c11f0514-c953-4ea8-9d1a-468316102c1b",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "cerebras",
+          "model": "gpt-oss-120b"
+        },
+        "switched": false,
+        "answer": "The table gives the shares of **internet‑using Nigerians** who use each platform:\n\n* Facebook – 86.2 %【4†L4-L5】  \n* YouTube – 81.6 %【4†L5-L6】\n\nIf we assume the same underlying population of internet users, the possible overlap of the two groups is bounded by the inclusion‑exclusion principle:\n\n* **Maximum overlap** = the smaller share = 81.6 % (everyone who uses YouTube could also be a Facebook user).  \n* **Minimum overlap** = (86.2 % + 81.6 % − 100 %) = 67.8 % (the two groups must together cover at least this many distinct users).\n\nHence, the data can establish that **between 67.8 % and 81.6 % of Nigerian internet users use both Facebook and YouTube**. This is the tightest possible percentage interval given the reported shares.",
+        "attempts": [
+          {
+            "delegationId": "c11f0514-c953-4ea8-9d1a-468316102c1b",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "cerebras",
+            "route": "sidekick-cerebras-gptoss",
+            "model": "gpt-oss-120b",
+            "requests": 2,
+            "inputTokens": 598,
+            "outputTokens": 540,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 860
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "capture": "full batch",
+      "result": {
+        "delegationId": "3af83495-6e4d-4c7e-9a39-844317abacfa",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "cerebras",
+          "model": "gpt-oss-120b"
+        },
+        "switched": false,
+        "answer": "The table for ID 42039 lists the proportion of Nigerian internet users who use each platform:\n\n* Facebook — 86.2 %【1†L4】  \n* YouTube — 81.6 %【1†L5】\n\nIf the question refers to the same set of people (i.e., the overlap of Facebook‑ and YouTube‑users), the only constraint we can infer from these marginal shares is the classic inclusion‑exclusion bound:\n\n* **Lower bound** = (86.2 % + 81.6 % − 100 %) = **67.8 %** (the overlap cannot be smaller than the excess over 100 %).\n* **Upper bound** = min(86.2 %, 81.6 %) = **81.6 %** (the overlap cannot exceed the smaller individual share).\n\nThus, treating the displayed shares as exact for the same population, the tightest possible interval for the percentage of Nigerians who use **both** Facebook and YouTube is **67.8 % – 81.6 %**.",
+        "attempts": [
+          {
+            "delegationId": "3af83495-6e4d-4c7e-9a39-844317abacfa",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "cerebras",
+            "route": "sidekick-cerebras-gptoss",
+            "model": "gpt-oss-120b",
+            "requests": 2,
+            "inputTokens": 1616,
+            "outputTokens": 490,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 896
+          }
+        ],
+        "turn": 1
+      }
+    }
+  ]
+}
