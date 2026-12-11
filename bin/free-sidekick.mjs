@@ -328,18 +328,27 @@ async function prepareEnvironment(options, {openCodeOnly = false, keyIds} = {}) 
 
 // Only expose review fields accompanied by matching citations from every requested source.
 function quotedReview(result,sources,fields) {
-  if(result.status!=='completed') return;
+  if(result.status!=='completed') return {error:result.reason ?? 'Worker did not complete the review.'};
   let report;
-  try { report=JSON.parse(result.answer.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i,'$1')); } catch { return; }
-  if(!fields.every(key=>typeof report?.[key]==='string' && report[key].trim()) || !Array.isArray(report.evidence)) return;
+  try {
+    const body=result.answer.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i,'$1');
+    report=JSON.parse(body);
+  } catch { return {error:'Worker reply could not be parsed as JSON.'}; }
+  const missing=fields.find(key=>typeof report?.[key]!=='string' || !report[key].trim());
+  if(missing) return {error:'Worker reply requires nonempty text for '+missing+'.'};
+  if(!Array.isArray(report.evidence) || !report.evidence.length) return {error:'Worker reply requires a nonempty evidence array.'};
   const sourceLines=[];
-  for(const item of report.evidence) {
-    const row=result.sourceLines?.find(row=>sources.includes(row.file) && item?.location===row.file+':'+row.line &&
-      typeof item.quote==='string' && item.quote.trim() && row.text.includes(item.quote));
-    if(!row) return;
+  for(const [index,item] of report.evidence.entries()) {
+    const label='Evidence item '+(index+1);
+    if(typeof item?.location!=='string' || !item.location.trim()) return {error:label+' is missing a source location.'};
+    const row=result.sourceLines?.find(row=>sources.includes(row.file) && item.location===row.file+':'+row.line);
+    if(!row) return {error:label+' does not identify a verified source line.'};
+    if(typeof item.quote!=='string' || !item.quote.trim()) return {error:label+' requires a nonblank quote.'};
+    if(!row.text.includes(item.quote)) return {error:label+' quote does not match the cited excerpt.'};
     sourceLines.push(row);
   }
-  if(!sources.every(source=>sourceLines.some(row=>row.file===source))) return;
+  const uncited=sources.findIndex(source=>!sourceLines.some(row=>row.file===source));
+  if(uncited!==-1) return {error:'Missing verified evidence for input '+(uncited+1)+' ('+JSON.stringify(sources[uncited])+').'};
   return {...Object.fromEntries(fields.map(key=>[key,report[key]])),sourceLines,served:result.served,delegationId:result.delegationId};
 }
 
@@ -914,8 +923,8 @@ else switch (command) {
       files,nativeFallback:false,...(flag==='--local'?{onlyRoute:'local'}:{})
     });
     const review=quotedReview(result,files,['verdict','finding','nextCheck']);
-    if(!review || !['conflict','consistent','inconclusive'].includes(review.verdict)) {
-      console.error('free-sidekick: '+(result.reason ?? 'Command review requires a valid verdict and matching quotes from both files.'));
+    if(review.error!==undefined || !['conflict','consistent','inconclusive'].includes(review.verdict)) {
+      console.error('free-sidekick: '+(review.error ?? 'Worker verdict must be conflict, consistent, or inconclusive.'));
       process.exitCode=1;
       break;
     }
@@ -939,8 +948,8 @@ else switch (command) {
       files:[file],publicDocs:[guide],nativeFallback:false,...(flag==='--local'?{onlyRoute:'local'}:{})
     });
     const review=quotedReview(result,[file,guide],['finding','behaviorChange','nextCheck']);
-    if(!review) {
-      console.error('free-sidekick: '+(result.reason ?? 'Upgrade review requires a finding, behavior change, next check, and matching quotes from both the file and guide.'));
+    if(review.error!==undefined) {
+      console.error('free-sidekick: '+review.error);
       process.exitCode=1;
       break;
     }

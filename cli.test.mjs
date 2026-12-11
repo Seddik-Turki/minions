@@ -234,9 +234,17 @@ test('upgrade-check verifies every quoted line and requires both the local file 
   const good=run([local,rule]);
   assert.equal(good.status,0,good.stderr);
   assert.deepEqual(JSON.parse(good.stdout).sourceLines,[{file:'config.yaml',line:1,text:local.quote},{file:guide,line:2,text:rule.quote}]);
-  for(const evidence of [[local],[rule],[local,rule,{...rule,location:guide+':3'}],[local,{...rule,quote:'fabricated'}]]) {
+  for(const [evidence,message] of [
+    [[local],/Missing verified evidence for input 2/],
+    [[rule],/Missing verified evidence for input 1/],
+    [[local,rule,{...rule,location:guide+':3'}],/Evidence item 3 quote does not match/],
+    [[local,{...rule,quote:'fabricated'}],/Evidence item 2 quote does not match/],
+    [[local,{...rule,location:'invented.txt:3'}],/Evidence item 2 does not identify a verified source line/],
+    [[local,{...rule,quote:' '}],/Evidence item 2 requires a nonblank quote/],
+    [[],/nonempty evidence array/]
+  ]) {
     const bad=run(evidence);
-    assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/matching quotes/);
+    assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,message); assert.doesNotMatch(bad.stderr,/fabricated|invented.txt/);
   }
   for(const url of [guide.replace('a'.repeat(40),'main'),guide.replace('/migration.md','/%2e%2e/main/migration.md')]) {
     const floating=run([local,rule],url);
