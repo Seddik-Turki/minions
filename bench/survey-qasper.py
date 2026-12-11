@@ -987,8 +987,10 @@ def corroborated_review_packet(paper_id, paper, question_ids=None):
     return encode_review_rows(paper_id, corroborated_review_rows(paper_id, paper, question_ids))
 
 
-def plan_review_splits(paper_id, rows, cap, *, tokens=False):
+def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None):
     """Minimize packet count, then aggregate measured size, preserving question order."""
+    if byte_limit is not None and not tokens:
+        raise ValueError("A secondary byte limit requires token planning")
     if not rows:
         return []
     widths = {}
@@ -996,6 +998,8 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False):
         spans = [(start, end) for end in range(1, len(rows) + 1) for start in range(end)]
         bodies = [encode_review_rows(paper_id, rows[a:b]).decode("utf-8") for a, b in spans]
         widths = dict(zip(spans, payload_token_counts(bodies), strict=True))
+        if byte_limit is not None:
+            byte_sizes = {span: len(body.encode("utf-8")) for span, body in zip(spans, bodies)}
     unit = "tokens" if tokens else "bytes"
     best = [(0, 0)]
     previous = []
@@ -1003,6 +1007,8 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False):
         candidates = []
         for start in range(end - 1, -1, -1):
             width = widths[start, end] if tokens else len(encode_review_rows(paper_id, rows[start:end]))
+            if byte_limit is not None and byte_sizes[start, end] > byte_limit:
+                continue
             if width > cap or best[start] is None:
                 if not tokens and start == end - 1:
                     raise ValueError(f"Question {rows[start][0]} requires {width} bytes (limit {cap})")
@@ -1017,6 +1023,10 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False):
         best.append((count, total))
         previous.append(start)
     if best[-1] is None:
+        if byte_limit is not None:
+            for i, row in enumerate(rows):
+                if byte_sizes[i, i+1] > byte_limit:
+                    raise ValueError(f"No complete split; question {row[0]} alone requires {byte_sizes[i, i+1]} bytes (limit {byte_limit})")
         i = next(i for i in range(len(rows)) if widths[i, i+1] > cap)
         raise ValueError(f"No complete split within {cap} tokens; question {rows[i][0]} alone requires {widths[i, i+1]}")
     plan = []
@@ -1025,6 +1035,8 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False):
         start = previous[end-1]
         plan.append({"questionIds": [row[0] for row in rows[start:end]],
                      unit: best[end][1] - best[start][1]})
+        if byte_limit is not None:
+            plan[-1]["bytes"] = byte_sizes[start, end]
         end = start
     return plan[::-1]
 
@@ -2556,8 +2568,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     split_cap = args.plan_review_tokens if args.plan_review_tokens is not None else args.plan_review_splits
     if split_cap is not None and (args.corroborated_review_packet is None or
-            split_cap < 1 or args.max_reply_bytes is not None or args.max_packet_tokens is not None):
-        parser.error(f"{'--plan-review-tokens' if args.plan_review_tokens is not None else '--plan-review-splits'} requires a positive cap and --corroborated-review-packet without --max-reply-bytes or --max-packet-tokens")
+            split_cap < 1 or args.max_packet_tokens is not None or
+            (args.plan_review_splits is not None and args.max_reply_bytes is not None)):
+        if args.plan_review_tokens is not None:
+            parser.error("--plan-review-tokens requires a positive cap and --corroborated-review-packet without --max-packet-tokens")
+        parser.error("--plan-review-splits requires a positive cap and --corroborated-review-packet without --max-reply-bytes or --max-packet-tokens")
     if args.audit_run_id is not None and (args.agreement_audit_queue is None or not args.audit_run_id.strip()):
         parser.error("--audit-run-id requires --agreement-audit-queue and a nonblank ID")
     if args.section_directory is not None and args.max_reply_bytes is None:
@@ -2766,7 +2781,8 @@ if __name__ == "__main__":
         try:
             if split_cap is not None:
                 rows = corroborated_review_rows(pid, papers[pid], args.review_question)
-                print(json.dumps(plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None)))
+                print(json.dumps(plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None,
+                                                   byte_limit=args.max_reply_bytes)))
                 sys.exit(0)
             packet = corroborated_review_packet(pid, papers[pid], args.review_question)
         except (OSError, subprocess.CalledProcessError) as error:

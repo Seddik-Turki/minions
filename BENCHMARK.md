@@ -99419,3 +99419,49 @@ assert stats == dict(candidate_spans=2153, false_fit=1, false_reject=27, token_p
                      token_packets=407, token_total=185245, byte_packets=411)
 assert errors == []
 ```
+### When do transport and token limits require different review groups?
+
+Run `--corroborated-review-packet PAPER_ID --plan-review-tokens 1024 --max-reply-bytes 4096` to plan with both limits. Groups report both measured sizes. The planner minimizes the number of packets and then the total tokens among feasible plans.
+
+Of 384 nonempty papers, 382 could be completed with both limits, one fit only the token allowance, and one could not fit even the token allowance. On the same 382 papers, adding the transport limit raised the minimum dispatch count from 405 to 411 and the token total from 184,043 to 184,330. The best score changed for seven papers.
+
+For `2003.07459`, both policies required two packets. The token minimum rose from 1,197 to 1,438 once both packets also had to fit the transport limit. Checking only the number of dispatches would miss the extra 241 tokens.
+
+Continue with `cases` and `tokens` above. The independent replay tries every placement of cuts at each packet count until it finds a feasible joint split. It counts the same encoded bodies as the exporter.
+
+```python
+from itertools import combinations
+
+joint = Counter()
+examples = []
+for pid, rows, spans in cases:
+    n = len(rows)
+    token_best = joint_best = None
+    for count in range(1, n + 1):
+        for cuts in combinations(range(1, n), count - 1):
+            bounds = (0, *cuts, n)
+            packets = [spans[a,b] for a, b in zip(bounds, bounds[1:])]
+            if any(tokens[idx] > 1024 for idx, _ in packets):
+                continue
+            score = (count, sum(tokens[idx] for idx, _ in packets))
+            if token_best is None or score < token_best:
+                token_best = score
+            if all(size <= 4096 for _, size in packets):
+                if joint_best is None or score < joint_best:
+                    joint_best = score
+        if joint_best is not None:
+            break
+    if token_best is None:
+        joint["neither"] += 1
+    elif joint_best is None:
+        joint["token_only"] += 1
+    else:
+        joint.update(both=1, token_packets=token_best[0], joint_packets=joint_best[0],
+                     token_sum=token_best[1], joint_sum=joint_best[1])
+        if joint_best != token_best:
+            joint["changed"] += 1
+            examples.append((pid, token_best, joint_best))
+print(joint, examples)
+assert joint == dict(both=382, token_only=1, neither=1, changed=7, token_packets=405,
+                     joint_packets=411, token_sum=184043, joint_sum=184330)
+```

@@ -30,6 +30,17 @@ class RankedHandoffTest(unittest.TestCase):
         paper["qas"].clear()
         self.assertEqual(export("p", paper), b'["p",[]]\n')
 
+    def test_token_plan_enforces_secondary_byte_limit(self):
+        rows = [["a", "α", []], ["b", "β", []]]
+        encode = survey["encode_review_rows"]
+        plan = survey["plan_review_splits"]
+        size = len(encode("p", rows[:1]))
+        with patch.dict(plan.__globals__, payload_token_counts=lambda bodies: [2, 3, 2]):
+            self.assertEqual(plan("p", rows, 3, tokens=True, byte_limit=size),
+                             [{"questionIds": [key], "tokens": 2, "bytes": size} for key in ("a", "b")])
+            with self.assertRaisesRegex(ValueError, "bytes"):
+                plan("p", rows, 3, tokens=True, byte_limit=size-1)
+
     def test_token_plan_allows_a_group_after_an_oversized_prefix(self):
         plan = survey["plan_review_splits"]
         rows = [["a", "?", []], ["b", "?", []]]
