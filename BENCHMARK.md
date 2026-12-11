@@ -102636,3 +102636,69 @@ print(counts, unique_pairs)
 assert counts == {"absent":268, "multiple":8, "unique":2, "added path":2,
                   "unique both and added":2, "max candidates":13, "empty ambiguous":8}
 ```
+
+## Where can a worker look when the missing file has no whole-file match?
+
+Among the 268 removed pip paths with no whole-file digest match, **16 had at least one top-level function whose syntax tree survived in the next wheel**. Nine pointed to a single candidate file. Seven pointed to multiple files. Of the remaining 252 paths, 141 had no top-level function and 111 had functions but no surviving match by this rule.
+
+Even a single candidate needs interpretation. In **four of the nine** cases, the destination already held at least one of the matching functions in the prior wheel. For example, when `pip/_internal/collector.py` disappeared in 20.1, the unique lead was `pip/_internal/index/collector.py`. A coordinator can send the worker there to reopen the evidence. The match establishes where a definition can be found, without establishing when it moved or whether the old review applies in its new surroundings.
+
+Continue the pinned wheel replay on Python 3.12. Hash each top-level function's complete AST dump, including its name, decorators and body. This ignores formatting, ordinary comments and source positions. Methods inside classes are outside this search. The candidate list is the union of files holding any matched definition.
+
+```python
+import ast
+
+definitions = {}
+def inventory(path):
+    files = {}
+    with ZipFile(path) as wheel:
+        for name in wheel.namelist():
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            source = wheel.read(name)
+            digest = sha256(source).digest()
+            files[name] = digest
+            if digest not in definitions:
+                tree = ast.parse(source, type_comments=False)
+                definitions[digest] = {sha256(ast.dump(node).encode()).digest()
+                                       for node in tree.body
+                                       if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    return files
+
+old_files = None
+results = Counter()
+first_lead = None
+for filename, pin in pins.items():
+    path = Path(sys.argv[1]) / filename
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    files = inventory(path)
+    if old_files is not None:
+        contents = set(files.values())
+        holders = defaultdict(set)
+        for name, digest in files.items():
+            for definition in definitions[digest]:
+                holders[definition].add(name)
+        for old in sorted(old_files.keys() - files.keys()):
+            digest = old_files[old]
+            if digest in contents:
+                continue
+            functions = definitions[digest]
+            candidates = {name for definition in functions for name in holders[definition]}
+            if not functions:
+                results["no top-level function"] += 1
+            elif not candidates:
+                results["no match"] += 1
+            elif len(candidates) == 1:
+                results["one file"] += 1
+                destination, = candidates
+                if destination in old_files and functions & definitions[old_files[destination]] & definitions[files[destination]]:
+                    results["one file with prior copy"] += 1
+                if first_lead is None:
+                    first_lead = filename, old, next(iter(candidates))
+            else:
+                results["multiple files"] += 1
+    old_files = files
+print(results, first_lead)
+assert results == {"no top-level function":141, "no match":111, "one file":9,
+                   "multiple files":7, "one file with prior copy":4}
+```
