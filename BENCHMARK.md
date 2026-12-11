@@ -83727,3 +83727,38 @@ print(len(roster), [len(g) for g in groups], groups[0], cost)
 assert groups[0] == ["library/cmdline.html"] and len(groups[1]) == 29 and groups[2] == []
 assert cost == [188, 63, 52]
 ```
+
+#### How much example text lies between the first and last changes on a page?
+
+Across the 29 shared Python manual pages whose example sequences changed from 3.12.0 to 3.12.1, reviewing the entire target page would visit 990 example blocks. Skipping identical leading blocks and then identical trailing blocks narrows that to 191 target blocks, alongside 234 old blocks for comparison. This leaves out 799 unchanged target blocks (80.7%). Replacing each old window with its new counterpart reconstructs every target sequence exactly.
+
+A window can still contain several separate edits. In the enum HOWTO, 52 of 91 target blocks fall within the window, and 48 of those 52 match old blocks in order. Across all 29 windows, Python’s sequence matcher pairs 143 identical blocks in order. Three target windows are empty because only old blocks were removed, and three old windows are empty because only target blocks were added. A reviewer handling removals needs both bounds. These are block counts for a text comparison. The method does not test whether unchanged examples depend on changed setup or prose.
+
+Continue the inventory replay under “Can an unchanged heading outline hide a changed documentation example?” with `old`, `new`, and `changed`.
+
+```python
+def review_window(a, b):
+    start = 0
+    stop_a, stop_b = len(a), len(b)
+    while start < min(stop_a, stop_b) and a[start] == b[start]:
+        start += 1
+    while start < min(stop_a, stop_b) and a[stop_a - 1] == b[stop_b - 1]:
+        stop_a -= 1
+        stop_b -= 1
+    assert a[:start] + b[start:stop_b] + a[stop_a:] == b
+    return start, stop_a, stop_b
+
+from difflib import SequenceMatcher
+rows = []
+for path in sorted(changed):
+    a, b = old[path][1], new[path][1]
+    start, stop_a, stop_b = review_window(a, b)
+    left, right = a[start:stop_a], b[start:stop_b]
+    rows.append((path, len(a), len(b), len(left), len(right),
+                 sum(m.size for m in SequenceMatcher(None, left, right, autojunk=False).get_matching_blocks())))
+print(tuple(map(sum, zip(*(r[1:] for r in rows)))))
+print(max(rows, key=lambda r: r[4]), sum(r[4] == 0 for r in rows), sum(r[3] == 0 for r in rows))
+assert tuple(map(sum, zip(*(r[1:] for r in rows)))) == (1033, 990, 234, 191, 143)
+assert ("howto/enum.html", 91, 91, 52, 52, 48) in rows
+assert sum(r[4] == 0 for r in rows) == sum(r[3] == 0 for r in rows) == 3
+```
