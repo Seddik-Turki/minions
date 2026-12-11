@@ -616,6 +616,13 @@ async function addPublicDocuments(input,docs,signal) {
     // A selected blank final line needs its own terminator in the staged excerpt.
     input.items.set(citation,lines.slice(first-1,last).join('\n')+(lines[last-1]===''?'\n':''));
     input.lineStarts.set(citation,first);
+    // Workers sometimes drop the fragment or switch to the raw download URL.
+    // Resolve those names only to a single already-clipped snapshot.
+    input.excerptAliases??=new Map();
+    for(const alias of new Set([source.split('#')[0],url.href])) {
+      const previous=input.excerptAliases.get(alias);
+      input.excerptAliases.set(alias,previous===undefined || previous===citation ? citation : null);
+    }
   }
 }
 function terminalRecords(text) {
@@ -1022,6 +1029,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.tools.push(call.function.name);
           receipt.proposedEdit={file,line,before,after};
           return `Proposed replacement for ${file}:${line}`;
+        }
+        if(!items.has(args.file) && input.excerptAliases?.has(args.file)) {
+          const excerpt=input.excerptAliases.get(args.file);
+          if(!excerpt) throw Error('Several excerpts use this URL. Include the exact supplied line fragment.');
+          args.file=excerpt;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
         receipt.tools.push(call.function.name);

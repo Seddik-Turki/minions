@@ -331,14 +331,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
   const second=raw+'#L2';
   let downloads=0;
-  let citationAnswer,blankLast=false;
+  let citationAnswer,aliasCalls,blankLast=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\n'+(blankLast?'':'use --brief')+'\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
-    const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
+    const calls=aliasCalls??[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
       ? {role:'assistant',content:citationAnswer??JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
@@ -372,6 +372,20 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.equal(blankRead,'3: class Example\n4: ');
   citationAnswer='See '+base+'#L4 and '+base+'#L5.';
   assert.deepEqual((await worker.delegate(args)).sourceLines,[{file,line:4,text:''}]);
+  citationAnswer=undefined;
+  blankLast=false;
+  aliasCalls=[['read_file',{file:base}],['read_file',{file:raw,line:4,column:5}],
+    ['search_text',{file:raw,text:'outside'}],['read_file',{file:base,line:1}]];
+  const unique=await worker.delegate({...args,publicDocs:[file]});
+  const [aliasRead,aliasColumn,aliasSearch,tooEarly]=JSON.parse(unique.answer);
+  assert.equal(aliasRead,'3: class Example\n4: use --brief');
+  assert.equal(JSON.parse(aliasColumn).text,'--brief');
+  assert.equal(aliasSearch,'No matches');
+  assert.match(tooEarly,/Invalid starting line/);
+  aliasCalls=[['read_file',{file:raw}],['read_file',{file:second}]];
+  const [ambiguous,exact]=JSON.parse((await worker.delegate(args)).answer);
+  assert.match(ambiguous,/Include the exact supplied line fragment/);
+  assert.match(exact,/^2: revision/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
