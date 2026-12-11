@@ -187,14 +187,14 @@ class SharedImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "roster.json"
             command = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(path)]
-            rows = [["A", "q1", ["é"]], ["B", "q1", ["x"]]]
+            rows = [["A", "q1", ["Ã©"]], ["B", "q1", ["x"]]]
             path.write_text(json.dumps(rows), encoding="utf-8")
             packets = json.loads(subprocess.check_output(command))
             first, second = json.loads(subprocess.check_output(command + ["--list-packet-digests"]))
             body = subprocess.check_output(command + ["--packet-sha256", first.upper()])
             self.assertEqual(hashlib.sha256(body).hexdigest(), first)
             self.assertEqual(json.loads(body), packets[0])
-            for replacement in [["A", "new", ["é"]], ["A", "q1", ["other"]]]:
+            for replacement in [["A", "new", ["Ã©"]], ["A", "q1", ["other"]]]:
                 path.write_text(json.dumps([replacement, rows[1]]), encoding="utf-8")
                 result = subprocess.run(command + ["--packet-sha256", first], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
@@ -246,6 +246,32 @@ class SharedImageTests(unittest.TestCase):
                 done.write_text(json.dumps(invalid), encoding="utf-8")
                 result = subprocess.run(cmd + ["--pending-after", str(done)], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
+
+    def test_resume_dispute_queue_by_packet_digest(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            roster, disputes, done = (Path(tmp) / name for name in ("roster", "disputes", "done"))
+            roster.write_text(json.dumps([["p", "a", ["x"]], ["p", "b", ["x", "y"]], ["p", "c", ["z"]]]))
+            disputes.write_text('[["p","a"]]')
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(roster),
+                   "--max-images", "1", "--review-disputes", str(disputes)]
+            packets = json.loads(subprocess.check_output(cmd))
+            self.assertEqual([packet["images"] for packet in packets], [["x"], ["y"]])
+            digests = json.loads(subprocess.check_output(cmd + ["--list-packet-digests"]))
+            self.assertEqual(len(digests), 2)
+            for packet, digest in zip(packets, digests):
+                body = subprocess.check_output(cmd + ["--packet-sha256", digest])
+                self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
+                self.assertEqual(json.loads(body), packet)
+            done.write_text(json.dumps(digests[:1]))
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["--pending-after", str(done)])), digests[1:])
+            for flags in [["--changed-since", str(roster)], ["--max-lost-questions", "0"]]:
+                result = subprocess.run(cmd + flags, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_priority_recalculates_and_keeps_stable_ties(self):
         import hashlib

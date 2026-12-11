@@ -351,6 +351,7 @@ if __name__ == "__main__":
     parser.add_argument("--exact-image-budget", action="store_true",
                         help="Optimize the entire retry budget by searching sets of packets linked by shared questions")
     mode = parser.add_mutually_exclusive_group()
+    selection = parser.add_mutually_exclusive_group()
     placement = parser.add_mutually_exclusive_group()
     placement.add_argument("--worker-provider", action="append", metavar="NAME",
                            help="Repeat once per worker in slot order to survive one provider outage")
@@ -365,13 +366,16 @@ if __name__ == "__main__":
     mode.add_argument("--packet-sha256", metavar="HEX", help="Export the matching packet as compact JSON with LF")
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
-    mode.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
+    selection.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
                       help="pack all questions sharing a paper-local image with a disputed question")
-    mode.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
+    selection.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
                       help="build image review packets for missing or unequal answer strings")
-    mode.add_argument("--audit-worker", nargs=2, metavar=("AUDIT_JSON", "WORKER"),
+    selection.add_argument("--audit-worker", nargs=2, metavar=("AUDIT_JSON", "WORKER"),
                       help="pack only the globally unique question IDs assigned to this worker by the review sampler")
     args = parser.parse_args()
+    if any((args.review_disputes, args.compare_reviewers, args.audit_worker)) and (
+            args.changed_since is not None or args.max_lost_questions is not None):
+        parser.error("Review selection cannot be combined with --changed-since or --max-lost-questions")
     if args.minimize_attachments and args.max_lost_questions is not None:
         parser.error("--minimize-attachments is incompatible with replicated dispatch planning")
     if args.worker_provider and args.max_lost_questions != 0:

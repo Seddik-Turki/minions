@@ -94267,3 +94267,9 @@ for name, result in [("follow-up", original["turns"][1]["result"])] + [
     print(name, result["status"], a["requests"], a["inputTokens"], a["outputTokens"],
           a["inputTokens"] + a["outputTokens"] if a["usageComplete"] else None)
 ```
+
+#### How can a coordinator resume a disputed-image review?
+
+Pass the same roster, dispute file and packing options each time. With `--review-disputes disputes.json --list-packet-digests`, the planner lists the review packets in dispatch order. Use `--packet-sha256 HEX` with that selection to export one packet. After accepting replies, save their packet digests as a JSON array and use `--pending-after completed.json` with the same selection to list outstanding work. A digest identifies the assignment bytes; the coordinator decides when a reply is good enough to mark complete.
+
+On the 2,500-question ChartQA test roster, we selected the 25 charts with the most questions (ties by filename), disputed the first question on each and set `--max-images 1`. All 25 digest-addressed exports matched their hashes and covered the expected 107 questions exactly once. Marking alternate packets complete starting with the first left precisely the other 12 in dispatch order.
