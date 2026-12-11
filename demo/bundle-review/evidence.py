@@ -49,7 +49,7 @@ def evidence(stats, source, target, local):
         if local:
             scope["compilationPath"] = path
         for module in descendants(compilation.get("modules", []), ("modules", "children")):
-            if module.get("name") != target or ("children" in module and "type" in module and module["type"] != "module"):
+            if module.get("name") != target or module.get("type", "module") != "module":
                 continue
             chunks = chunk_ids(module.get("chunks"))
             records.append({**scope, "module": target, "moduleStatBytes": module.get("size"), "chunks": chunks})
@@ -57,7 +57,7 @@ def evidence(stats, source, target, local):
             if chunks:
                 ids = set(chunks)
                 for asset in descendants(compilation.get("assets", []), ("children",)):
-                    if asset.get("name") and ids.intersection(chunk_ids(asset.get("chunks"))):
+                    if asset.get("type", "asset") == "asset" and asset.get("name") and ids.intersection(chunk_ids(asset.get("chunks"))):
                         records.append({**scope, "asset": asset["name"], "assetBytes": asset.get("size")})
                         joined = True
             if not joined:

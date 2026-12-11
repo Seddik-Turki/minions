@@ -27,6 +27,6 @@ Generate a JSON stats file with your project's Webpack build and copy the exact 
 python "/path/to/minions/demo/bundle-review/evidence.py" --stats stats.json --module "./node_modules/lodash/lodash.js" > bundle-evidence.jsonl
 ```
 
-This command reads the saved file locally. Inspect the packet before sharing it with a worker: module and importer names, source locations, entrypoint names, and asset filenames can identify your project. Use the prompt above with `bundle-evidence.jsonl`. To keep the packet local during delegation, request `onlyRoute: local`.
+This command reads the saved file locally. Inspect the packet before sharing it with a worker: module and importer names, source locations, entrypoint names, and asset filenames can identify your project. In the prompt above, substitute `bundle-evidence.jsonl` and the name of the module you selected. To keep the packet local during delegation, request `onlyRoute: local`.
 
 The helper searches listed modules in the root build, child compilations, and nested module records. It reports asset associations only when the module and asset explicitly share chunk IDs in the same compilation. If that join is unavailable, the packet says so. Missing or filtered reasons limit what the review can conclude about importers. If the module is unlisted, regenerate stats with module details or check its exact name. [Webpack stats options](https://webpack.js.org/configuration/stats/)
