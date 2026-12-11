@@ -903,7 +903,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
-  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --vscode] Print client-specific stdio settings
+  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -943,7 +943,7 @@ const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? di
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'mcp-config': {
-    const isClientFlag = arg => ['--hermes','--openclaw','--vscode'].includes(arg);
+    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode'].includes(arg);
     const clients = rest.filter(isClientFlag);
     const workspaceArgs = rest.filter(arg => !isClientFlag(arg));
     const client = clients[0]?.slice(2);
@@ -951,11 +951,14 @@ else switch (command) {
       workspaceArgs.length === 2 && workspaceArgs[0] === '--workspace';
     if (!valid || clients.length > 1 || typeof options.workspace !== 'string' ||
         !options.workspace.trim() || (client && options[client] !== true))
-      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --vscode]');
+      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode]');
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
     const server = projectServer(workspace);
-    if (client && [server.command, ...server.args].some(value => value.includes('${'))) {
+    const launch = [server.command, ...server.args];
+    if (client === 'opencode-v1' && launch.some(value => /\{(?:env|file):/.test(value)))
+      fail('OpenCode expands {env:...} and {file:...} in launch paths. Use paths without those sequences.');
+    if (client && client !== 'opencode-v1' && launch.some(value => value.includes('${'))) {
       const name = {hermes:'Hermes',openclaw:'OpenClaw',vscode:'VS Code'}[client];
       fail(name+' expands ${...} in launch paths. Use paths without that sequence.');
     }
@@ -964,6 +967,8 @@ else switch (command) {
       const entry = JSON.stringify(server).replace(/[\u007f-\u009f\u2028\u2029\ufffe\uffff]/g,
         char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
       console.log('mcp_servers:\n  free-sidekick: '+entry);
+    } else if (client === 'opencode-v1') {
+      console.log(JSON.stringify({mcp:{'free-sidekick':{type:'local',command:launch}}},null,2));
     } else if (client === 'vscode') {
       console.log(JSON.stringify({servers:{'free-sidekick':{type:'stdio',...server}}},null,2));
     } else {
