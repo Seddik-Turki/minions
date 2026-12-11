@@ -89570,3 +89570,74 @@ print(dict(counts), dict(traffic))
 assert counts == {"singleLosses": 5177, "batches": 1451}
 assert traffic == {"full": 7703216, "fullPeak": 7644, "retry": 298905, "retryPeak": 63}
 ```
+
+#### Does specifying a retry end still pay when the worker request is counted?
+
+Across the same 1,014 single-page losses, send the citation ID, start and 768-byte cap in a compact JSON array. A fourth element optionally gives the exclusive end. Count each LF-terminated request and each actual serialized page reply as a separate body. All three policies use 1,577 requests. The coordinator and worker share the pinned archive and request format. The counts exclude tool schemas, message framing and provider billing.
+
+| End sent | Requests with end | Request bytes | Reply bytes | Combined o200k_base tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Never | 0 | 43,725 | 900,107 | 240,313 |
+| Always | 1,577 | 50,614 | 764,177 | 216,740 |
+| Only if a page could cross the gap | 527 | 45,873 | 764,177 | 214,099 |
+
+The selective rule uses the source ID, total character length, gap boundaries and the page serialization format. At the end of the passage, no upper bound is needed. Elsewhere, compute the size of an empty-text page ending one character beyond the gap, then add the number of characters it would need to carry. Each character costs at least one serialized byte. If that lower bound exceeds the cap, crossing the gap is impossible. Otherwise send the end. This can conservatively send a redundant end for text containing escapes. On this workload it produces the exact same replies as always specifying the end, with 1,050 fewer end fields. Combined bytes fall against open-ended requests in 527 loss scenarios and tie in the other 487.
+
+Continue the question-pairing setup with Node able to resolve `js-tiktoken@1.0.21`:
+
+```python
+wire = survey["passage_reply_bytes"]
+traffic = Counter()
+bodies = {p: [] for p in ("open", "always", "selective")}
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    positions = sorted({p for chosen in ranked for p in chosen})
+    for pos in positions:
+        record = survey["read_paper_position"](papers, paper, str(pos))
+        if len(wire([record])) <= 1024:
+            continue
+        length = len(record["text"])
+        key = record["id"]
+        gap_start = 0
+        while gap_start < length:
+            gap_end = survey["passage_page"](record, gap_start, 1024)["end"]
+            costs = {}
+            for policy in ("open", "always", "selective"):
+                at = gap_start
+                total = 0
+                while at < gap_end:
+                    request = [key, at, 768]
+                    # Compute the minimum size of a page crossing the gap by one character.
+                    envelope = {"id": key, "start": at, "end": gap_end + 1, "length": length, "text": ""}
+                    can_cross = gap_end < length and len(wire(envelope)) + gap_end + 1 - at <= 768
+                    bounded = policy == "always" or (policy == "selective" and can_cross)
+                    if bounded:
+                        request.append(gap_end)
+                    reply = survey["passage_page"](record, at, 768, gap_end if bounded else None)
+                    if policy == "selective":
+                        assert reply == survey["passage_page"](record, at, 768, gap_end)
+                    request_body = json.dumps(request, separators=(",", ":")) + "\n"
+                    request_bytes = len(request_body.encode())
+                    bodies[policy].extend([request_body, wire(reply).decode("utf-8")])
+                    traffic[policy + "Request"] += request_bytes
+                    traffic[policy + "Reply"] += len(wire(reply))
+                    traffic[policy + "Ends"] += bounded
+                    total += request_bytes + len(wire(reply))
+                    at = reply["end"]
+                costs[policy] = total
+            traffic["selectiveWins"] += costs["selective"] < costs["open"]
+            traffic["selectiveLosses"] += costs["selective"] > costs["open"]
+            traffic["gaps"] += 1
+            gap_start = gap_end
+print(dict(traffic))
+import subprocess
+count_js = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(bodies.reduce((n,body) => n + enc.encode(body).length, 0));
+"""
+tokens = {policy: int(subprocess.check_output(["node","-e",count_js], input=json.dumps(messages).encode()))
+          for policy, messages in bodies.items()}
+print(tokens)
+assert tokens == {"open": 240313, "always": 216740, "selective": 214099}
+assert (traffic["selectiveEnds"], traffic["selectiveWins"], traffic["selectiveLosses"]) == (527, 527, 0)
+```
