@@ -201,9 +201,10 @@ class BlockReader(Outline):
 
 
 class JsonKeyAudit(BlockReader):
-    def __init__(self, scope, include_fragments=False):
+    def __init__(self, scope, include_fragments=False, finding_digests=False):
         super().__init__(scope, None)
         self.include_fragments = include_fragments
+        self.finding_digests = finding_digests
         self.fragments = 0
         self.parsed = 0
         self.findings = []
@@ -240,6 +241,8 @@ class JsonKeyAudit(BlockReader):
             self.parsed += 1
         if repeats:
             finding = {**self.block, "repeats": repeats}
+            if self.finding_digests:
+                finding["sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
             if fragment:
                 finding["propertyFragment"] = True
             self.findings.append(finding)
@@ -269,6 +272,8 @@ def main():
                         help="limit matches to the nearest preceding lower-level heading in the outline")
     parser.add_argument("--fragment-links", action="store_true",
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
+    parser.add_argument("--finding-digests", action="store_true",
+                        help="include each reported JSON block text SHA-256 for verification or relocation")
     parser.add_argument("--include-property-fragments", action="store_true",
                         help="with --audit-json-keys, also check quoted property lists enclosed in implied braces")
     mode.add_argument("--audit-json-keys", action="store_true",
@@ -296,6 +301,8 @@ def main():
     if args.expect_block_sequence_sha256 is not None:
         if not args.block_sequence_sha256 or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sequence_sha256):
             parser.error("--expect-block-sequence-sha256 requires --block-sequence-sha256 and a 64-digit hex digest")
+    if args.finding_digests and not args.audit_json_keys:
+        parser.error("--finding-digests requires --audit-json-keys")
     if args.include_property_fragments and not args.audit_json_keys:
         parser.error("--include-property-fragments requires --audit-json-keys")
     comparing = args.compare_blocks is not None
@@ -320,7 +327,7 @@ def main():
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
     if args.audit_json_keys:
-        report = JsonKeyAudit(args.scope, args.include_property_fragments)
+        report = JsonKeyAudit(args.scope, args.include_property_fragments, args.finding_digests)
     elif block_mode:
         report = BlockReader(args.scope, args.read_block, args.find_block_sha256, args.block_sequence_sha256, collect=comparing)
     elif args.fragment_links:

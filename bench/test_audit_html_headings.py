@@ -93,6 +93,24 @@ class HeadingAuditTest(unittest.TestCase):
             self.assertEqual([(r["number"], r["repeats"], r["propertyFragment"]) for r in report["findings"]],
                              [(2, [{"key": "x", "occurrences": 2}], True), (5, [{"key": "b", "occurrences": 2}], True)])
 
+    def test_finding_digest_survives_a_moved_fragment(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            example = '<pre>"a":1,\n"a":2</pre>'
+            page.write_text(example)
+            cmd = [sys.executable, script, page]
+            audit = subprocess.check_output([*cmd, "--audit-json-keys", "--include-property-fragments",
+                                             "--finding-digests"])
+            digest = json.loads(audit)["findings"][0]["sha256"]
+            page.write_text("<pre>0</pre>" + example)
+            self.assertEqual(json.loads(subprocess.check_output(
+                [*cmd, "--read-block", "2", "--expect-block-sha256", digest]))["number"], 2)
+            page.write_text("<pre>0</pre>" + example.replace("1", "3"))
+            stale = subprocess.run([*cmd, "--read-block", "2", "--expect-block-sha256", digest],
+                                   capture_output=True)
+            self.assertEqual((stale.returncode, stale.stdout), (1, b""))
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:
