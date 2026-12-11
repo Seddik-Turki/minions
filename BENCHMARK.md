@@ -89401,3 +89401,51 @@ for cap in (1024, 2048, 4096):
         1024: (5192, 384, 991, 688), 2048: (2880, 458, 171, 44), 4096: (1529, 36, 2, 1)
     }[cap]
 ```
+
+#### How many requests finish the citations left over after a capped batch?
+
+At a 2,048-byte cap, the preceding policy identified 44 citation occurrences too large for a singleton array. Use the single-position reader with `--passage-offset 0 --max-reply-bytes 2048` for each, then resume at the returned `end` until it equals `length`. Forty-three occurrences took two pages each and one took three. Those 89 successful requests bring the **full recovery cost to 2,969 requests for 4,353 citations**, including the earlier failed batches. Every page was within the cap and every reassembled passage matched its archive coordinate.
+
+| Reply cap (bytes) | Oversized occurrences | Distinct oversized positions | Additional page requests | Total requests | Total with completed oversized passages reused |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 688 | 487 | 1,437 | 6,629 | 6,206 |
+| 2,048 | 44 | 27 | 89 | 2,969 | 2,935 |
+| 4,096 | 1 | 1 | 2 | 1,531 | 1,531 |
+
+The final column keeps every initial batch request in the accounting and reuses only the completed oversized passages within this pinned archive, keyed by paper and position. It assumes enough storage for those passages. At 4,096 bytes, position 20 in paper `1911.10401` maps to S7P1. The CLI returns offsets 0–3,982 and 3,982–5,537 in replies of 4,096 and 1,647 bytes. Use the returned character offset to resume. The serialized byte length includes the page metadata and JSON escaping.
+
+Continue the question-pairing setup. The starting call totals come from the preceding retry replay; each simulated page below uses the same serializer and page builder as the CLI.
+
+```python
+for cap, batch_calls in ((1024, 5192), (2048, 2880), (4096, 1529)):
+    page_count = Counter()
+    distinct = {}
+    for paper, rows, questions, ranked, _ in dispatch_inputs:
+        for positions in ranked:
+            records = survey["read_paper_positions"](papers, paper, list(map(str, positions)))
+            for pos, record in zip(positions, records, strict=True):
+                if len(survey["passage_reply_bytes"]([record])) <= cap:
+                    continue
+                offset = 0
+                pieces = []
+                while True:
+                    page = survey["passage_page"](record, offset, cap)
+                    wire = survey["passage_reply_bytes"](page)
+                    assert len(wire) <= cap
+                    received = json.loads(wire)
+                    assert received["id"] == record["id"] and received["start"] == offset
+                    offset = received["end"]
+                    assert offset - received["start"] == len(received["text"]) > 0
+                    pieces.append(received["text"])
+                    if offset == received["length"]:
+                        break
+                assert "".join(pieces) == survey["read_passage"](papers, record["id"])["text"]
+                page_count[len(pieces)] += 1
+                distinct[paper, pos] = len(pieces)
+    pages = sum(length * freq for length, freq in page_count.items())
+    print(cap, sorted(page_count.items()), len(distinct), pages, batch_calls + pages,
+          batch_calls + sum(distinct.values()))
+    assert (pages, len(distinct), batch_calls + pages, batch_calls + sum(distinct.values())) == {
+        1024: (1437, 487, 6629, 6206), 2048: (89, 27, 2969, 2935), 4096: (2, 1, 1531, 1531)
+    }[cap]
+```
