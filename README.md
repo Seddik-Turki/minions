@@ -19,6 +19,8 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 ## Quickstart
 
+To try a recorded example before connecting a provider, run `node bin/free-sidekick.mjs demo --build-log-pilot` from this checkout. It prints the saved answers, the lines you can check them against, and the token counts for both the native-subagent and direct-read comparisons. The replay runs offline. Add `--json` for a machine-readable receipt.
+
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.

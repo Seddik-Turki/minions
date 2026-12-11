@@ -32,6 +32,7 @@
     "docs/free-provider-catalog.json",
     "BENCHMARK.md",
     "build-log-pilot.json",
+    "demo/asset-build.log",
     "retry-delay-pilot.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/LONG-SESSION.md",
