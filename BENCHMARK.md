@@ -102488,3 +102488,5 @@ print(tally, first_ambiguity)
 assert tally == {"identical":545, "already consistent":0, "unique":4073, "ambiguous":2}
 assert first_ambiguity == (("scheduled","EWR","WN"), (3,8), [(3,8),(4,5)])
 ```
+
+Run `python bench/check-monthly-totals.py REPORT.json --month-swap` to diagnose a suspected exchange. Each pair in `swaps` uses calendar month numbers (January is 1). The Newark example returns `{"status":"ambiguous","swaps":[[3,8],[4,5]]}` with exit 3. A unique pair exits 0. Already consistent counts return an empty swap list and exit 0, even if equal values might have traded labels. An inconsistent report with no feasible pair exits 3.

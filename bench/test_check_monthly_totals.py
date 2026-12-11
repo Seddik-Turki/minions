@@ -9,12 +9,12 @@ from pathlib import Path
 
 
 class MonthlyTotalsTest(unittest.TestCase):
-    def call(self, report, expected_exit, *, raw=False):
+    def call(self, report, expected_exit, *options, raw=False):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.json"
             path.write_text(report if raw else json.dumps(report), encoding="utf8")
             command = Path(__file__).with_name("check-monthly-totals.py")
-            result = subprocess.run([sys.executable, command, path], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, command, path, *options], capture_output=True, text=True)
         self.assertEqual(result.returncode, expected_exit, result.stderr)
         if expected_exit == 1:
             self.assertEqual(result.stdout, "")
@@ -73,3 +73,13 @@ class MonthlyTotalsTest(unittest.TestCase):
         self.assertEqual(self.call(report, 3), {"status": "inconsistent", "repairs": []})
         for value in (True, None, -1, 365.0):
             self.call(dict(report, annual=value), 1)
+
+    def test_month_swap_cli(self):
+        monthly = [calendar.monthrange(2013, m)[1] for m in range(1, 13)]
+        report = dict(year=2013, weekly=[7]*359, monthly=monthly, check=2, annual=365)
+        self.assertEqual(self.call(report, 0, "--month-swap"), {"status": "consistent", "swaps": []})
+        monthly[0], monthly[1] = monthly[1], monthly[0]
+        self.assertEqual(self.call(report, 0, "--month-swap"), {"status": "unique", "swaps": [[1, 2]]})
+        monthly[0] += 1
+        self.assertEqual(self.call(report, 3, "--month-swap"), {"status": "inconsistent", "swaps": []})
+        self.call(dict(report, year=False), 1, "--month-swap")

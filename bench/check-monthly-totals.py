@@ -3,7 +3,7 @@ import argparse
 import calendar
 import json
 import sys
-from itertools import accumulate
+from itertools import accumulate, combinations
 from pathlib import Path
 
 
@@ -78,6 +78,22 @@ def diagnose(report):
     return {"status": status, "repairs": repairs}
 
 
+def diagnose_swaps(report):
+    if diagnose(report)["status"] == "consistent":
+        return {"status": "consistent", "swaps": []}
+    observed = report["monthly"]
+    swaps = []
+    for a, b in combinations(range(12), 2):
+        if observed[a] == observed[b]:
+            continue
+        trial = observed.copy()
+        trial[a], trial[b] = trial[b], trial[a]
+        if diagnose({**report, "monthly": trial})["status"] == "consistent":
+            swaps.append([a+1, b+1])
+    status = "inconsistent" if not swaps else "unique" if len(swaps) == 1 else "ambiguous"
+    return {"status": status, "swaps": swaps}
+
+
 def unique_fields(pairs):
     result = {}
     for name, value in pairs:
@@ -90,6 +106,8 @@ def unique_fields(pairs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--month-swap", action="store_true",
+                        help="try exchanging two monthly labels when the observed counts are inconsistent")
     args = parser.parse_args()
     try:
         report = json.loads(args.report.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
@@ -98,7 +116,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     try:
-        result = diagnose(report)
+        result = diagnose_swaps(report) if args.month_swap else diagnose(report)
     except ValueError as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))
