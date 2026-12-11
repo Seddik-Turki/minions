@@ -99127,6 +99127,8 @@ assert initial + pooled["optimal"] == 673156
 ```
 ### What does a self-contained paper review assignment cost?
 
+To export a packet from the archive, run `python bench/survey-qasper.py ARCHIVE --corroborated-review-packet PAPER_ID`. Add `--max-reply-bytes N` to reject a packet that exceeds the worker's allowance. A known paper with no eligible questions produces an empty assignment. Use `--expect-archive-sha256 HEX` to pin the input snapshot.
+
 The preceding immediate policy selects enough passages to cover one recorded annotation for each of 1,002 questions. A coordinator exporting those selections to another reviewer must also say which question requires each passage. Across 384 papers, putting a paper-local passage table alongside question IDs, question text and passage references took **788,044 bytes**, compared with **887,924 bytes** when every question carried its passages inline. Both formats preserved the same question order and source coordinates.
 
 | Encoding, one packet per paper | Total UTF-8 bytes, including final LF |

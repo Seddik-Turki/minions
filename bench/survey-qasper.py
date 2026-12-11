@@ -924,6 +924,52 @@ def reference_packets(question):
     return inline_text, indexed_text
 
 
+def corroborated_review_packet(paper_id, paper):
+    """Export one evidence-review assignment using the smaller complete encoding."""
+    def encode(value):
+        return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+    rows = {}
+    sizes = {}
+    for section, sec in enumerate(paper["full_text"], 1):
+        for paragraph, text in enumerate(sec["paragraphs"], 1):
+            row = [section, paragraph, text]
+            width = len(encode(row))
+            if text not in rows or width < sizes[text]:
+                rows[text] = row
+                sizes[text] = width
+
+    held = set()
+    table = []
+    slots = {}
+    inline = []
+    indexed = []
+    for question in paper["qas"]:
+        options = []
+        for annotation in question["answers"]:
+            texts = {t for t in annotation["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if texts and texts <= rows.keys():
+                options.append(texts)
+        if len(options) < 2:
+            continue
+        counts = Counter(t for option in options for t in option)
+        shared = {t for t, count in counts.items() if count >= 2}
+        held.update(shared)
+        chosen = min(options, key=lambda option: sum(sizes[t] for t in option - held))
+        held.update(chosen)
+        passages = sorted(rows[t] for t in shared | chosen)
+        refs = []
+        for passage in passages:
+            text = passage[2]
+            if text not in slots:
+                slots[text] = len(table)
+                table.append(passage)
+            refs.append(slots[text])
+        inline.append([question["question_id"], question["question"], passages])
+        indexed.append([question["question_id"], question["question"], refs])
+    return min(encode([paper_id, inline]), encode([paper_id, table, indexed]), key=len)
+
+
 def reference_packet_sizes(papers, tokenize=False):
     counts = Counter()
     packets = []
@@ -2369,6 +2415,8 @@ if __name__ == "__main__":
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--corroborated-review-packet", metavar="PAPER_ID",
+                        help="Export corroborated text and one complete evidence alternative per eligible question")
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
@@ -2463,8 +2511,8 @@ if __name__ == "__main__":
     if args.ranked_passage_packet is not None and args.max_reply_bytes is None:
         parser.error("--ranked-passage-packet requires --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions or args.ranked_passage_packet is not None):
-            parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup")
+        if args.max_reply_bytes < 0 or not (args.corroborated_review_packet is not None or args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions or args.ranked_passage_packet is not None):
+            parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup, or --corroborated-review-packet")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
             parser.error("--expect-archive-sha256 requires 64 hexadecimal digits")
@@ -2585,7 +2633,7 @@ if __name__ == "__main__":
             parser.error("--check-answer-span requires --extractive-answers")
         if any(not span.strip() for span in args.check_answer_span):
             parser.error("--check-answer-span requires a nonblank span")
-    modes = [args.caption_file is not None, args.caption_label is not None, args.extractive_answers is not None, args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.locate_title_opening is not None, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.corroborated_review_packet is not None, args.caption_file is not None, args.caption_label is not None, args.extractive_answers is not None, args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.locate_title_opening is not None, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
         parser.error("--exclude-bm25-top requires --rank-range and a nonnegative count")
@@ -2642,6 +2690,15 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
+    if args.corroborated_review_packet is not None:
+        pid = args.corroborated_review_packet
+        if pid not in papers:
+            parser.error(f"Unknown paper ID: {pid}")
+        packet = corroborated_review_packet(pid, papers[pid])
+        if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
+            parser.error(f"Packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
+        sys.stdout.buffer.write(packet)
+        sys.exit(0)
     if args.ranked_passage_packet is not None:
         try:
             packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes, args.after_packet, method=args.method)

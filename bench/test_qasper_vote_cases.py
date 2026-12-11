@@ -17,6 +17,19 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_corroborated_packet_selects_encoding_and_skips_ineligible_questions(self):
+        export = survey["corroborated_review_packet"]
+        text = "evidence " * 25
+        question = {"question_id": "q", "question": "Which?", "answers": [
+            {"answer": {"evidence": [text]}}, {"answer": {"evidence": [text, "FLOAT SELECTED: Figure 1"]}}]}
+        paper = {"full_text": [{"paragraphs": [text, text]}], "qas": [question]}
+        self.assertEqual(json.loads(export("p", paper)), ["p", [["q", "Which?", [[1, 1, text]]]]])
+        paper["qas"].extend([dict(question, question_id="r"), dict(question, answers=[])])
+        self.assertEqual(json.loads(export("p", paper)),
+                         ["p", [[1, 1, text]], [["q", "Which?", [0]], ["r", "Which?", [0]]]])
+        paper["qas"].clear()
+        self.assertEqual(export("p", paper), b'["p",[]]\n')
+
     def test_ranked_packet_caps_and_coordinates(self):
         packet = survey["ranked_passage_packet"]
         rows = {"p": {"full_text": [{"paragraphs": ["", "unrelated", "é cat", "cat "*80]}],
