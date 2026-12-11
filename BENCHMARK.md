@@ -99865,3 +99865,52 @@ print(work)
 assert work == dict(by_id=42053, largest=33751, winner_only=42344, largest_first=499,
                     id_first=2129, improved=1105, delayed=2158)
 ```
+### Can a reviewer learn which omission to check next?
+
+After an omission changes a window's prediction, move that participant to the front of the next review queue. Keeping a separate queue for each evaluated participant **and its original predicted activity** found all 3,695 unstable windows in **29,886 evaluations**, down from 33,751 with a fixed centroid-shift order. Both policies checked every omission on each of the 1,196 unresolved-but-stable windows. The adaptive worker used only outcomes it had already checked.
+
+| Queue policy | Evaluations in source order | Changed on first evaluation |
+| --- | ---: | ---: |
+| Fixed largest centroid shift first | 33,751 | 499 |
+| Move last successful omission first, per participant | 30,241 | 2,751 |
+| Same update, per participant and predicted activity | 29,886 | 3,029 |
+
+To check sensitivity to neighboring windows, shuffle the unresolved jobs 100 times and reset the queues before each replay. The activity-specific policy took 29,975–30,107 evaluations (mean 30,045.26). The participant-only policy took 30,629–30,848 (mean 30,754.43). Source order helped both policies, but the advantage over the fixed order persisted in every tested shuffle. This is a test of review ordering on one classifier; the predicted activity and the prior successful omission change only the order of checks.
+
+Continue the preceding replay. Each queue starts with the same largest-displacement order. On the first changed prediction, move only that observed omission to the front and stop. A window with no change leaves its queue as it was.
+
+```python
+import random
+
+def online_replay(jobs, scoped=False):
+    history = {}
+    calls = found = first = 0
+    for p, winner, witnesses in jobs:
+        key = (p, winner) if scoped else p
+        if key not in history:
+            history[key] = orders[p, winner][1].copy()
+        order = history[key]
+        for i, absent in enumerate(order):
+            calls += 1
+            if absent in witnesses:
+                found += 1
+                first += i == 0
+                order.insert(0, order.pop(i))
+                break
+        else:
+            assert not witnesses
+    assert found == 3695
+    return calls, first
+
+assert online_replay(unresolved_windows) == (30241, 2751)
+assert online_replay(unresolved_windows, True) == (29886, 3029)
+def shuffled_cost(seed, scoped):
+    jobs = unresolved_windows.copy()
+    random.Random(seed).shuffle(jobs)
+    return online_replay(jobs, scoped)[0]
+
+for scoped in (False, True):
+    costs = [shuffled_cost(seed, scoped) for seed in range(100)]
+    expected = (29975, 3004526, 30107) if scoped else (30629, 3075443, 30848)
+    assert (min(costs), sum(costs), max(costs)) == expected
+```
