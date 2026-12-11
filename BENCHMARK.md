@@ -97828,3 +97828,49 @@ print(dict(counts))
 assert counts == {"same unique winner guaranteed": 19, "shared winner possible only": 63,
                   "no shared winner possible": 1, "possible zero": 1}
 ```
+
+### How precise must a chart reading be to give the same growth winner?
+
+A coordinator can use the worker's reading precision to decide whether a chart ranking needs a second look. Across the same 84 ChartQA year pairs, 68 have a common unique leader with exact source values. With independent errors of at most one percentage point per cell, 19 still guarantee that leader. At two points 11 remain, at three points eight, at four points five, and at five points none. These are sensitivity limits for the selected comparisons. Measuring a worker's actual reading error requires separate evidence.
+
+For example, in `multi_col_60745.csv` from 2005 to 2011, the euro-products series goes from 25% to 47%. Its lead survives a four-point error. At five points it could read 30% to 42%, while the unit-linked-products series could read 14% to 20%. The first then gains more percentage points (12 versus 6), while the second has greater relative growth (about 43% versus 40%).
+
+Continue the pinned year-pair replay. For each candidate, the code puts that series at its least favorable readings and every rival at its most favorable readings. Cross multiplication compares the relative rates exactly. Once a winner loses its guarantee, widening the interval retains the counterexample. A tolerance of minus one means even the exact readings do not give a shared unique winner.
+
+```python
+from collections import Counter
+
+def stable(items, error):
+    if any(x <= error for _, x, _ in items):
+        return None
+    for name, x, y in items:
+        x, y = min(100, x+error), max(0, y-error)
+        for other, u, v in items:
+            if other == name:
+                continue
+            u, v = max(1, u-error), min(100, v+error)
+            if y-x <= v-u or y*u <= v*x:
+                break
+        else:
+            return name
+    return None
+
+tolerances = Counter()
+for name, digest, a, b, items in jobs:
+    last = -1
+    for error in range(101):
+        label = stable(items, error)
+        if label is None:
+            break
+        last = error
+    tolerances[last] += 1
+    for e in (0, 1, 2, 3, 5, 10):
+        point = plan(items, error=e)
+        rate = plan(items, error=e, relative=True)
+        agrees = (point["status"] == rate["status"] == "confirmed"
+                  and point["leaders"] == rate["leaders"])
+        assert agrees == (last >= e)
+print(sorted(tolerances.items()))
+print([(e, sum(n for k,n in tolerances.items() if k >= e)) for e in (0,1,2,3,5,10)])
+assert tolerances == {-1:16, 0:49, 1:8, 2:3, 3:3, 4:5}
+```
