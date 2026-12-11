@@ -55514,6 +55514,53 @@ assert cases == {1: 5022, 2: 1458}
 assert two_per_plan == {1: 162, 2: 648}
 ```
 
+#### Which overload locations remain unreachable during a platform-wide outage?
+
+Losing every Windows runner removes 34 of the 2,255 branch-eligible locations even if the coordinator can use every remaining version on macOS and Linux. Losing macOS removes 15, and losing Linux removes nine. Seven surviving configurations suffice to cover every still-reachable location in each of these three scenarios.
+
+| Unavailable target family | Unreachable locations | Fewest configurations covering the remainder |
+|---|---:|---:|
+| Windows | 34 | 7 |
+| macOS | 15 | 7 |
+| Linux | 9 | 7 |
+| Python 3.8 | 35 | 7 |
+| Python 3.9 | 18 | 7 |
+| Python 3.10 | 21 | 7 |
+| Python 3.11 | 2 | 7 |
+| Python 3.12 | 6 | 7 |
+| Python 3.13 | 2 | 8 |
+| Python 3.14 | 1 | 8 |
+
+For example, with Python 3.14 unavailable on all three platforms, the sole unreachable location is `fractions.pyi` line 34 in `Fraction.__new__`. A coordinator can finish the other 2,254 locations with eight configurations and leave this citation pending for a 3.14 target. 'Unreachable' here means no surviving configuration passes the source guards. The underlying stub text remains readable.
+
+Continue the minimum-target replay. For each outage, take the union of **all** surviving configurations as the coverage ceiling. Enumerate subsets by increasing width until one reaches that ceiling, then verify its source locations directly.
+
+```python
+def surviving_plan(available):
+    reachable = set.union(*(targets[t] for t in available))
+    wanted = sum(1 << indices[row] for row in reachable)
+    for width in range(1, len(available) + 1):
+        for choice in combinations(available, width):
+            seen = 0
+            for t in choice:
+                seen |= masks[t]
+            if seen == wanted:
+                return set(universe) - reachable, choice
+
+results = {}
+for axis, values in [(1, ("win32", "darwin", "linux")), (0, range(8, 15))]:
+    for lost in values:
+        available = [t for t in targets if t[axis] != lost]
+        missing, choice = surviving_plan(available)
+        results[lost] = len(missing), len(choice)
+        assert set.union(*(targets[t] for t in choice)) == set(universe) - missing
+        print(lost, results[lost], min(missing) if missing else None)
+assert results == {"win32": (34, 7), "darwin": (15, 7), "linux": (9, 7),
+                   8: (35, 7), 9: (18, 7), 10: (21, 7), 11: (2, 7),
+                   12: (6, 7), 13: (2, 8), 14: (1, 8)}
+assert missing == {(("fractions.pyi", "Fraction", "__new__"), 34)}
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
