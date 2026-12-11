@@ -98018,3 +98018,48 @@ assert (len(sizes), *(sum(r[i] for r in sizes) for i in (1,2,3))) == (416,1451,2
 assert [(sum(r[2]+1024 <= w for r in sizes), sum(r[1] for r in sizes if r[2]+1024 <= w))
         for w in (4096,8192,16384,32768)] == [(74,237),(361,1261),(414,1449),(416,1451)]
 ```
+
+### Can splitting the questions rescue a paper that exceeds the worker's context window?
+
+Reserve 256 output tokens per question in an 8,192-token context. Sending every question for a paper in one request fits 362 of the 416 QASPER test papers. Keeping the entire paper in each request and splitting only its questions admits another 18 papers. Those 18 need 50 requests and repeat 237,740 additional input tokens compared with their oversized whole-paper bodies. Across both groups, 412 requests cover 1,339 of the 1,451 questions. For the remaining 36 papers there is no feasible ordered partition covering all their questions under this rule.
+
+For a coordinator, the decision depends on what consumes the context window. When the combined answers need too much space, smaller question batches can help. When even one question with the full paper exceeds the window, covering the whole assignment requires a larger context or different evidence selection. The 256-token allowance is a planning assumption. This replay measures input-body traffic with the same text-only encoding as above and does not grade answers.
+
+Continue with `records` from the preceding pinned replay. Try every contiguous question batch after each reachable boundary. Among complete partitions the code minimizes request count, then the sum of serialized input tokens.
+
+```python
+counter = r"""
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0,'utf8'));
+const limit = 8192, reserve = 256;
+const totals = {whole:0,split:0,unplaced:0,requests:0,questions:0,extraInput:0};
+for (const [id,title,abstract,sections,qs] of rows) {
+  const size = (a,b) => enc.encode(JSON.stringify([id,title,abstract,sections,qs.slice(a,b)])+'\n').length;
+  const n = qs.length, whole = size(0,n);
+  if (whole + n*reserve <= limit) {
+    totals.whole++; totals.requests++; totals.questions += n;
+    continue;
+  }
+  // Best ordered partition of each prefix, ranked by request count then total input.
+  const dp = Array(n+1).fill(null);
+  dp[0] = [0,0];
+  for (let a=0;a<n;a++) {
+    if (!dp[a]) continue;
+    for (let b=a+1;b<=n;b++) {
+      const input = size(a,b);
+      if (input+(b-a)*reserve > limit) continue;
+      const count=dp[a][0]+1, tokens=dp[a][1]+input;
+      if (!dp[b] || count<dp[b][0] || (count===dp[b][0] && tokens<dp[b][1])) dp[b]=[count,tokens];
+    }
+  }
+  if (!dp[n]) { totals.unplaced++; continue; }
+  totals.split++; totals.requests+=dp[n][0]; totals.questions+=n;
+  totals.extraInput+=dp[n][1]-whole;
+}
+console.log(JSON.stringify(totals));
+"""
+totals = json.loads(subprocess.check_output(["node","-e",counter], input=json.dumps(records).encode()))
+print(totals)
+assert totals == dict(whole=362,split=18,unplaced=36,requests=412,questions=1339,extraInput=237740)
+```
