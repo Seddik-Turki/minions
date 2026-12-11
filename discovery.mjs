@@ -33,6 +33,28 @@ async function metadata(url,signal) {
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
 // selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
 export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
+export function searchProviderCatalog(query,snapshot) {
+  const term=query.trim().toLowerCase();
+  if(!term) throw Error('Expected a provider or model search term.');
+  const matches=value=>value.toLowerCase().includes(term);
+  const namedRoutes=routes.filter(r=>{
+    const provider=curatedProvider(r.platform);
+    return [r.id,r.platform,r.model,r.card?.name,provider?.label,provider?.catalogId].some(value=>value && matches(value));
+  })
+    .map(r=>({route:r.id,provider:r.platform,model:r.model,tier:r.tier}));
+  const openRouterEndpoints=[];
+  for(const row of snapshot.openRouterFreeEndpoints) {
+    const providers=matches('openrouter') || matches(row.model) ? row.providers : row.providers.filter(matches);
+    if(providers.length) openRouterEndpoints.push({model:row.model,providers,source:row.source});
+  }
+  const unverifiedProviders=[];
+  for(const [provider,entry] of Object.entries(snapshot.candidatesRequiringAccessVerification)) {
+    const models=matches(provider) ? entry.models : entry.models.filter(matches);
+    if(models.length) unverifiedProviders.push({provider,models,docs:entry.docs});
+  }
+  return {namedRoutes,openRouterEndpoints,unverifiedProviders};
+}
+
 export async function discoverOpenRouter(onlyModel,signal,vision=false) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');

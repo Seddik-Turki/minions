@@ -946,6 +946,7 @@ Commands:
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
+  providers search QUERY                       Find named routes, OpenRouter hosts and unverified leads offline
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
@@ -1488,6 +1489,16 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if(rest[0]==='search') {
+      const query=rest[1]?.trim();
+      if(rest.length!==2 || !query || query.startsWith('--')) fail('Usage: free-sidekick providers search "provider or model"');
+      const bytes=readFileSync(path.join(packageRoot,'docs/free-provider-catalog.json'));
+      const {searchProviderCatalog}=await import('../discovery.mjs');
+      const results=searchProviderCatalog(query,JSON.parse(bytes.toString('utf8')));
+      console.log(JSON.stringify({query,source:'bundled-catalog-and-routes',snapshotSha256:createHash('sha256').update(bytes).digest('hex'),
+        availability:'unchecked',...results},null,2));
+      break;
+    }
     if(options._[0]==='coverage') {
       if(options._.length!==1 || options.workspace===true || Object.keys(options).some(k=>!['_','workspace'].includes(k)))
         fail('Usage: free-sidekick providers coverage [--workspace DIR]');

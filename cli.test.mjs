@@ -3241,6 +3241,34 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
 
+test('provider search separates model and host matches from unverified catalog leads',async t=>{
+  const {searchProviderCatalog}=await import('./discovery.mjs');
+  const snapshot={openRouterFreeEndpoints:[{model:'example/model:free',providers:['Blue Host','Green Host'],source:'fixture'}],
+    candidatesRequiringAccessVerification:{'blue-api':{docs:'fixture',models:['chat','green-model']}}};
+  const blue=searchProviderCatalog(' BLUE ',snapshot);
+  assert.deepEqual(blue.openRouterEndpoints[0].providers,['Blue Host']);
+  assert.deepEqual(blue.unverifiedProviders,[{provider:'blue-api',models:['chat','green-model'],docs:'fixture'}]);
+  const green=searchProviderCatalog('green',snapshot);
+  assert.deepEqual(green.unverifiedProviders[0].models,['green-model']);
+  assert.deepEqual(searchProviderCatalog('model:free',snapshot).openRouterEndpoints[0].providers,['Blue Host','Green Host']);
+  const {dir}=await ownedTempDir(t,'minions-provider-search-');
+  const guard=path.join(dir,'offline.mjs');
+  await writeFile(guard,"globalThis.fetch=()=>{throw Error('unexpected catalog request')};");
+  const run=(...args)=>spawnSync(process.execPath,['--import',pathToFileURL(guard).href,bin,'providers','search',...args],{cwd:dir,env,encoding:'utf8'});
+  const report=JSON.parse(run('Google AI Studio').stdout);
+  assert.ok(report.namedRoutes.some(r=>r.provider==='gemini'));
+  assert.equal(report.availability,'unchecked');
+  const raw=await readFile(new URL('./docs/free-provider-catalog.json',import.meta.url));
+  const {createHash}=await import('node:crypto');
+  assert.equal(report.snapshotSha256,createHash('sha256').update(raw).digest('hex'));
+  const none=JSON.parse(run('nonexistent-search-fixture').stdout);
+  for(const key of ['namedRoutes','openRouterEndpoints','unverifiedProviders']) assert.deepEqual(none[key],[]);
+  for(const args of [[],['  '],['alpha','beta'],['--workspace=x']]) {
+    const invalid=run(...args);
+    assert.equal(invalid.status,1); assert.equal(invalid.stdout,'');
+  }
+});
+
 test('offline OpenRouter discovery uses the bundled snapshot under a network ban', async t => {
   const {createHash} = await import('node:crypto');
   const dir = await mkdtemp(path.join(tmpdir(), 'minions-offline-discovery-'));

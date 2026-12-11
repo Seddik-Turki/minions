@@ -203,6 +203,8 @@ Ask “investigate what went wrong with Minions and draft a GitHub issue for my 
 
 The first successful delegation proves one route works. Ask your agent “show my provider coverage and help me add more free workers.” Run `free-sidekick providers coverage` locally after setup. It lists integrated direct providers, keyless OpenCode routes, missing credentials and private setup commands. Keys saved on another laptop stay there. Groq and Cloudflare have independent accounts and quotas. Cerebras trial access can expire. A key alone cannot establish remaining allowance.
 
+To find a provider for a model you already know, run `free-sidekick providers search nemotron`. Search also accepts a provider or endpoint host name, such as `"Google AI Studio"`. Results include matching named routes, OpenRouter model/host listings, and provider leads that still need access verification. The search uses the catalog shipped with your checkout or package and makes no network requests. Use `providers coverage` to check local configuration and `probe <route-id>` to verify a named route.
+
 For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
 
 ### Claude Code plugin
