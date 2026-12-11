@@ -99341,3 +99341,77 @@ assert summary == dict(breakpoints=1052, more_packets=0, more_bytes=159, split=2
                        greedy_bytes=148598, optimal_bytes=144384, greedy_packets=56, optimal_packets=56)
 assert max(examples) == (1200, "2003.07459", [4038, 3194], [2739, 3293])
 ```
+### Would a 4 KiB review packet fit a 1,024-token worker allowance?
+
+The 4,096-byte planner emitted 411 packets across 382 feasible papers. Every selected packet fit 1,024 `o200k_base` tokens. But the byte cap admitted one oversized candidate: the first two eligible questions on paper `1910.09387` took **3,541 bytes and 1,046 tokens**. A coordinator exporting that particular retry could pass the byte check and still exceed its token allowance.
+
+Across all 2,153 contiguous candidate groups, the byte rule also rejected 27 that actually fit the token limit. Planning with measured tokens admitted **383 of 384 papers** in 407 packets. The remaining paper, `1704.06851`, had one indivisible question costing 1,064 tokens. These totals use the exporter's byte-selected representation for each group. Each body includes its final LF and receives its own tokenizer call. A worker also needs room for any host instructions, tool definitions and reply outside these input bodies.
+
+Continue with the pinned `papers` mapping, from the repository root with `js-tiktoken@1.0.21` available to Node. The token planner minimizes packet count first and total measured tokens second.
+
+```python
+import json, runpy, subprocess
+from collections import Counter
+
+api = runpy.run_path("bench/survey-qasper.py")
+encode_rows = api["encode_review_rows"]
+cases = []
+bodies = []
+for pid, paper in papers.items():
+    rows = api["corroborated_review_rows"](pid, paper)
+    if not rows:
+        continue
+    spans = {}
+    for end in range(1, len(rows) + 1):
+        for start in range(end):
+            raw = encode_rows(pid, rows[start:end])
+            spans[start, end] = (len(bodies), len(raw))
+            bodies.append(raw.decode("utf-8"))
+    cases.append((pid, rows, spans))
+
+script = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(s => enc.encode(s).length)));"""
+tokens = json.loads(subprocess.run(["node", "-e", script], input=json.dumps(bodies).encode(),
+                                   stdout=subprocess.PIPE, check=True).stdout)
+assert len(tokens) == len(bodies)
+stats = Counter()
+errors = []
+for pid, rows, spans in cases:
+    best = {0: (0, 0)}
+    for (start, end), (idx, size) in spans.items():
+        cost = tokens[idx]
+        stats["candidate_spans"] += 1
+        if size <= 4096 and cost > 1024:
+            stats["false_fit"] += 1
+            print("Over token cap", pid, start, end, size, cost)
+        if size > 4096 and cost <= 1024:
+            stats["false_reject"] += 1
+        if start in best and cost <= 1024:
+            count, used = best[start]
+            candidate = (count + 1, used + cost)
+            if end not in best or candidate < best[end]:
+                best[end] = candidate
+    if len(rows) not in best:
+        print("Blocked", pid, [(rows[i][0], tokens[spans[i,i+1][0]]) for i in range(len(rows)) if tokens[spans[i,i+1][0]] > 1024])
+    if len(rows) in best:
+        count, used = best[len(rows)]
+        stats.update(token_papers=1, token_packets=count, token_total=used)
+    try:
+        plan = api["plan_review_splits"](pid, rows, 4096)
+    except ValueError:
+        continue
+    start = 0
+    for group in plan:
+        end = start + len(group["questionIds"])
+        idx, size = spans[start, end]
+        assert size == group["bytes"]
+        stats["byte_packets"] += 1
+        if tokens[idx] > 1024:
+            errors.append((tokens[idx], size, pid, start, end))
+        start = end
+print(stats, len(errors), sorted(errors, reverse=True)[:1])
+assert stats == dict(candidate_spans=2153, false_fit=1, false_reject=27, token_papers=383,
+                     token_packets=407, token_total=185245, byte_packets=411)
+assert errors == []
+```
