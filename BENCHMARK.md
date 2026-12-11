@@ -91652,3 +91652,48 @@ separate, paired = sum(totals[:2]), totals[2]
 assert (separate, paired) == (3857, 1963)
 print(separate, paired, separate - paired)
 ```
+
+#### Can a worker reuse the first answer to a repeated ChartQA question?
+
+A host can group questions sharing an image and still send each question ID for grading. Reusing an earlier answer introduces a separate assumption. Across all 32,719 rows of the pinned ChartQA release, the table counts later occurrences of an exact key within each split. A disagreement means the first recorded label differs literally from the later label. Read human rows first and augmented rows second, preserving file order. Each row is eligible to reuse only an earlier row in its own split.
+
+| Split | Rows | Chart filename + question hits | Label disagreements | Question text alone hits | Label disagreements |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 28,299 | 231 | 70 | 854 | 597 |
+| Validation | 1,920 | 12 | 4 | 28 | 18 |
+| Test | 2,500 | 10 | 0 | 37 | 23 |
+
+On the test split, reusing answers by chart and exact text could eliminate just 10 of 2,500 question evaluations (0.4%), even though sharing chart attachments saved 39.6%. The training split illustrates why a coordinator should keep separate source row IDs. The same question about the most popular female name in Sweden on `two_col_20640.png` has labels “Anna” and “Eva”. Even a worker that reproduces the first label exactly disagrees with the second. This replay compares annotation strings. Deciding which label the chart supports requires inspecting the image.
+
+```python
+from collections import defaultdict
+import hashlib, json
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset")
+expected = {"train": [(231, 70), (854, 597)], "val": [(12, 4), (28, 18)],
+            "test": [(10, 0), (37, 23)]}
+for split in ("train", "val", "test"):
+    counts = []
+    groups = defaultdict(list)
+    by_text = defaultdict(list)
+    for source in ("human", "augmented"):
+        with urlopen(f"{root}/{split}/{split}_{source}.json", timeout=60) as response:
+            raw = response.read()
+        print(split, source, hashlib.sha256(raw).hexdigest())
+        for i, r in enumerate(json.loads(raw)):
+            label = r["label"]
+            groups[r["imgname"], r["query"]].append(label)
+            by_text[r["query"]].append(label)
+    for name, mapping in [("chart and text", groups), ("text only", by_text)]:
+        repeated = [values for values in mapping.values() if len(values) > 1]
+        hits = sum(len(values) - 1 for values in repeated)
+        disagreements = sum(label != values[0] for values in repeated for label in values[1:])
+        counts.append((hits, disagreements))
+        print(split, name, hits, disagreements)
+    assert counts == expected[split]
+    if split == "train":
+        key = ("two_col_20640.png", "What is the most popular female name in Sweden?")
+        assert groups[key] == ["Anna", "Eva"]
+```
