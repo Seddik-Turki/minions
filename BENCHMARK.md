@@ -89037,3 +89037,27 @@ assert coverage == dict(annotations=2497, ownAnnotations=757, packetAnnotations=
                         questions=1189, ownQuestions=444, packetQuestions=485)
 assert len(examples) == 41
 ```
+
+Run `python bench/check-question-citations.py PACKET.json REPLY.json` to enforce the question-level scope on a saved packet. Each reply row is a question ID and a list of zero-based slots in that packet's passage table. The checker emits kept rows in assignment order and retry IDs with reasons. Exit 0 means every question returned in-scope citations (an empty citation list is allowed); exit 3 identifies questions requiring retry. Foreign or repeated reply IDs invalidate the reply and give exit 1. The checker verifies scope only. The host still needs to bind the reply to the correct packet and check whether the cited text supports the answer.
+
+Replay all valid packets in reverse reply order, then substitute each table slot outside each question's assignment in turn:
+
+```python
+check = runpy.run_path("bench/check-question-citations.py")["check"]
+tested = rejected = 0
+for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs,assignments,strict=True):
+    for group in groups:
+        packet = json.loads(packet_body(paper,rows,qs,ranked,group))
+        replies = [[qid,refs] for qid,_,refs in packet["questions"]]
+        assert check(packet,replies[::-1]) == {"kept":replies,"retry":[]}
+        tested += 1
+        for index,(qid,refs) in enumerate(replies):
+            for slot in set(range(len(packet["passages"]))) - set(refs):
+                altered = replies.copy()
+                altered[index] = [qid,[slot]]
+                assert check(packet,altered) == {"kept":replies[:index]+replies[index+1:],
+                                                "retry":[[qid,"outside question scope"]]}
+                rejected += 1
+print(tested,rejected)
+assert (tested,rejected) == (828,2416)
+```
