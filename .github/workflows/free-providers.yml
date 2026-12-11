@@ -9,6 +9,8 @@ on:
       - '.github/workflows/free-providers.yml'
       - 'scripts/refresh-provider-catalog.mjs'
       - 'discovery.mjs'
+      - 'routes.json'
+      - 'providers.json'
 permissions:
   contents: write
 concurrency:
