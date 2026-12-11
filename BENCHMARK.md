@@ -84080,3 +84080,49 @@ for path, pin in zip(sys.argv[1:3], ["f69aa67502f6fc1fe330e4b454110d625205e95df5
     assert counts[("language-bash",), "properties"] == 2
     assert sum(n for (_, k), n in counts.items() if k != "other") == 119
 ```
+
+#### How much duplicate-key review work do two Python manuals actually contain?
+
+A coordinator assigning JSON examples for duplicate-key review can first count how much work qualifies. In the main landmarks of the Python 3.12.0 manual, 15 of 5,395 example blocks parsed as standalone JSON, spread over nine of 515 HTML pages. Python 3.12.1 had 15 of 5,352 across nine of 516 pages. In each release, eight of the 15 were scalar values (five strings and three numbers). Only seven examples had an object or array root that could contain a repeated key. Allowing quoted property fragments added zero examples. The audit returned zero findings in both releases, leaving an empty queue for a worker reviewing potential duplicates. These counts cover complete block text and the supported property-fragment form. JSON embedded in a Python session or shell command falls outside that scan.
+
+Replay from the repository root with the two pinned manual ZIPs in the temporary directory used below.
+
+```python
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib
+import json
+import os
+import runpy
+
+Audit = runpy.run_path("bench/audit-html-headings.py")["JsonKeyAudit"]
+manuals = [
+    ("3.12.0", "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa", 515, 5395),
+    ("3.12.1", "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a", 516, 5352),
+]
+
+class RootAudit(Audit):
+    def finish_block(self, text):
+        previous = self.parsed
+        super().finish_block(text)
+        if self.parsed > previous:
+            self.roots[type(json.loads(text)).__name__] += 1
+
+for version, digest, pages, blocks in manuals:
+    source = Path(os.environ["TEMP"], f"minions-python-{version}-docs-html.zip")
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
+    totals, roots = Counter(), Counter()
+    with ZipFile(source) as archive:
+        for name in archive.namelist():
+            if name.endswith(".html"):
+                audit = RootAudit("main", include_fragments=True)
+                audit.roots = roots
+                audit.feed(archive.read(name).decode("utf-8"))
+                audit.close()
+                totals.update(pages=1, blocks=audit.count, parsed=audit.parsed, fragments=audit.fragments,
+                              eligible_pages=int(audit.parsed + audit.fragments > 0), findings=len(audit.findings))
+    print(version, totals, roots)
+    assert totals == dict(pages=pages, blocks=blocks, parsed=15, fragments=0, eligible_pages=9, findings=0)
+    assert roots == dict(str=5, float=3, dict=4, list=3)
+```
