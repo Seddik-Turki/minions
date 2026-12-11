@@ -2501,6 +2501,15 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.equal(missing.status,1);
     assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
     const commands = result => JSON.parse(result.stderr.split('use the matching command: ').at(-1)).setupCommands;
+    const {onboarding} = JSON.parse(missing.stderr.split('use the matching command: ').at(-1));
+    assert.match(onboarding.question,/Would you like me to guide you/);
+    assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
+      args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
+    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['groq','gemini']);
+    for (const provider of onboarding.keyProviders) {
+      assert.ok(provider.signup.startsWith('https://'));
+      assert.deepEqual(provider.privateEntry,{command:process.execPath,cwd:home,args:[bin,'keys','set',provider.id]});
+    }
     for (const mode of ['opencode','openrouter','local']) {
       assert.deepEqual(commands(missing)[mode], {command:process.execPath, cwd:home,
         args:[bin,'connect',mode,'--workspace',home,'--host','codex','--fallback','FreeOnly']});

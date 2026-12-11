@@ -1764,10 +1764,18 @@ else switch (command) {
       if (openCode !== 'disabled') setupCommands.opencode = connectCommand(['opencode'], options, workspace);
       setupCommands.openrouter = connectCommand(['openrouter'], options, workspace);
       setupCommands.local = connectCommand(['local'], options, workspace);
+      const keyProviders = ['groq', 'gemini'].map(id => ({
+        id, name:providerById[id].label, signup:providerById[id].signup,
+        privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()}
+      }));
+      const onboarding = {
+        question:'Would you like me to guide you through OpenRouter browser signup, a Groq or Gemini free-tier API key, or setting up a local worker?',
+        keyProviders, resume:connectCommand([], options, workspace)
+      };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
-        '\nAfter choosing a provider and completing its prerequisites, use the matching command: '+JSON.stringify({setupCommands}));
+        '\nAfter choosing a provider and completing its prerequisites, use the matching command: '+JSON.stringify({setupCommands,onboarding}));
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(isLocalRuntime(receipt.served.provider) && local?.id===receipt.served.provider) {
