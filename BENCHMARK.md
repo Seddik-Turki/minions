@@ -88836,7 +88836,8 @@ with tarfile.open(path) as archive:
     papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
 survey = runpy.run_path("bench/survey-qasper.py")
 totals = Counter()
-for paper in papers.values():
+dispatch_inputs = []
+for paper_id,paper in papers.items():
     rows = [s for section in paper["full_text"] for s in section["paragraphs"] if s.strip()]
     terms = [Counter(survey["tokens"](s)) for s in rows]
     freq = Counter(w for t in terms for w in t)
@@ -88859,6 +88860,7 @@ for paper in papers.values():
             options.append((saved + overlap(i,j), ((i,j),) + pairs))
         return max(options)
     optimal, pairs = match(tuple(range(len(sets))))
+    dispatch_inputs.append((paper_id,rows,paper["qas"],ranked,pairs))
     adjacent = sum(overlap(i,i+1) for i in range(0,len(sets),2))
     independent = sum(sizes[k] for ids in ranked for k in ids)
     assert sorted(i for pair in pairs for i in pair) == list(range(len(sets)))
@@ -88875,4 +88877,59 @@ for paper in papers.values():
 print(dict(totals))
 assert totals == dict(questions=1451, packets=828, independent=2822195,
                       adjacentSaved=277250, optimalSaved=487160, improvedPapers=187)
+```
+
+#### Do overlap-paired research questions still save tokens after packet framing?
+
+Serialize each QASPER assignment with its paper ID, a table of numbered passages, and each question's ID, wording and ordered table references. Passage numbers are zero-based positions among the paper's nonblank body rows. Use the same schema for all three policies and count each compact JSON body with its trailing newline separately (`js-tiktoken` 1.0.21, `o200k_base`).
+
+| Policy | Packets | Serialized bytes | Body tokens | Largest packet (tokens) |
+|---|---:|---:|---:|---:|
+| One question per packet | 1,451 | 3,080,732 | 662,302 | 1,717 |
+| Pair adjacent questions | 828 | 2,769,358 | 596,024 | 2,411 |
+| Pair by shared passage bytes | 828 | 2,557,285 | 553,326 | 2,071 |
+
+Pairing by shared passage bytes saves 108,976 input-body tokens (16.5%) against individual packets and 42,698 against adjacent pairing. Its largest packet is 354 tokens larger than the largest individual packet, which matters for workers with tight input limits. The coordinator chose pairs by passage bytes before tokenization. These measurements exclude system instructions, API framing, replies, retries and caching.
+
+Continue the pairing replay with Node able to resolve the pinned tokenizer. Decode each packet and check every question's references against its original ranked positions and passage text before counting it.
+
+```python
+import subprocess
+wire = []
+for paper_id, rows, questions, ranked, pairs in dispatch_inputs:
+    n = len(questions)
+    policies = {
+        "single": [(i,) for i in range(n)],
+        "adjacent": [range(i,min(i+2,n)) for i in range(0,n,2)],
+        "overlap": [[i for i in pair if i < n] for pair in pairs]
+    }
+    for policy, groups in policies.items():
+        assert sorted(i for g in groups for i in g) == list(range(n))
+        for group in groups:
+            ids = sorted({k for i in group for k in ranked[i]})
+            packet = {"paper":paper_id, "passages":[[k,rows[k]] for k in ids],
+                      "questions":[[questions[i]["question_id"],questions[i]["question"],
+                                    [ids.index(k) for k in ranked[i]]] for i in group]}
+            body = json.dumps(packet, ensure_ascii=False, separators=(",",":")) + "\n"
+            decoded = json.loads(body)
+            for i,(qid,qtext,refs) in zip(group,decoded["questions"],strict=True):
+                assert (qid,qtext) == (questions[i]["question_id"],questions[i]["question"])
+                assert [decoded["passages"][r] for r in refs] == [[k,rows[k]] for k in ranked[i]]
+            wire.append([policy,body])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = {};
+for (const [policy,body] of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  const row = totals[policy] ??= [0,0,0,0];
+  const tokens = enc.encode(body).length;
+  row[0]++; row[1] += Buffer.byteLength(body); row[2] += tokens; row[3] = Math.max(row[3], tokens);
+}
+console.log(JSON.stringify(totals));
+"""
+measured = json.loads(subprocess.check_output(["node","-e",counter],input=json.dumps(wire).encode()))
+print(measured)
+assert measured == {"single":[1451,3080732,662302,1717], "adjacent":[828,2769358,596024,2411],
+                    "overlap":[828,2557285,553326,2071]}
 ```
