@@ -94074,7 +94074,7 @@ assert.deepEqual(totals, [[7,3,2],[382,60,206],[63,6,43]]);
 
 With the route registry at `ae3ea00e`, the pinned catalog produces 235 image-input candidates across 52 provider IDs. **One provider/model listing maps to a named vision route**: `zai` / `glm-4.6v-flash` maps to `glm-vision`. Looking up the model string alone would also assign this route to the `zhipuai` listing. For a provider-specific check, that would send the task to the wrong catalog identity.
 
-The other 234 listings lack a named vision match under this registry. Some workers can be addressed through dynamic selection; the replay does not attempt that path or measure live availability. Continue the pinned snapshot replay above, running the module from the repository root. It also checks the CLI against the same saved discovery result in an isolated profile.
+The other 234 listings lack a named vision match under this registry. With exact-ID reporting at `841cfd18`, six of those 234 listings offer a second path: the coordinator can request the OpenRouter model by its exact free ID. The seventh OpenRouter image listing, `openrouter/free`, names a router and supplies no model-specific pin. This leaves 228 listings with neither a named vision route nor an OpenRouter exact-ID candidate. These figures measure ways to request a worker. The replay makes no inference calls. Continue the pinned snapshot replay above, running the module from the repository root. It also checks the CLI against the same saved discovery result in an isolated profile.
 
 ```js
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -94099,6 +94099,12 @@ try {
   assert.equal(entries,235);
   assert.equal(summary.providers.length,52);
   assert.deepEqual(matches,[['zai','glm-4.6v-flash','glm-vision']]);
+  const dynamic = summary.providers.flatMap(p => (p.exactIdCandidates ?? []).map(id => [p.provider,id]));
+  const openRouter = summary.providers.find(p => p.provider === 'openrouter');
+  assert.equal(dynamic.length,6);
+  assert.deepEqual(dynamic,openRouter.models.filter(id => id !== 'openrouter/free').map(id => ['openrouter',id]));
+  assert.ok(openRouter.models.includes('openrouter/free'));
+  assert.equal(entries - matches.length - dynamic.length,228);
   assert.deepEqual(byKeyAlone,[['zai','glm-4.6v-flash'],['zhipuai','glm-4.6v-flash']]);
 } finally {
   rmSync(home, {recursive:true,force:true});
