@@ -93937,6 +93937,51 @@ for modality in ("image", "video"):
     assert [observed[modality, k] for k in range(3)] == [5, 3, 1]
 ```
 
+#### Which missing endpoint limits would establish a fallback reviewer pair?
+
+For an image task with 32,768 prompt and 4,096 completion tokens, five of the six candidate model/provider routes in the pinned catalog lack only a published prompt limit. Nvidia’s Nemotron 3.5 Super VL route already documents all three limits. Checking the prompt limit for Gemma 4 26B on Google AI Studio would establish a pair with Nvidia **if** that limit covers the prompt. Also confirming Muse Ember on Meta would yield three distinct models on three provider labels. Any one named provider could then drop out and two reviewers would remain.
+
+One favorable check is sufficient for an initial pair. Two appropriately chosen favorable checks are necessary and sufficient for a pair that survives any single named provider outage. The replay exhausts all 32 subsets. With zero through five favorable checks, the maximum pair counts are 0, 1, 3, 5, 8 and 12. Optimizing instead for the worst single outage gives 0, 0, 1, 2, 2 and 4 surviving pairs. These are conditional planning bounds. An unfavorable limit, shared infrastructure or unavailable quota can change the usable choices.
+
+```python
+from itertools import combinations
+import json, subprocess
+
+revision = "82d605fa660821cda610ffd5e0e7053a19925bae"
+catalog = json.loads(subprocess.check_output(["git", "show", revision + ":docs/free-provider-catalog.json"]))
+known, pending = set(), set()
+for model in catalog["openRouterFreeEndpoints"]:
+    if "image" not in model["inputModalities"]:
+        continue
+    for ep in model["endpointLimits"]:
+        assert ep["contextLength"] >= 32768 + 4096 and ep["maxCompletionTokens"] >= 4096
+        route = (model["model"], ep["provider"])
+        if ep["maxPromptTokens"] is None:
+            pending.add(route)
+        elif ep["maxPromptTokens"] >= 32768:
+            known.add(route)
+hosts = {host for model, host in known | pending}
+
+def pairs(routes):
+    return sum(a[0] != b[0] and a[1] != b[1] for a, b in combinations(routes, 2))
+
+bounds = []
+for k in range(len(pending) + 1):
+    scores = []
+    for checks in combinations(sorted(pending), k):
+        available = known.union(checks)
+        after_loss = min(pairs([r for r in available if r[1] != host]) for host in hosts)
+        scores.append((pairs(available), after_loss))
+    bounds.append((max(n for n, _ in scores), max(n for _, n in scores)))
+print(bounds)
+assert len(known) == 1 and len(pending) == 5
+assert bounds == [(0, 0), (1, 0), (3, 1), (5, 2), (8, 2), (12, 4)]
+chosen = {("google/gemma-4-26b-a4b-it:free", "Google AI Studio"),
+          ("meta/muse-ember-1.1:free", "Meta")}
+assert chosen <= pending
+assert min(pairs([r for r in known | chosen if r[1] != host]) for host in hosts) == 1
+```
+
 #### Does the daily free-provider catalog show a fallback for a large chart request?
 
 Use `--list-reviewer-pairs` in place of `--reviewer-pairs` to export every model and upstream combination under the requested budget. At 868,928 prompt and 131,072 completion tokens, the pinned image catalog has two possible reviewer pairs. Adding one prompt token leaves zero pairs, even though two individual endpoints remain possible. Neither budget has a fully documented pair.
