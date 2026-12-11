@@ -1926,3 +1926,21 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   assert.equal(await readFile(file, 'utf8'), published);
   assert.equal(await readFile(summary, 'utf8'), unchanged);
 });
+
+test('OpenRouter budget distinguishes exact fits, missing limits and known shortfalls', async () => {
+  const {assessOpenRouterBudget} = await import('./discovery.mjs');
+  const endpoint = {provider: 'exact', contextLength: 10, maxPromptTokens: 8, maxCompletionTokens: 2};
+  const image = {model: 'image', inputModalities: ['image'], endpointLimits: [
+    endpoint, {...endpoint, provider: 'unpublished', maxPromptTokens: null},
+    {...endpoint, provider: 'short', maxPromptTokens: null, contextLength: 9},
+    {...endpoint, provider: 'zero', maxCompletionTokens: 0}
+  ]};
+  const models = [image, {...image, model: 'text', inputModalities: ['text']},
+    {...image, model: 'no-modalities', inputModalities: [], endpointLimits: [endpoint]}];
+  const report = assessOpenRouterBudget(models, 8, 2, 'image');
+  assert.deepEqual(report.fits.map(row => row.provider), ['exact']);
+  assert.deepEqual(report.unknown.map(row => [row.model, row.missing]), [
+    ['image', ['maxPromptTokens']], ['no-modalities', ['inputModalities']]
+  ]);
+  assert.deepEqual(assessOpenRouterBudget(models, 9, 2, 'image').fits, []);
+});

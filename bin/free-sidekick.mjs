@@ -801,6 +801,7 @@ Commands:
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
+    --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1135,8 +1136,25 @@ else switch (command) {
   }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
-    const {discoverOpenRouter} = await import('../discovery.mjs');
+    const {discoverOpenRouter, assessOpenRouterBudget} = await import('../discovery.mjs');
+    const withBudget = ['prompt-tokens', 'completion-tokens', 'input-modality'].some(key => key in options);
+    let prompt, completion, modality;
+    if (withBudget) {
+      function tokenCount(key) {
+        const value = options[key];
+        if (typeof value !== 'string' || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+          fail('--' + key + ' requires a nonnegative safe integer');
+        }
+        return Number(value);
+      }
+      prompt = tokenCount('prompt-tokens');
+      completion = tokenCount('completion-tokens');
+      if (!Number.isSafeInteger(prompt + completion)) fail('Combined token budget exceeds the safe integer range');
+      modality = options['input-modality'] ?? 'text';
+      if (typeof modality !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(modality)) fail('Expected a lowercase input modality');
+    }
     const inventory = await discoverOpenRouter();
+    if (withBudget) inventory.budget = assessOpenRouterBudget(inventory.models, prompt, completion, modality);
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;

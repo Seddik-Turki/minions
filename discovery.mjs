@@ -66,6 +66,25 @@ export async function discoverOpenRouter(onlyModel,signal) {
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
   return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
 }
+// Keep missing metadata visible so a host can distinguish a possible fallback from a documented fit.
+export function assessOpenRouterBudget(models, promptTokens, completionTokens, inputModality) {
+  const fits = [], unknown = [];
+  for (const model of models) {
+    const modalities = model.inputModalities;
+    if (modalities.length && !modalities.includes(inputModality)) continue;
+    for (const endpoint of model.endpointLimits) {
+      const needed = {contextLength: promptTokens + completionTokens, maxPromptTokens: promptTokens,
+        maxCompletionTokens: completionTokens};
+      if (Object.entries(needed).some(([key, count]) => endpoint[key] != null && endpoint[key] < count)) continue;
+      const missing = Object.keys(needed).filter(key => endpoint[key] == null);
+      if (!modalities.length) missing.push('inputModalities');
+      const row = {model: model.model, ...endpoint};
+      if (missing.length) unknown.push({...row, missing});
+      else fits.push(row);
+    }
+  }
+  return {promptTokens, completionTokens, inputModality, fits, unknown};
+}
 // Simulate removing one exact catalog provider name. Unnamed endpoints supply no evidence of a fallback.
 export function openRouterProviderCoverage(models) {
   const byProvider = new Map();
