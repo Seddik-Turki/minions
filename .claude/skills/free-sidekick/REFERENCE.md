@@ -96,6 +96,18 @@ Give each source row its own question ID. From the package directory, run `pytho
 
 Keep accepted answers by source revision and row ID. If one answer fails verification, send only that question and its chart to an eligible worker. If a whole provider times out, retry the outstanding assignments on a different provider. When a second round would miss the deadline, the planner can preassign replicas: append `--max-lost-questions 0 --worker-provider A --worker-provider B` to the command above, replacing A and B with the providers that will actually serve the packets. Route each dispatch to its assigned provider. The planner emits assignments; the host sends and verifies the work.
 
+### Resuming a disputed chart review
+
+Run these commands from the Minions package directory. Put disputed questions in `disputes.json` as pairs such as `[["survey","q1"]]`. The planner includes other questions that cite a disputed question’s images in the same paper. Save the roster, image versions and packing options with the review.
+
+| What the coordinator has accepted | Command |
+|---|---|
+| Whole packets from this queue | `python bench/plan-shared-images.py roster.json --review-disputes disputes.json --pending-after done.json` |
+| All answers from an earlier dispute queue | `python bench/plan-shared-images.py roster.json --review-disputes disputes.json --completed-disputes previous.json` |
+| Independently verified evidence for particular question–image pairs | `python bench/plan-shared-images.py roster.json --review-disputes disputes.json --accepted-figures evidence.json` |
+
+For packet recovery, first use `--list-packet-digests` with the original dispute and packing options. Record each accepted digest in the JSON array `done.json`. The pending command returns outstanding digests in dispatch order. Use `--packet-sha256 HEX` with the same options to export one packet. For a completed queue, `previous.json` contains its original dispute pairs. For partial figure evidence, `evidence.json` contains triples such as `[["survey","q1","neighbors.png"]]`. Keep the full set of figures together when the answer depends on comparing them side by side. Recheck accepted work if the source images or question wording change.
+
 ## Combining weekly worker reports
 
 Before dispatch, record the start date of every assigned week, including partial weeks at the edges of the requested period. Ask each worker to return its week ID even when its count is zero. Before adding results, check that each assigned ID appears exactly once. Request any missing weeks and resolve duplicate replies for the same assignment before counting them. A plausible total can survive both a missing report and a duplicated retry. [Replay of all 106 missing and duplicate reports](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/does-a-correct-total-prove-that-every-weekly-worker-reported)
