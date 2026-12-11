@@ -58,3 +58,18 @@ class MonthlyTotalsTest(unittest.TestCase):
         self.assertEqual(self.call(duplicate, 1, raw=True).strip(), "Repeated report field: year")
         nested = "[" * 100000 + "]" * 100000
         self.assertEqual(self.call(nested, 1, raw=True).strip(), "Report JSON is nested too deeply")
+
+    def test_trusted_annual_total(self):
+        monthly = [calendar.monthrange(2013, m)[1] for m in range(1, 13)]
+        report = dict(year=2013, weekly=[7]*359, monthly=monthly, check=2, annual=365)
+        self.assertEqual(self.call(report, 0)["status"], "consistent")
+        self.assertEqual(self.call(dict(report, annual=364), 3)["status"], "inconsistent")
+        self.assertEqual(self.call(dict(report, check=3), 0)["repairs"],
+                         [{"report": "check", "observed": 3, "corrected": 2}])
+        monthly[0] += 1
+        self.assertEqual(self.call(report, 0)["repairs"],
+                         [{"report": "2013-01", "observed": 32, "corrected": 31}])
+        monthly[9] += 1
+        self.assertEqual(self.call(report, 3), {"status": "inconsistent", "repairs": []})
+        for value in (True, None, -1, 365.0):
+            self.call(dict(report, annual=value), 1)

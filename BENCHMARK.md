@@ -102392,6 +102392,8 @@ For EWR carrier 9E, add one scheduled flight to January and another to October w
 
 Across all 66 pairs of distinct months in each of the 70 flight series, the checker reported 4,501 inconsistent reports and 119 unique repairs. **All 119 proposed repairs failed the annual control.** This tests a specific failure mode in which two workers each overcount by one. The annual control detects the discrepancy but cannot locate the two months. Opposite errors can cancel in the annual sum. A coordinator using this check needs an annual count obtained independently of the suspect monthly replies.
 
+Supply the independent count in the optional JSON field `annual` to enforce it in `bench/check-monthly-totals.py`. The checker treats this count as trusted and filters each proposed repair against it. A repair to the January check leaves the annual sum unchanged. With the control supplied, all 4,620 simulated double overcounts below return `inconsistent` with an empty repair list.
+
 Run from the package root with the pinned flights CSV as the argument.
 
 ```python
@@ -102425,6 +102427,7 @@ for key, days in sorted(daily.items()):
         observed[b] += 1
         report = dict(year=2013, weekly=weekly, monthly=observed, check=sum(days[2:4]))
         result = diagnose(report)
+        assert diagnose({**report, "annual": annual}) == {"status": "inconsistent", "repairs": []}
         stats[result["status"]] += 1
         for repair in result["repairs"]:
             adjusted = sum(observed)

@@ -16,14 +16,18 @@ def counts(value, length, name):
 
 
 def diagnose(report):
-    if not isinstance(report, dict) or set(report) - {"year", "weekly", "monthly", "check"}:
-        raise ValueError("Expected year, weekly, monthly and optionally check")
+    if not isinstance(report, dict) or set(report) - {"year", "weekly", "monthly", "check", "annual"}:
+        raise ValueError("Expected year, weekly, monthly and optional check or annual totals")
     year = report.get("year")
     if type(year) is not int or not 1 <= year <= 9999:
         raise ValueError("Expected a calendar year between 1 and 9999")
     bounds = [0, *accumulate(calendar.monthrange(year, m)[1] for m in range(1, 13))]
     weekly = counts(report.get("weekly"), bounds[-1] - 6, "weekly")
     totals = counts(report.get("monthly"), 12, "monthly").copy()
+    monthly_sum = sum(totals)
+    annual = None
+    if "annual" in report:
+        annual = counts([report["annual"]], 1, "annual")[0]
     spans = list(zip(bounds, bounds[1:]))
     labels = [f"{year:04}-{m:02}" for m in range(1, 13)]
     if "check" in report:
@@ -63,6 +67,9 @@ def diagnose(report):
         if any(prefix[r+1] - prefix[r] < floors[r] for r in range(7)):
             continue
         delta = prefix[end] - prefix[start] - observed
+        # A repair to the January check leaves all twelve monthly totals intact.
+        if annual is not None and monthly_sum + (delta if suspect < 12 else 0) != annual:
+            continue
         if delta == 0:
             return {"status": "consistent", "repairs": []}
         repairs.append({"report": labels[suspect], "observed": totals[suspect],
