@@ -30,6 +30,23 @@ class RankedHandoffTest(unittest.TestCase):
         paper["qas"].clear()
         self.assertEqual(export("p", paper), b'["p",[]]\n')
 
+    def test_question_retry_preserves_original_evidence_choice(self):
+        export = survey["corroborated_review_packet"]
+        long = "shared passage " * 30
+        def answer(text):
+            return {"answer": {"evidence": [text]}}
+        def question(key, options):
+            return {"question_id": key, "question": key, "answers": [answer(t) for t in options]}
+        paper = {"full_text": [{"paragraphs": [long, "short"]}],
+                 "qas": [question("a", [long, long]), question("b", ["short", long]),
+                         question("c", ["short"])]}
+        self.assertEqual(json.loads(export("p", paper, ["b", "b"])),
+                         ["p", [["b", "b", [[1, 1, long]]]]])
+        self.assertEqual(export("p", paper, ["b", "a"]), export("p", paper))
+        for key in ["c", "foreign"]:
+            with self.assertRaisesRegex(ValueError, "not assigned"):
+                export("p", paper, ["a", key])
+
     def test_ranked_packet_caps_and_coordinates(self):
         packet = survey["ranked_passage_packet"]
         rows = {"p": {"full_text": [{"paragraphs": ["", "unrelated", "é cat", "cat "*80]}],

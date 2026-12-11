@@ -924,7 +924,7 @@ def reference_packets(question):
     return inline_text, indexed_text
 
 
-def corroborated_review_packet(paper_id, paper):
+def corroborated_review_packet(paper_id, paper, question_ids=None):
     """Export one evidence-review assignment using the smaller complete encoding."""
     def encode(value):
         return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
@@ -939,6 +939,7 @@ def corroborated_review_packet(paper_id, paper):
                 rows[text] = row
                 sizes[text] = width
 
+    requested = None if question_ids is None else set(question_ids)
     held = set()
     table = []
     slots = {}
@@ -957,6 +958,9 @@ def corroborated_review_packet(paper_id, paper):
         held.update(shared)
         chosen = min(options, key=lambda option: sum(sizes[t] for t in option - held))
         held.update(chosen)
+        # Earlier questions influence the original assignment even when only a later one is retried.
+        if requested is not None and question["question_id"] not in requested:
+            continue
         passages = sorted(rows[t] for t in shared | chosen)
         refs = []
         for passage in passages:
@@ -967,6 +971,10 @@ def corroborated_review_packet(paper_id, paper):
             refs.append(slots[text])
         inline.append([question["question_id"], question["question"], passages])
         indexed.append([question["question_id"], question["question"], refs])
+    if requested is not None:
+        missing = requested.difference(row[0] for row in inline)
+        if missing:
+            raise ValueError(f"Questions not assigned to {paper_id}: {', '.join(sorted(missing))}")
     return min(encode([paper_id, inline]), encode([paper_id, table, indexed]), key=len)
 
 
@@ -2537,8 +2545,8 @@ if __name__ == "__main__":
                                            args.review_passage_packet is not None or args.review_body_tokens or
                                            args.review_body_budget is not None or args.review_input_budget is not None):
         parser.error("--exclude-writer-answers requires a review assignment, passage or token-budget mode")
-    if args.review_question and args.review_passage_packet is None:
-        parser.error("--review-question requires --review-passage-packet")
+    if args.review_question and args.review_passage_packet is None and args.corroborated_review_packet is None:
+        parser.error("--review-question requires --review-passage-packet or --corroborated-review-packet")
     if args.review_depth is not None and (args.review_depth < 1 or
             (not args.shared_review_passages and args.review_passage_packet is None and args.paper_coverage is None)):
         parser.error("--review-depth needs a positive count and a review passage mode")
@@ -2694,7 +2702,10 @@ if __name__ == "__main__":
         pid = args.corroborated_review_packet
         if pid not in papers:
             parser.error(f"Unknown paper ID: {pid}")
-        packet = corroborated_review_packet(pid, papers[pid])
+        try:
+            packet = corroborated_review_packet(pid, papers[pid], args.review_question)
+        except ValueError as error:
+            parser.error(str(error))
         if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
             parser.error(f"Packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
         sys.stdout.buffer.write(packet)
