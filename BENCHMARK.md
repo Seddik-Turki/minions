@@ -99141,6 +99141,7 @@ Continue with the pinned `papers`, `Counter` and `line` above. For each question
 
 ```python
 metrics = Counter()
+assignment_pairs = []
 for pid, paper in papers.items():
     source = {}
     for s, section in enumerate(paper["full_text"], 1):
@@ -99176,6 +99177,7 @@ for pid, paper in papers.items():
         continue
     literal = line([pid, direct])
     encoded = line([pid, table, indexed])
+    assignment_pairs.append((pid, literal, encoded))
     paper_id, dictionary, assignments = json.loads(encoded)
     restored = [[qid, prompt, [dictionary[i] for i in refs]] for qid, prompt, refs in assignments]
     assert line([paper_id, restored]) == literal
@@ -99187,4 +99189,36 @@ for pid, paper in papers.items():
 print(metrics)
 assert metrics == dict(papers=384, questions=1002, rows=1391, distinct=1220, row_bytes=681157,
                        literal=887924, indexed=788044, smaller=105, equal=0, picked=785845)
+```
+### Does the smaller review assignment also use fewer input tokens?
+
+Choosing the smaller serialized packet for each paper selected the lower-token format on **all 384 papers** in this replay. Under `o200k_base`, that policy used **186,024 tokens** across 1,002 questions, a reduction of 21,683 tokens (10.4%) against always inlining the passages. Always sending a passage table took 187,648 tokens. The table won on 105 papers, and the inline form won on the other 279.
+
+This agreement is an empirical property of these packet pairs and tokenizer. Count each complete JSON body separately, including its final LF, so tokens cannot merge at packet boundaries. The totals measure assignment text only. They exclude provider framing, worker replies and host usage.
+
+Continue the preceding Python replay with `js-tiktoken@1.0.21` available to Node.
+
+```python
+import subprocess
+
+tokenizer = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const pairs = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(pairs.map(pair => pair.map(body => enc.encode(body).length))));"""
+data = [[a.decode(), b.decode()] for _, a, b in assignment_pairs]
+counts = json.loads(subprocess.run(["node", "-e", tokenizer], input=json.dumps(data).encode(),
+                                   stdout=subprocess.PIPE, check=True).stdout)
+assert len(counts) == len(assignment_pairs)
+tokens = Counter()
+differences = []
+for (pid, literal, indexed), (a, b) in zip(assignment_pairs, counts):
+    selected = b if len(indexed) < len(literal) else a
+    tokens.update(literal=a, indexed=b, by_bytes=selected, by_tokens=min(a,b),
+                  indexed_wins=int(b<a), ties=int(a==b))
+    if selected > min(a,b):
+        differences.append((pid, a, b, len(literal), len(indexed)))
+print(tokens, differences)
+assert tokens == dict(literal=207707, indexed=187648, by_bytes=186024, by_tokens=186024,
+                      indexed_wins=105, ties=0)
+assert differences == []
 ```
