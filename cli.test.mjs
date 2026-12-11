@@ -289,6 +289,26 @@ test('a local session check verifies every route attempt and retains its local p
   assert.ok(!existsSync(path.join(dir,file)));
 });
 
+test('an exact runtime session check rejects fallback to another local worker',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-runtime-chat-check-');
+  const run=(args,input='')=>spawnSync(process.execPath,[bin,'session-check',...args],{cwd:dir,input,env,encoding:'utf8'});
+  assert.equal(run(['--runtime','unknown']).status,1);
+  const runtime='docker-model-runner';
+  const start=run(['--runtime',runtime]);
+  assert.equal(start.status,0,start.stderr);
+  assert.match(start.stdout,/onlyRoute:"docker-model-runner"/);
+  const [file]=await readdir(dir);
+  const marker=(await readFile(path.join(dir,file),'utf8')).split('\n')[1];
+  assert.ok(!start.stdout.includes(marker));
+  const attempt={delegationId:'test',turn:1,platform:runtime,model:'fixture',requests:2,tools:['read_file']};
+  const check=attempts=>run(['verify',file],JSON.stringify({delegationId:'test',turn:1,status:'completed',
+    served:{provider:attempts.at(-1).platform,model:'fixture'},answer:marker,sourceLines:[{file,line:2,text:marker}],attempts}));
+  assert.equal(check([{...attempt,platform:'ollama'}]).status,3);
+  assert.equal(check([{...attempt,platform:'ollama',error:'unavailable'},attempt]).status,3);
+  assert.equal(check([attempt]).status,0);
+  assert.ok(!existsSync(path.join(dir,file)));
+});
+
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
   const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,

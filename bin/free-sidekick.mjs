@@ -918,7 +918,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
-  free-sidekick session-check [--local | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
+  free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
@@ -964,14 +964,15 @@ const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, comman
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'session-check': {
-    const local = rest.length === 1 && rest[0] === '--local';
-    const heading = 'Minions workspace check';
-    if (!rest.length || local) {
-      const file = 'minions-session-' + (local ? 'local-' : '') + randomUUID() + '.txt';
-      try { writeFileSync(file, heading + (local ? ' (local only)\n' : '\n') + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
+    const selectedRoute = rest.length === 1 && rest[0] === '--local' ? 'local'
+      : rest.length === 2 && rest[0] === '--runtime' && isLocalRuntime(rest[1]) ? rest[1] : '';
+    const heading = route => 'Minions workspace check' + (route ? ' (' + route + ' only)' : '') + '\n';
+    if (!rest.length || selectedRoute) {
+      const file = 'minions-session-' + (selectedRoute ? selectedRoute + '-' : '') + randomUUID() + '.txt';
+      try { writeFileSync(file, heading(selectedRoute) + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
       catch { fail('Could not create the workspace check file in this directory.'); }
       console.log('Use the Minions delegate tool in this chat with files ["' + file + '"], ' +
-        (local ? 'onlyRoute:"local", ' : '') + 'compact:false and nativeFallback:false. ' +
+        (selectedRoute ? 'onlyRoute:' + JSON.stringify(selectedRoute) + ', ' : '') + 'compact:false and nativeFallback:false. ' +
         'Ask the worker to read the file, return the exact text on line 2, and cite ' + file + ':2 verbatim in the answer. ' +
         'Use only that synthetic file. Pass the full returned JSON receipt unchanged on stdin to the same Minions CLI ' +
         'with arguments session-check verify ' + file + ' from this project. Report the verification result. ' +
@@ -979,11 +980,11 @@ else switch (command) {
       break;
     }
     const [action, file] = rest;
-    if (rest.length !== 2 || action !== 'verify' ||
-        !/^minions-session-(?:local-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/.test(file) || process.stdin.isTTY)
-      fail('Usage: free-sidekick session-check [--local], or pipe a full delegate receipt to free-sidekick session-check verify FILE');
-    const requireLocal = file.startsWith('minions-session-local-');
-    const prefix = heading + (requireLocal ? ' (local only)\n' : '\n');
+    const name = /^minions-session-(?:([a-z][a-z-]*)-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/.exec(file ?? '');
+    const route = name?.[1] ?? '';
+    if (rest.length !== 2 || action !== 'verify' || !name || (route && route !== 'local' && !isLocalRuntime(route)) || process.stdin.isTTY)
+      fail('Usage: free-sidekick session-check [--local | --runtime ID], or pipe a full delegate receipt to free-sidekick session-check verify FILE');
+    const prefix = heading(route);
     let marker;
     try {
       const stat = lstatSync(file);
@@ -998,8 +999,8 @@ else switch (command) {
     try { result = JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
     catch { fail('Expected the full delegate receipt as JSON on stdin.'); }
     const last = Array.isArray(result?.attempts) && result.attempts.at(-1);
-    const routesMatch = !requireLocal || (Array.isArray(result?.attempts) && result.attempts.length > 0 &&
-      result.attempts.every(attempt => isLocalRuntime(attempt?.platform)));
+    const routesMatch = !route || (Array.isArray(result?.attempts) && result.attempts.length > 0 &&
+      result.attempts.every(attempt => route === 'local' ? isLocalRuntime(attempt?.platform) : attempt?.platform === route));
     const {verifiedProbe} = await import('../worker.mjs');
     const verified = routesMatch && typeof result?.delegationId === 'string' && result.delegationId.length > 0 &&
       Number.isSafeInteger(result.turn) && result.turn > 0 && last?.turn === result.turn &&
@@ -1009,10 +1010,10 @@ else switch (command) {
       Array.isArray(result.sourceLines) && result.sourceLines.some(row => row?.file === file && row.line === 2 && row.text === marker);
     if (!verified) {
       let nextCheck = 'Check the serving attempt, worker read, and exact line 2 from this workspace.';
-      if (requireLocal && result?.onlyRoute === 'local' && result.status === 'unavailable' && result.reasonCode === 'route_disabled')
-        nextCheck = 'Start a supported local runtime, run free-sidekick connect local, then restart the Minions MCP server and retry this challenge.';
+      if (route && result?.onlyRoute === route && result.status === 'unavailable' && result.reasonCode === 'route_disabled')
+        nextCheck = 'Start a supported local runtime, run free-sidekick connect local' + (route === 'local' ? '' : ' --runtime ' + route) + ', then restart the Minions MCP server and retry this challenge.';
       else if (!routesMatch)
-        nextCheck = 'Repeat the delegation with onlyRoute set to local and check every attempt in the full receipt.';
+        nextCheck = 'Repeat the delegation with onlyRoute set to ' + route + ' and check every attempt in the full receipt.';
       console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck}));
       process.exitCode = 3;
       break;

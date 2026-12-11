@@ -43,6 +43,8 @@ If you installed from a checkout, use `node "/path/to/minions/bin/free-sidekick.
 
 To check a local worker, run `free-sidekick session-check --local`. Its prompt sets `onlyRoute` to `local`. The verifier checks every recorded attempt, so a hosted attempt followed by a successful local read leaves the challenge unverified.
 
+If you need to verify a particular runtime, use `free-sidekick session-check --runtime docker-model-runner` (also accepts `ollama`, `lmstudio`, or `llamacpp`). Paste its prompt in the host chat. Every recorded worker attempt must use the selected runtime for this challenge to pass.
+
 A verified result names the serving provider and model and removes the temporary file. A mismatched receipt exits with code 3 and leaves the file available for a retry. If you abandon the check, remove the named file. This checks the receipt supplied by the host against this workspace. Use the host’s tool activity to confirm which chat made the call.
 
 ### Check what Codex can see
