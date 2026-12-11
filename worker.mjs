@@ -1105,10 +1105,12 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
-  const notConnected=id=>localSetupErrors[id] ?? 'Select a model with free-sidekick local use <model> --runtime '+id+'.';
+  const notConnected=id=>localSetupErrors[id]
+    ? localSetupErrors[id]+' List installed models with free-sidekick local list --runtime '+id+', then run free-sidekick connect local --runtime '+id+' --model <installed-model>.'
+    : 'Run free-sidekick connect local --runtime '+id+' to find a working model.';
   if(isLocalRuntime(onlyRoute) && !endpoints[onlyRoute]) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason:notConnected(onlyRoute),attempts:[]};
   if(localOnly && !routes.some(route=>route.tier==='local')) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',
-    reason:'No local runtime is connected. '+(localRuntimeIds.filter(id=>process.env[localRuntimes[id].modelEnv]).map(id=>localRuntimes[id].label+': '+notConnected(id)).join(' ') || 'Select one with free-sidekick local use <model> --runtime ollama|lmstudio|llamacpp.'),attempts:[]};
+    reason:'No local runtime is connected. '+(localRuntimeIds.filter(id=>process.env[localRuntimes[id].modelEnv]).map(id=>localRuntimes[id].label+': '+notConnected(id)).join(' ') || 'Run free-sidekick connect local to find a working model.'),attempts:[]};
   if(onlyRoute!==undefined && !localOnly && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
   if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))

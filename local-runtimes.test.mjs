@@ -153,6 +153,8 @@ test('a model the runtime does not list is not registered at all', async t => {
   assert.match(worker.localSetupErrors.llamacpp, /does not list model fixture-model/);
   const result = await worker.delegate({...ask, onlyRoute: 'llamacpp'});
   assert.equal(result.reasonCode, 'route_disabled');
+  assert.match(result.reason, /does not list model fixture-model/);
+  assert.match(result.reason, /local list --runtime llamacpp.*connect local --runtime llamacpp --model <installed-model>/);
   assert.equal(fixture.chats().length, 0);
 });
 
@@ -230,10 +232,10 @@ test('onlyRoute local explains when no local runtime is connected, without any r
   const result = await worker.delegate({...ask, onlyRoute: 'local'});
   assert.equal(result.status, 'unavailable');
   assert.equal(result.reasonCode, 'route_disabled');
-  assert.match(result.reason, /No local runtime is connected.*--runtime ollama\|lmstudio\|llamacpp/);
+  assert.match(result.reason, /No local runtime is connected\. Run free-sidekick connect local to find a working model\./);
   assert.deepEqual(hosted, []);
   const unselected = await worker.delegate({...ask, onlyRoute: 'llamacpp'});
-  assert.match(unselected.reason, /free-sidekick local use <model> --runtime llamacpp/);
+  assert.match(unselected.reason, /free-sidekick connect local --runtime llamacpp/);
 });
 
 // ---- CLI and MCP entry points ----
