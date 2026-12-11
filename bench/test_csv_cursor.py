@@ -33,6 +33,16 @@ class CursorTest(unittest.TestCase):
         self.assertEqual(result, [["2025-01-01", -1], ["2025-01-02", 1]])
         self.assertEqual(cursor["daily_corrections"](StringIO(rows), "old", "id", "old"), [])
 
+    def test_grouped_corrections_preserve_opposing_changes(self):
+        rows = ("id,old,new,g\na,2025-01-01T00:00:00Z,2025-01-02T00:00:00Z,007\n"
+                "b,2025-01-02T00:00:00Z,2025-01-01T00:00:00Z,\n")
+        corrections = cursor["daily_corrections"]
+        self.assertEqual(corrections(StringIO(rows), "old", "id", "new"), [])
+        self.assertEqual(corrections(StringIO(rows), "old", "id", "new", "g"),
+                         [("2025-01-01", {"": 1, "007": -1}), ("2025-01-02", {"": -1, "007": 1})])
+        with self.assertRaisesRegex(ValueError, "exactly one column"):
+            corrections(StringIO(rows), "old", "id", "new", "missing")
+
     def test_weekly_routes_use_utc_and_preserve_empty_weeks(self):
         rows = ("id,t,owner\na,2025-01-06T00:30:00+01:00,2024-01-01T00:00:00Z\n"
                 "b,2025-01-05T23:59:00Z,2024-01-01T00:00:00Z\n"

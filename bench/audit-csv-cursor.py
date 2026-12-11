@@ -63,16 +63,17 @@ def whole_group_plan(times, page_size):
             "pages": None if oversized else pages + int(used > 0)}
 
 
-def records(source, time_column, id_column, partition_time_column):
+def grouped_records(source, time_column, id_column, partition_time_column, group_column):
     reader = csv.reader(source, strict=True)
     header = next(reader, [])
-    for name in (time_column, id_column, partition_time_column):
+    for name in (time_column, id_column, partition_time_column, group_column):
         if name is None:
             continue
         if header.count(name) != 1:
             raise ValueError(f"Expected exactly one column named {name!r}")
     time_index, id_index = header.index(time_column), header.index(id_column)
     partition_index = header.index(partition_time_column) if partition_time_column is not None else None
+    group_index = header.index(group_column) if group_column is not None else None
     seen = set()
     for row in reader:
         if not row:
@@ -85,15 +86,26 @@ def records(source, time_column, id_column, partition_time_column):
         stamp = utc_timestamp(raw, reader.line_num)
         owner = utc_timestamp(row[partition_index], reader.line_num).date() if partition_index is not None else None
         seen.add(key)
+        yield stamp, key, owner, row[group_index] if group_index is not None else None
+
+
+def records(source, time_column, id_column, partition_time_column):
+    for stamp, key, owner, _ in grouped_records(source, time_column, id_column, partition_time_column, None):
         yield stamp, key, owner
 
 
-def daily_corrections(source, time_column, id_column, destination_column):
+def daily_corrections(source, time_column, id_column, destination_column, group_column=None):
     counts = Counter()
-    for stamp, _, destination in records(source, time_column, id_column, destination_column):
-        counts[stamp.date()] -= 1
-        counts[destination] += 1
-    return [[day.isoformat(), change] for day, change in sorted(counts.items()) if change]
+    for stamp, _, destination, group in grouped_records(source, time_column, id_column, destination_column, group_column):
+        counts[stamp.date(), group] -= 1
+        counts[destination, group] += 1
+    changed = defaultdict(dict)
+    for (day, group), delta in sorted(counts.items()):
+        if delta:
+            changed[day.isoformat()][group] = delta
+    if group_column is None:
+        return [[day, groups[None]] for day, groups in changed.items()]
+    return list(changed.items())
 
 
 def weekly_routes(source, time_column, id_column, partition_column, first_sunday, weeks):
@@ -177,7 +189,11 @@ if __name__ == "__main__":
     exports.add_argument("--weekly-routes", nargs=2, metavar=("FIRST_SUNDAY", "WEEKS"),
                         help="export a packed occurrence-date routing packet for the given update weeks")
     parser.add_argument("--expect-csv-sha256", metavar="HEX", help="verify the exact CSV bytes before parsing")
+    parser.add_argument("--group-column", metavar="COLUMN",
+                        help="break down daily corrections by the literal CSV value, including empty values")
     args = parser.parse_args()
+    if args.group_column is not None and not args.daily_corrections:
+        parser.error("--group-column requires --daily-corrections")
     if args.weekly_routes or args.daily_corrections:
         if not args.partition_time_column or args.page_size is not None or args.list_skipped or args.whole_groups:
             option = "--weekly-routes" if args.weekly_routes else "--daily-corrections"
@@ -187,7 +203,8 @@ if __name__ == "__main__":
     try:
         with open_snapshot(args.csv_file, args.expect_csv_sha256) as source:
             if args.daily_corrections:
-                report = daily_corrections(source, args.time_column, args.id_column, args.partition_time_column)
+                report = daily_corrections(source, args.time_column, args.id_column, args.partition_time_column,
+                                           args.group_column)
             elif args.weekly_routes:
                 start, count = args.weekly_routes
                 report = weekly_routes(source, args.time_column, args.id_column, args.partition_time_column,

@@ -102383,3 +102383,5 @@ assert (len(by_day), sum(map(len, by_day.values())), len(hidden), len(mixed)) ==
 assert by_day["2024-04-02"] == {"ak": -1, "us": 11}
 assert (len(flat), len(grouped)) == (13613, 13503)
 ```
+
+To export the grouped reply with the CSV checker, add `--group-column net` to the pinned `--daily-corrections` command above. The output preserves group values as literal strings, including leading zeros and empty cells. A day appears whenever any group changes, even when its overall delta is zero.
