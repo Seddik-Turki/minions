@@ -98360,3 +98360,68 @@ assert counts == dict(definitions=6942,references=3672,questions=1451,smallerPap
                       smallerPackets=992,fullBytes=5882823,wireBytes=3747630)
 assert stripedBytes == {2:4891887,4:5672712,8:5877469}
 ```
+
+### How many passage cache entries recover most of the token savings?
+
+Across the same 416 QASPER papers, sending the first ranked evidence packet for each question in full took 1,223,304 o200k_base tokens. Replacing a previously delivered passage with its section and paragraph coordinates reduced that to 797,325 tokens when the worker retained all passages for the current paper (34.8% fewer). A 16-entry least-recently-used cache captured 91.6% of that reduction. At 32 entries, only 111 tokens separated it from unlimited retention. These capacities count passages; longer passages require more memory per entry.
+
+| Cache entries per paper | References | Evidence-body tokens | Questions with fewer tokens |
+|---:|---:|---:|---:|
+| 0 | 0 | 1,223,304 | 0 |
+| 4 | 373 | 1,159,179 | 305 |
+| 8 | 1,733 | 989,719 | 832 |
+| 16 | 3,264 | 833,182 | 987 |
+| 32 | 3,670 | 797,436 | 992 |
+| Unlimited | 3,672 | 797,325 | 992 |
+
+Each cache hit or full definition refreshes that passage's recency immediately, including within a packet. The sender and receiver must process the same ordered rows and agree on eviction. Each question's reply is encoded separately, including every coordinate reference and final newline. These counts describe serialized evidence bodies. They do not include a cache-repair exchange, model prompt history, answer generation, or provider billing.
+
+Continue with `papers` and `packet` from the preceding replay, with `js-tiktoken@1.0.21` available to Node.
+
+```python
+import subprocess
+
+bodies = []
+for paper_id,paper in papers.items():
+    bodies.append([packet({paper_id:paper},q["question_id"],4096).decode("utf8") for q in paper["qas"]])
+counter = r"""
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const papers = JSON.parse(fs.readFileSync(0,'utf8'));
+const memo = new Map();
+function tokens(body) {
+  if (!memo.has(body)) memo.set(body, enc.encode(body).length);
+  return memo.get(body);
+}
+const totals = [];
+for (const slots of [0,4,8,16,32,Infinity]) {
+  let total=0, references=0, smaller=0, larger=0;
+  for (const questions of papers) {
+    const cache = new Map();
+    for (const body of questions) {
+      let wire = '';
+      for (const line of body.split('\n')) {
+        if (!line) continue;
+        const [s,p,text] = JSON.parse(line), key = JSON.stringify([s,p]);
+        if (cache.has(key)) {
+          if (cache.get(key) !== text) throw Error('same coordinate changed');
+          wire += key+'\n';
+          references++;
+        } else wire += line+'\n';
+        cache.delete(key);
+        cache.set(key,text);
+        if (cache.size > slots) cache.delete(cache.keys().next().value);
+      }
+      const used=tokens(wire), original=tokens(body);
+      total+=used; smaller+=used<original; larger+=used>original;
+    }
+  }
+  totals.push([slots===Infinity?'all':slots,references,total,smaller,larger]);
+}
+console.log(JSON.stringify(totals));
+"""
+measured = json.loads(subprocess.check_output(["node","-e",counter],input=json.dumps(bodies).encode()))
+print(measured)
+assert measured == [[0,0,1223304,0,0],[4,373,1159179,305,0],[8,1733,989719,832,0],
+                    [16,3264,833182,987,0],[32,3670,797436,992,0],["all",3672,797325,992,0]]
+```
