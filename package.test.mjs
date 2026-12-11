@@ -110,6 +110,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const registrations=[claudeRegistration,exported,hermesEntry,openclawConfig.mcp.servers['free-sidekick']];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
+      assert.ok(toml.includes('startup_timeout_sec = '+(process.platform==='win32'?90:30)));
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});
     }
     for(const {command,args} of registrations) {

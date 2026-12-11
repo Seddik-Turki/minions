@@ -68,6 +68,7 @@ function saveSetting(name, value) {
   atomicWrite(settingsFile(), JSON.stringify(settings, null, 2) + '\n');
 }
 const isWindows = process.platform === 'win32';
+const windowsKeyReadTimeoutMs = 60000;
 const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 function parseArgs(argv, allowedFlags) {
@@ -141,10 +142,12 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     }
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 20000, windowsHide: true});
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: windowsKeyReadTimeoutMs, windowsHide: true});
     if (result.status !== 0) {
       const outcome = result.error?.code ?? result.signal ?? ('exit ' + result.status);
-      console.error('free-sidekick: could not decrypt saved keys for this Windows user (' + outcome + ').');
+      console.error(outcome === 'ETIMEDOUT'
+        ? 'free-sidekick: Windows PowerShell timed out while reading saved keys. Retry the command.'
+        : 'free-sidekick: could not decrypt saved keys for this Windows user (' + outcome + ').');
       return;
     }
     try {
@@ -511,7 +514,7 @@ function codexConfigText(file, server) {
     `command = ${toml(server.command)}`,
     `args = [${server.args.map(toml).join(', ')}]`,
     `env_vars = [${forwardedVariables.map(toml).join(', ')}]`,
-    'startup_timeout_sec = 30',
+    'startup_timeout_sec = ' + (isWindows ? windowsKeyReadTimeoutMs / 1000 + 30 : 30),
     'tool_timeout_sec = 360',
     '# free-sidekick:end'];
   // Keep Windows line endings where the file already uses them.
