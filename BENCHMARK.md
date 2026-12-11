@@ -55733,6 +55733,46 @@ assert {p for p, n in lower.items() if n == 4} == {"subprocess.pyi", "tkinter/__
 assert sum(n * sizes[p] for p, n in lower.items()) == 3038086
 ```
 
+#### Can the same minimum-byte assignment avoid overloading one review worker?
+
+On the eight configurations called `cheap` above, choosing the first eligible minimum-size target subset for each file gave the first worker 1,300,275 bytes. An alternative assignment brought the busiest worker down to **380,115 bytes**, with the lightest at 379,621. Both plans used 190 file opens and read 3,038,086 bytes. Dividing that total among eight workers gives a lower bound of 379,761 bytes for the busiest worker. The observed peak is within 354 bytes of optimal for this matrix.
+
+For each file, list every minimum-size subset that covers its declarations. If a worker occurs in every such subset, reserve that file's bytes against its load immediately. Then place the files largest first, choosing the subset that gives the smallest sorted vector of worker loads, compared from busiest to lightest. Ties follow the original target order. This accounts for work a worker must eventually receive before filling its remaining capacity. The measured loads count raw input bytes. They do not measure review duration.
+
+Continue the selective file-dispatch replay:
+
+```python
+choices = {}
+for path, wanted in locations_by_file.items():
+    choices[path] = [c for c in combinations(cheap, len(assignments[path]))
+                     if wanted <= set.union(*(eligible[t] for t in c))]
+
+def bytes_by_worker(mapping):
+    return {t: sum(sizes[p] for p, workers in mapping.items() if t in workers) for t in cheap}
+
+forced = {p: set.intersection(*map(set, alternatives)) for p, alternatives in choices.items()}
+loads = bytes_by_worker(forced)
+balanced = {}
+for path in sorted(choices, key=lambda p: (-sizes[p], p)):
+    def score(c):
+        return sorted((loads[t] + sizes[path] * (t in c and t not in forced[path])
+                       for t in cheap), reverse=True)
+    picked = min(choices[path], key=score)
+    balanced[path] = picked
+    for t in set(picked) - forced[path]:
+        loads[t] += sizes[path]
+assert loads == bytes_by_worker(balanced)
+print("first", list(bytes_by_worker(assignments).values()))
+print("balanced", list(loads.values()))
+print("forced", list(bytes_by_worker(forced).values()))
+print("mean ceiling", (sum(loads.values()) + len(loads) - 1) // len(loads))
+assert max(bytes_by_worker(assignments).values()) == 1300275
+assert (min(loads.values()), max(loads.values()), sum(loads.values())) == (379621, 380115, 3038086)
+assert sum(map(len, balanced.values())) == 190
+for path, workers in balanced.items():
+    assert locations_by_file[path] <= set.union(*(eligible[t] for t in workers))
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
