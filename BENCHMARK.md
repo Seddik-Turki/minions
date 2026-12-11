@@ -93990,7 +93990,7 @@ for provider, model, host in rows:
     if host:
         choices[host].add(model)
 
-def assign(limit):
+def assign(limit, choices=choices):
     # A slot can receive one model. Each model may appear in only one slot.
     assigned = {}
     def place(slot, seen):
@@ -94025,6 +94025,29 @@ def assign(limit):
     return len(slots), len(assigned)
 
 assert [assign(k) for k in (1, 2, 3)] == [(54, 54), (95, 88), (124, 111)]
+```
+
+#### Which shortlist entries point back to the machine running the probe?
+
+One of the 54 hostname values is `127.0.0.1`. Atomic Chat, LM Studio and Lynkr list seven exact model keys there. None appears on another published hostname in this receipt. A cloud discovery job cannot use a loopback address to reach the operator’s local installation. Excluding those entries leaves **53 hostname values and 173 keys**. That filter alone does not verify public reachability.
+
+For these 173 keys, the least per-host probe cap that permits full coverage is **19**. There are 132 keys with just one listed hostname, including 19 that require `api.kilo.ai`. Those 19 establish the lower bound. The assignment replay reaches all 173 at that cap; a cap of 18 covers at most 172. Caps of one, two and three cover 53, 86 and 108, respectively.
+
+Continue the probe panel replay:
+
+```python
+nonlocal_hosts = {host: keys for host, keys in choices.items() if host != "127.0.0.1"}
+by_key = defaultdict(set)
+for host, keys in nonlocal_hosts.items():
+    for key in keys:
+        by_key[key].add(host)
+exclusive = Counter(next(iter(hosts)) for hosts in by_key.values() if len(hosts) == 1)
+print(len(nonlocal_hosts), len(by_key), sum(exclusive.values()), exclusive.most_common(1))
+print([assign(k, nonlocal_hosts)[1] for k in (1, 2, 3, 18, 19)])
+assert choices["127.0.0.1"].isdisjoint(by_key) and len(choices["127.0.0.1"]) == 7
+assert (len(nonlocal_hosts), len(by_key), sum(exclusive.values())) == (53, 173, 132)
+assert exclusive["api.kilo.ai"] == 19
+assert [assign(k, nonlocal_hosts)[1] for k in (1, 2, 3, 18, 19)] == [53, 86, 108, 172, 173]
 ```
 
 #### Which missing endpoint limits would establish a fallback reviewer pair?
