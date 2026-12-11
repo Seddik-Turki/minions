@@ -30,3 +30,13 @@ class ReviewBitmapTest(unittest.TestCase):
         for invalid in ([True], ["bad"], self.roster * 2):
             with self.assertRaises(ValueError):
                 encode(invalid, "lint/v1", [])
+
+    def test_missing_across_workers(self):
+        a = encode(self.roster, "v1", self.roster[:4])
+        b = encode(self.roster, "v1", self.roster[2:7])
+        target = self.roster[1:] + ["f" * 64]
+        for packets in ([a, b], [b, a, b]):
+            self.assertEqual(codec["missing"](self.roster, "v1", target[::-1], packets), target[6:])
+        self.assertEqual(codec["missing"](self.roster, "v1", target, []), target)
+        with self.assertRaises(ValueError):
+            codec["missing"](self.roster, "v1", [], [a, encode(self.roster, "v2", [])])

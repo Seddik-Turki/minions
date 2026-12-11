@@ -89960,3 +89960,40 @@ for retained in (set(), set(old), set(common[::2])):
     assert len(wire) == 460
     assert len(wire) + sum(len(new[k]) for k in needed) == {0: 533238, 2318: 13278, 1152: 285616}[len(retained)]
 ```
+
+#### Which target examples still need review when a worker goes offline?
+
+Run `python bench/review-cache-bitmap.py missing OLD-KEYS.json TARGET-KEYS.json --scope S --packet A.json --packet B.json`. Supply one scoped bitmap from each available worker. The result lists target digests absent from every supplied cache in sorted order. Duplicate announcements are harmless. With no packets every target digest is returned. A mismatched roster or scope anywhere in the input fails the entire command before it emits a queue. Worker reports should describe the current available caches.
+
+Assign the 2,318 old Python manual example digests to eight workers by first digest byte modulo eight. Compare one retained review per digest with copying each review to the next worker on a ring. The 16 genuinely new bodies in the target always need 12,818 bytes. The table measures missing target body bytes alone; add 460 bytes per live announcement. It excludes replication traffic, stored reviews, framing and result delivery.
+
+| Offline workers | Outages tested | Missing bytes, one copy | Missing bytes, two copies | Two-copy outages with all prior reviews available |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 1 | 12,818 | 12,818 | 1 |
+| 1 | 8 | 73,240–83,973 | 12,818 | 8 |
+| 2 | 28 | 134,961–152,589 | 12,818–83,973 | 20 |
+
+The eight adjacent pairs of offline workers each lose an entire primary shard when both copies disappear. Every other pair preserves every prior review. Across all 256 availability masks for each layout, decoding the announcements produced the same target queue as comparing the full worker key sets directly. Continue the shared-inventory replay:
+
+```python
+from itertools import combinations
+roster = [k.hex() for k in old]
+target = [k.hex() for k in new]
+size = {k.hex(): len(body) for k, body in new.items()}
+primary = [set() for _ in range(8)]
+for key in old:
+    primary[key[0] % 8].add(key.hex())
+for copies in (1, 2):
+    held = [primary[i] if copies == 1 else primary[i] | primary[(i-1) % 8] for i in range(8)]
+    packets = [codec["encode"](roster, scope, sorted(cache)) for cache in held]
+    for offline_count in range(9):
+        costs = []
+        for offline in combinations(range(8), offline_count):
+            live = [i for i in range(8) if i not in offline]
+            actual = codec["missing"](roster, scope, target, [packets[i] for i in live])
+            expected = sorted(set(target).difference(*(held[i] for i in live)))
+            assert actual == expected
+            costs.append(sum(size[k] for k in actual))
+        if offline_count <= 2:
+            print(copies, offline_count, len(costs), min(costs), max(costs), costs.count(12818))
+```

@@ -35,30 +35,55 @@ def encode(inventory, scope, available):
     return [identity(roster, scope), base64.b64encode(mask).decode("ascii")]
 
 
-def decode(inventory, scope, packet):
-    roster = keys(inventory)
-    if not isinstance(packet, list) or len(packet) != 2 or packet[0] != identity(roster, scope):
+def read_mask(packet, expected_id, count):
+    if not isinstance(packet, list) or len(packet) != 2 or packet[0] != expected_id:
         raise ValueError("Review scope or inventory digest differs")
     if not isinstance(packet[1], str):
         raise ValueError("Expected a Base64 bitmap")
     mask = base64.b64decode(packet[1], validate=True)
-    if len(mask) != (len(roster) + 7) // 8 or (len(roster) % 8 and mask[-1] >> (len(roster) % 8)):
+    if len(mask) != (count + 7) // 8 or (count % 8 and mask[-1] >> (count % 8)):
         raise ValueError("Invalid bitmap length or padding bits")
+    return mask
+
+
+def decode(inventory, scope, packet):
+    roster = keys(inventory)
+    mask = read_mask(packet, identity(roster, scope), len(roster))
     return [k for i, k in enumerate(roster) if mask[i // 8] & (1 << (i % 8))]
+
+
+def missing(inventory, scope, target, packets):
+    roster = keys(inventory)
+    target = keys(target)
+    expected_id = identity(roster, scope)
+    covered = bytearray((len(roster) + 7) // 8)
+    for packet in packets:
+        for i, value in enumerate(read_mask(packet, expected_id, len(roster))):
+            covered[i] |= value
+    available = {k for i, k in enumerate(roster) if covered[i // 8] & (1 << (i % 8))}
+    return [k for k in target if k not in available]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["encode", "decode"])
+    parser.add_argument("mode", choices=["encode", "decode", "missing"])
     parser.add_argument("inventory", type=Path, help="JSON array of shared SHA-256 content keys")
-    parser.add_argument("input", type=Path, help="JSON array of cached keys, or the encoded packet")
+    parser.add_argument("input", type=Path, help="cached keys (encode), announcement (decode), or target keys (missing)")
     parser.add_argument("--scope", required=True, help="shared review definition and version")
+    parser.add_argument("--packet", type=Path, action="append", default=[],
+                        help="worker announcement for missing mode; repeat for each available worker")
     args = parser.parse_args()
+    if args.packet and args.mode != "missing":
+        parser.error("--packet requires missing mode")
     try:
         inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
         value = json.loads(args.input.read_text(encoding="utf-8-sig"))
-        action = encode if args.mode == "encode" else decode
-        result = action(inventory, args.scope, value)
+        if args.mode == "missing":
+            packets = (json.loads(path.read_text(encoding="utf-8-sig")) for path in args.packet)
+            result = missing(inventory, args.scope, value, packets)
+        else:
+            action = encode if args.mode == "encode" else decode
+            result = action(inventory, args.scope, value)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     sys.stdout.buffer.write((json.dumps(result, separators=(",", ":")) + "\n").encode())
