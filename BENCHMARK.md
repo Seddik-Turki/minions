@@ -91965,3 +91965,71 @@ for task, (qid, key, column) in zip(tasks, reply):
     assert value == questions["augmented", qid][2]
     print(qid, key, column, value)
 ```
+
+#### Can a worker reopen a USGS event from its displayed local time?
+
+Suppose a dashboard displays the pinned USGS catalog in America/New_York for every event, regardless of epicenter. A worker returns the displayed time to identify a source row. Across 6,397 events, the choice of timestamp field matters even at millisecond precision. Here “ambiguous rows” counts every row whose displayed key occurs more than once. The date is always included.
+
+| Display precision | Distinct event times | Ambiguous event rows | Distinct update times | Ambiguous update rows |
+| --- | ---: | ---: | ---: | ---: |
+| Hour | 4,272 | 3,514 | 270 | 6,213 |
+| Minute | 6,342 | 110 | 399 | 6,124 |
+| Millisecond | 6,397 | 0 | 2,500 | 4,800 |
+
+Keeping the UTC offset changed none of those counts on this snapshot. Two actual event times fall in the repeated November hour, both before the clock turned back. A synthetic event exactly one hour after `us7000npng` would display the same local date and time down to the millisecond, with offset −05:00 instead of −04:00. The control is absent from the catalog. Preserve the event ID for row lookup and an offset-bearing timestamp for the instant. This also handles distinct events that share the exact update instant.
+
+Pass the pinned USGS CSV path as the replay's first argument. The replay loads New York's zone file from the Python package `tzdata==2025.2`.
+
+```python
+import csv, hashlib, io, sys
+from collections import defaultdict
+from datetime import datetime
+from importlib.resources import files
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+with files("tzdata.zoneinfo.America").joinpath("New_York").open("rb") as f:
+    zone = ZoneInfo.from_file(f)
+rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+assert len({r["id"] for r in rows}) == len(rows) == 6397
+expected = {"time": [(4272,3514), (6342,110), (6397,0)],
+            "updated": [(270,6213), (399,6124), (2500,4800)]}
+for field in ("time", "updated"):
+    observed = []
+    for width in ("hours", "minutes", "milliseconds"):
+        groups = defaultdict(list)
+        for row in rows:
+            local = datetime.fromisoformat(row[field].replace("Z", "+00:00")).astimezone(zone)
+            wall = local.replace(tzinfo=None).isoformat(timespec=width)
+            groups[wall].append((row["id"], local.strftime("%z"), row[field]))
+        flat = [group for group in groups.values() if len(group) > 1]
+        folded = {wall: g for wall, g in groups.items() if len({offset for _, offset, _ in g}) > 1}
+        aware = defaultdict(list)
+        for wall, group in groups.items():
+            for event, offset, instant in group:
+                aware[wall, offset].append(event)
+        print(field, width, len(groups), sum(map(len,flat)), len(folded),
+              len(aware), sum(len(g) for g in aware.values() if len(g)>1))
+
+        observed.append((len(groups), sum(map(len, flat))))
+        assert not folded and len(groups) == len(aware)
+    assert observed == expected[field]
+    ambiguous = []
+    for row in rows:
+        local = datetime.fromisoformat(row[field].replace("Z", "+00:00")).astimezone(zone)
+        if local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset():
+            ambiguous.append((row["id"], row[field], local.isoformat(), local.fold))
+    print("repeated hour", field, len(ambiguous), sum(row[3] for row in ambiguous), ambiguous[:2])
+print("UTC range", min(r["time"] for r in rows), max(r["time"] for r in rows))
+from datetime import timedelta
+first = next(r for r in rows if r["id"] == "us7000npng")
+early = datetime.fromisoformat(first["time"].replace("Z", "+00:00"))
+late = early + timedelta(hours=1)
+a, b = early.astimezone(zone), late.astimezone(zone)
+assert a.isoformat(timespec="milliseconds") == "2024-11-03T01:23:05.669-04:00"
+assert b.isoformat(timespec="milliseconds") == "2024-11-03T01:23:05.669-05:00"
+assert a.replace(tzinfo=None).isoformat() == b.replace(tzinfo=None).isoformat()
+assert not any(datetime.fromisoformat(row["time"].replace("Z", "+00:00")) == late for row in rows)
+```
