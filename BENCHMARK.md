@@ -85678,3 +85678,59 @@ with tempfile.TemporaryDirectory() as tmp:
             missing, = set(expected) - set(rows)
             print(version, order, missing)
 ```
+
+#### Does a bundled dependency's installation directory identify its manifest?
+
+In both npm 11.0.0 and 11.1.0, three of 209 bundled installation directories use a different name from the package declared inside. All three are explicit regular dependency aliases of `@isaacs/cliui`. For a dependency handoff, keep the requested alias and resolved archive path alongside the manifest's own name and version. The scoped name (for example `@isaacs/cliui`) is one installation name in this count.
+
+| Requested top-level installation | Manifest name and version there | Version at the top-level unaliased path | Manifest bytes identical? |
+| --- | --- | --- | --- |
+| string-width-cjs | string-width 4.2.3 | 4.2.3 | yes |
+| strip-ansi-cjs | strip-ansi 6.0.1 | 6.0.1 | yes |
+| wrap-ansi-cjs | wrap-ansi 7.0.0 | 8.1.0 | no |
+
+Dropping the alias suffix and reopening the top-level path gives a wrong source citation in all three cases. Two substitutions happen to return identical manifest bytes. The third would report version 8.1.0 where the requested installation has 7.0.0. The byte comparison covers only `package.json`. To reproduce, set `NPM_ARCHIVES` to the directory containing the two named tarballs:
+
+```python
+import hashlib, json, os, re, tarfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+pins = {"11.0.0": "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289", "11.1.0": "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"}
+for release, pin in pins.items():
+    archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{release}.tgz"
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+    counts = Counter()
+    by_name = defaultdict(list)
+    references = []
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            match = re.fullmatch(r"package/(?:.*?/)?node_modules/((?:@[^/]+/)?[^/]+)/package\.json", member.name)
+            if not match or not member.isfile():
+                continue
+            raw = tar.extractfile(member).read()
+            manifest = json.loads(raw)
+            slot = match[1]
+            declared = manifest["name"]
+            by_name[declared].append((slot, member.name, manifest["version"], raw))
+            for dep, spec in manifest.get("dependencies", {}).items():
+                if dep in {"string-width-cjs", "strip-ansi-cjs", "wrap-ansi-cjs"}:
+                    references.append((declared, dep, spec))
+            counts["installations"] += 1
+            if slot != declared:
+                counts["different"] += 1
+                print(slot, declared, manifest["version"], member.name)
+    assert counts == {"installations": 209, "different": 3}
+    assert sorted(references) == [
+        ("@isaacs/cliui", "string-width-cjs", "npm:string-width@^4.2.0"),
+        ("@isaacs/cliui", "strip-ansi-cjs", "npm:strip-ansi@^6.0.1"),
+        ("@isaacs/cliui", "wrap-ansi-cjs", "npm:wrap-ansi@^7.0.0")]
+    for name in ("string-width", "strip-ansi", "wrap-ansi"):
+        top = {slot: (version, raw) for slot, path, version, raw in by_name[name]
+               if path == f"package/node_modules/{slot}/package.json"}
+        plain, alias = top[name], top[name + "-cjs"]
+        print(release, name, alias[0], plain[0], alias[1] == plain[1])
+        assert (alias[1] == plain[1]) == (name != "wrap-ansi")
+        if name == "wrap-ansi":
+            assert (alias[0], plain[0]) == ("7.0.0", "8.1.0")
+```
