@@ -89335,3 +89335,69 @@ assert [(t["eligible"], t["orderedCalls"], t["calls"], t["orderedVisits"], t["vi
         for t in totals.values()] == [(928,2193,2098,56378,53466), (1409,2055,2023,60521,58168),
                                       (1450,1487,1487,52527,52292)]
 ```
+
+#### Can a coordinator avoid a second oversized reply without a size table?
+
+Try the whole three-citation array first. If it exceeds the cap, the batch reader returns its required byte count. Request the middle citation as a **one-element array**. Its byte count is available either from the successful capped stdout or from the same diagnostic. The exact size for the first and third records together is then `tripleBytes - middleArrayBytes + 1`. Both arrays have two brackets and a final LF; a triple has two comma-space separators and a pair has one. This identity requires the same archive, record format and serializer on every request.
+
+At a 2,048-byte cap, 629 of 1,451 first requests failed. The inferred pair fit on 458 retries. For the other 171 the coordinator went straight to separate lookups. Including the initial failures, this took **2,880 requests**, compared with 3,051 for always attempting the pair after the middle and 3,338 for fetching all three individually after a failed triple. All three policies deliver the same records that fit individually and identify the same 44 oversized citation occurrences. Counts stop there; fetching pages for those occurrences costs additional requests.
+
+| Array cap (bytes) | Failed triples | Remaining pairs that fit | Failed pair requests avoided | Total requests using size inference | Oversized singleton occurrences |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 1,375 | 384 | 991 | 5,192 | 688 |
+| 2,048 | 629 | 458 | 171 | 2,880 | 44 |
+| 4,096 | 38 | 36 | 2 | 1,529 | 1 |
+
+For paper `1611.06322` and positions `18 39 9`, the CLI reports 3,126 bytes for the triple and 1,783 for the middle array. The remaining pair fits exactly at 1,344 bytes, even when the middle record itself needs paging. A limit of 1,343 rejects that pair with empty stdout. Replay after the question-pairing setup:
+
+```python
+for cap in (1024, 2048, 4096):
+    totals = Counter()
+    for paper, rows, questions, ranked, _ in dispatch_inputs:
+        for positions in ranked:
+            records = survey["read_paper_positions"](papers, paper, list(map(str, positions)))
+            def request(indices):
+                payload = survey["passage_reply_bytes"]([records[i] for i in indices])
+                return len(payload), json.loads(payload) if len(payload) <= cap else None
+
+            full_size, reply = request([0, 1, 2])
+            totals["calls"] += 1
+            if reply is not None:
+                assert reply == records
+                continue
+            totals["failedTriples"] += 1
+            # Try the middle citation alone. Its exact size is visible on success or failure.
+            middle_size, middle = request([1])
+            totals["calls"] += 1
+            recovered = {}
+            oversized = set()
+            if middle is None:
+                oversized.add(1)
+            else:
+                recovered[1] = middle[0]
+            pair_size = full_size - middle_size + 1
+            assert pair_size == len(survey["passage_reply_bytes"]([records[0], records[2]]))
+            if pair_size <= cap:
+                _, pair = request([0, 2])
+                recovered[0], recovered[2] = pair
+                totals["calls"] += 1
+                totals["pairFits"] += 1
+            else:
+                totals["avoidedFailures"] += 1
+                for i in (0, 2):
+                    _, single = request([i])
+                    totals["calls"] += 1
+                    if single is None:
+                        oversized.add(i)
+                    else:
+                        recovered[i] = single[0]
+            expected = {i for i, row in enumerate(records) if len(survey["passage_reply_bytes"]([row])) > cap}
+            assert oversized == expected
+            assert [recovered[i] for i in range(3) if i not in oversized] == [
+                row for i, row in enumerate(records) if i not in expected]
+            totals["oversizedRows"] += len(oversized)
+    print(cap, dict(totals))
+    assert (totals["calls"], totals["pairFits"], totals["avoidedFailures"], totals["oversizedRows"]) == {
+        1024: (5192, 384, 991, 688), 2048: (2880, 458, 171, 44), 4096: (1529, 36, 2, 1)
+    }[cap]
+```
