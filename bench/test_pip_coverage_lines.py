@@ -37,6 +37,22 @@ class CoverageLinesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "single-line"):
             survey["fitted_span_body"]({**span, "end": "4:0"}, 4096)
 
+    def test_small_cap_does_not_serialize_the_entire_long_line(self):
+        from unittest.mock import patch
+
+        fit = survey["fitted_span_body"]
+        encode = survey["compact_json_line"]
+        span = {"version": "1", "member": "m.py", "start": "1:0", "end": "1:1000000",
+                "text": "x" * 1000000}
+        sizes = []
+        def measured(value):
+            sizes.append(len(value["text"]))
+            return encode(value)
+        with patch.dict(fit.__globals__, compact_json_line=measured):
+            result = fit(span, 256)
+        self.assertEqual(len(result), 256)
+        self.assertLessEqual(max(sizes), 256)
+
     def test_eol_span_returns_numeric_completion_target_on_every_page(self):
         from unittest.mock import patch
 

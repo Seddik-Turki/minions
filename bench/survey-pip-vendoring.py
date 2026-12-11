@@ -320,10 +320,12 @@ def fitted_span_body(span, limit):
     row, start = span["start"].split(":")
     if row != span["end"].split(":")[0]:
         raise ValueError("--fit-span requires a single-line source span")
-    body = compact_json_line(span)
-    if len(body) <= limit or not span["text"]:
-        return body
     text = span["text"]
+    # Each character needs at least one serialized byte, before the envelope.
+    if len(text) <= limit:
+        body = compact_json_line(span)
+        if len(body) <= limit or not text:
+            return body
     start = int(start)
 
     def prefix(size):
@@ -332,7 +334,7 @@ def fitted_span_body(span, limit):
         return compact_json_line({**span, "end": f"{row}:{end}", "text": value})
 
     # Both escaped text length and the end column's digit count are nondecreasing.
-    low, high = 1, min(len(text), limit + 1)
+    low, high = 1, min(len(text), limit)
     while low < high:
         middle = (low + high + 1) // 2
         if len(prefix(middle)) <= limit:
