@@ -1,5 +1,6 @@
 """List upstreams that can serve one task according to a saved Minions catalog."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 from itertools import combinations
 import json
@@ -71,22 +72,23 @@ def reviewer_pairs(report, list_all=False):
     result = {}
     for tier in ("documented", "possible"):
         routes = sorted((model, host) for model, limits in report.items() for host in limits[tier])
-        count = 0
+        by_model = Counter(model for model, _ in routes)
+        by_host = Counter(host for _, host in routes)
+        # Each route occurs once and lies in both its model and provider groups.
+        partners = [len(routes) - by_model[model] - by_host[host] + 1 for model, host in routes]
+        count = sum(partners) // 2
         example = None
-        pairs = []
-        for left, right in combinations(routes, 2):
-            if left[0] == right[0] or left[1] == right[1]:
-                continue
-            count += 1
-            if example is None or list_all:
-                pair = [{"model": model, "provider": host} for model, host in (left, right)]
-                if example is None:
-                    example = pair
-                if list_all:
-                    pairs.append(pair)
+        if count:
+            left = next(route for route, n in zip(routes, partners) if n)
+            right = next(route for route in routes if route[0] != left[0] and route[1] != left[1])
+            example = [{"model": model, "provider": host} for model, host in (left, right)]
         result[tier] = {"pairCount": count, "example": example}
         if list_all:
-            result[tier]["pairs"] = pairs
+            result[tier]["pairs"] = [
+                [{"model": model, "provider": host} for model, host in (left, right)]
+                for left, right in combinations(routes, 2)
+                if left[0] != right[0] and left[1] != right[1]
+            ]
     return result
 
 
