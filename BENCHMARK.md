@@ -87050,3 +87050,43 @@ assert (len(coordinate_sizes), max(coordinate_sizes)) == (20221, 21)
 assert sum(n for (_, text), n in repeats.items() if text and n > 1) == 173
 assert repeats["1912.00342", ""] == 72
 ```
+
+#### Does a paragraph's position in a worker's section reply equal its source ID?
+
+The QASPER `--section-passages` export skips 404 blank paragraphs and preserves the original one-based paragraph number on all 19,817 visible rows. Treating the row's displayed position as its source number misopens 625 citations across 122 sections in 49 papers. Of those, 227 point at a blank source paragraph and the other 398 point at different nonblank text. None of the shifted locations happens to contain the intended text. In the reverse direction, using the source number to index the filtered reply runs past the end in 227 cases.
+
+For example, in paper `1604.02038`, section 4 has 13 source paragraphs and 12 visible rows. The eighth visible row carries ID `1604.02038/S4P9`. To reopen it from the archive, use source paragraph 9. To retrieve it from the section reply, match the ID field. A worker reporting “paragraph 8” from the displayed list would direct the coordinator elsewhere.
+
+Continue the pinned QASPER replay from the repository root. This checks every exported row against the raw archive with the same exporter the CLI calls.
+
+```python
+import runpy
+from collections import Counter
+section_passages = runpy.run_path("bench/survey-qasper.py")["section_passages"]
+stats = Counter()
+affected = set()
+first = None
+for paper, record in sorted(papers.items()):
+    for s, section in enumerate(record["full_text"], 1):
+        source = section["paragraphs"]
+        packet = section_passages(papers, paper, f"S{s}")["paragraphs"]
+        expected = [(p,t) for p,t in enumerate(source,1) if t.strip()]
+        stats["hidden"] += len(source) - len(expected)
+        for visible, (row, (p,t)) in enumerate(zip(packet, expected, strict=True),1):
+            assert row == {"id": f"{paper}/S{s}P{p}", "text": t}
+            stats["visible"] += 1
+            if visible != p:
+                affected.add((paper,s))
+                stats["shifted"] += 1
+                stats["visible ordinal opens blank"] += not source[visible-1].strip()
+                stats["visible ordinal repeats same text"] += source[visible-1] == t
+                stats["source ordinal outside packet"] += p > len(packet)
+                if first is None:
+                    first = paper, s, visible, p, len(packet), len(source)
+print(stats, len(affected), len({paper for paper,s in affected}), first)
+assert stats == {"visible": 19817, "hidden": 404, "shifted": 625,
+                 "visible ordinal opens blank": 227, "visible ordinal repeats same text": 0,
+                 "source ordinal outside packet": 227}
+assert (len(affected), len({paper for paper,s in affected})) == (122,49)
+assert first == ("1604.02038",4,8,9,12,13)
+```
