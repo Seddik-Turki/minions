@@ -27,6 +27,16 @@ After setup, run `free-sidekick triage build.log` from your project to diagnose 
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
 
+### Check a file before an upgrade
+
+From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. For example, check a PodDisruptionBudget before upgrading to Kubernetes 1.25:
+
+```sh
+free-sidekick upgrade-check pdb.yaml "Kubernetes 1.25" "https://github.com/kubernetes/website/blob/8a1d8004bb13cdff2193739d6fe8fb1eab850c71/content/en/docs/reference/using-api/deprecation-guide.md#L137-L146"
+```
+
+The worker reviews the file and guide, explains a potential behavior change, and suggests what to check before rollout. The command prints a review only when the worker supplies matching quotes from both sources. Review those lines before applying a change. By default an eligible worker can read the file. Add `--local` to use a local model. Minions still fetches the public guide from GitHub.
+
 ### Ask your coding agent
 
 Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. For the tester build, open the tester setup link above and paste its branch-specific invitation instead.

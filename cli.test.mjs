@@ -186,6 +186,37 @@ async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
   return {workspace, child};
 }
 
+test('upgrade-check verifies every quoted line and requires both the local file and pinned guide',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-upgrade-');
+  await writeFile(path.join(dir,'config.yaml'),'version: legacy\nselector: {}\n');
+  const guide='https://github.com/example/project/blob/'+'a'.repeat(40)+'/migration.md#L2-L3';
+  const mock=path.join(dir,'worker.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
+    if(String(url)===process.env.TEST_GUIDE.replace('github.com','raw.githubusercontent.com').replace('/blob/','/').split('#')[0])
+      return new Response('Guide header\\nLegacy is removed.\\nEmpty selectors change meaning.\\n');
+    if(!String(url).includes('groq.com')) throw Error('unexpected URL');
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:process.env.TEST_REPORT} :
+      {role:'assistant',tool_calls:['config.yaml',process.env.TEST_GUIDE].map((file,i)=>({id:'r'+i,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}))};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+  };`);
+  const local={location:'config.yaml:1',quote:'version: legacy'};
+  const rule={location:guide+':2',quote:'Legacy is removed.'};
+  const run=(evidence,url=guide)=>spawnSync(process.execPath,[bin,'upgrade-check','config.yaml','v2',url],{cwd:dir,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_GUIDE:guide,
+      TEST_REPORT:JSON.stringify({finding:'Legacy setting',behaviorChange:'Selector may broaden',nextCheck:'Inspect selector',evidence}),
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
+  const good=run([local,rule]);
+  assert.equal(good.status,0,good.stderr);
+  assert.deepEqual(JSON.parse(good.stdout).sourceLines,[{file:'config.yaml',line:1,text:local.quote},{file:guide,line:2,text:rule.quote}]);
+  for(const evidence of [[local],[rule],[local,rule,{...rule,location:guide+':3'}],[local,{...rule,quote:'fabricated'}]]) {
+    const bad=run(evidence);
+    assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/matching quotes/);
+  }
+  const floating=run([local,rule],guide.replace('a'.repeat(40),'main'));
+  assert.equal(floating.status,1); assert.equal(floating.stdout,'');
+});
+
 test('CI triage requires a source-backed finding and prints the served model',async t=>{
   const {dir}=await ownedTempDir(t,'minions-triage-');
   await writeFile(path.join(dir,'build.log'),'setup\nERROR expected 2, got 3\nexit 1\n');
