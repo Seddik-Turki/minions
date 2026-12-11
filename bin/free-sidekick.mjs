@@ -787,7 +787,7 @@ async function openCodeState() {
 
 // ---------- Diagnostics ----------
 function setupLauncher() {
-  let script = path.relative(process.cwd(), path.join(packageRoot, 'bin', 'free-sidekick.mjs')).split(path.sep).join('/');
+  let script = path.relative(realpathSync.native(process.cwd()), realpathSync.native(binPath)).split(path.sep).join('/');
   if (script.startsWith('-')) script = './' + script;
   return 'node ' + shellArgument(script);
 }
