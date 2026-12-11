@@ -105283,3 +105283,43 @@ for m in (1,2,19,20,21):
             assert min(answers) == sorted(live+[59]*(j-1)+[q]*(m-j+1))[k-1]
             assert max(answers) == sorted(live+[q]*j+[61]*(m-j))[k-1]
 ```
+
+## What if a missing airport disappears from the percentile report entirely?
+
+Deleting the missing airport's row changes the population. Across the same 1,095 single-airport outages, the remaining exact counts gave 48 false passes and 41 false failures against the complete city's 60-minute target. An independent assignment CSV with columns `group,shard,observed` lets the checker reject all 1,095 incomplete reports. It also checks the observed count per shard, including zero-row assignments.
+
+Run `python bench/check-shard-p95.py summaries.csv --limit 60 --expect-roster assignments.csv`. Build the assignments from the coordinator's copy of the snapshot before collecting replies. To compute bounds during an outage, keep the absent shard's summary row with its assigned observed count and leave unavailable evidence cells blank. The roster check establishes identity and denominator agreement; a worker can still supply incorrect evidence for the correct assignment.
+
+Continue the preceding airport-outage replay in the same Python process.
+
+```python
+import io, runpy
+checker = runpy.run_path("bench/check-shard-p95.py")["check"]
+wrong_pass = wrong_fail = rejected = 0
+for day, airports in days.items():
+    expected = {("city", a):len(rows) for a,rows in airports.items()}
+    pooled = sorted(v for rows in airports.values() for v in rows)
+    truth = pooled[rank(len(pooled))-1] <= 60
+    for absent in airports:
+        stream = io.StringIO()
+        writer = csv.writer(stream)
+        writer.writerow(["group","shard","limit","observed","atOrBelow","localP95"])
+        for a, rows in airports.items():
+            if a != absent:
+                writer.writerow(["city",a,60,len(rows),sum(v <= 60 for v in rows),""])
+        stream.seek(0)
+        guessed = checker(stream,60)[0]["verdict"] == "pass"
+        wrong_pass += guessed and not truth
+        wrong_fail += truth and not guessed
+        stream.seek(0)
+        try:
+            checker(stream,60,expected)
+        except ValueError as error:
+            assert "Missing summary" in str(error) and absent in str(error)
+            rejected += 1
+        else:
+            raise AssertionError("Incomplete roster accepted")
+print(wrong_pass, wrong_fail, rejected)
+assert wrong_pass + wrong_fail == 89 and rejected == 1095
+assert (wrong_pass, wrong_fail) == (48, 41)
+```

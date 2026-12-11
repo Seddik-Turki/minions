@@ -1517,6 +1517,8 @@ For an exact pooled nearest-rank percentile across disjoint shards, a second rou
 
 ## Reviewing percentile targets with missing measurements
 
+For independent coverage verification, add `--expect-roster assignments.csv` to the shard p95 check below. Supply a coordinator-owned CSV with the exact columns `group,shard,observed`, one row for each expected assignment. The checker rejects missing or unexpected shards and changed observed counts before printing verdicts.
+
 Run `python bench/check-shard-p95.py roster.csv --limit 60` from the package root to check a pooled upper limit. Supply one row per expected group and shard, including missing replies. The CSV header is `group,shard,limit,observed,atOrBelow,localP95`. Set the limit and observed count on every row. Fill in the exact qualifying count, the cached integer p95, or both when available. Leave both evidence cells blank for a shard whose count alone is known. The caller supplies the complete roster and a common snapshot.
 
 When a whole shard is unavailable, use a cached local nearest-rank p95 only if it covers the same snapshot and population. For a nonempty missing shard of size m let j be its local p95 rank. A local p95 at or below the target guarantees at least j qualifying observations; a local p95 above the target allows at most j-1. Add the missing shard's qualifying interval to the other shards' qualifying counts and compare both endpoints with the pooled required rank. Return unresolved if the interval crosses the decision boundary.
