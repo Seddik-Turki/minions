@@ -499,6 +499,20 @@ class CombinedHandoffTest(unittest.TestCase):
             archive.addfile(member, io.BytesIO(data))
         return [sys.executable, survey["__file__"], str(path)]
 
+    def test_lookup_question_digests_by_packet(self):
+        with tempfile.TemporaryDirectory() as folder:
+            answer = {"answer": {"evidence": ["One case."]}}
+            cli = self.single_question_cli(folder, answers=[answer, answer]) + ["--corroborated-review-packet", "p"]
+            plan = cli + ["--plan-review-splits", "512"]
+            group, = json.loads(subprocess.check_output(plan + ["--packet-sha256", "--question-sha256"]))
+            expected = (json.dumps(group["questionSha256"]) + "\n").encode()
+            lookup = ["--question-digests-for", group["packetSha256"].upper()]
+            self.assertEqual(subprocess.check_output(plan + lookup), expected)
+            for cmd, status in [(plan + ["--question-digests-for", "0" * 64], 3),
+                                (plan + ["--question-digests-for", "abc"], 2), (cli + lookup, 2)]:
+                result = subprocess.run(cmd, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (status, b""))
+
     def test_pinned_passage_manifest(self):
         text = "é😀\n"
         with tempfile.TemporaryDirectory() as folder:

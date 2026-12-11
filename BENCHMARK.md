@@ -100581,3 +100581,5 @@ assert traffic == {"packet plans": 92758, "question plans": 178118, "changed pac
                    "followup requests": 1494, "followup replies": 7858,
                    "question bodies": 18953, "packet bodies": 48659}
 ```
+
+To serve the follow-up with the CLI, repeat the paper's original split command and add `--question-digests-for PACKET_SHA256`. It recomputes the plan for that archive and budget, and writes the matching group's question-to-digest mapping as UTF-8 JSON with one final LF. A well-formed digest missing from the plan gives exit 3 and empty stdout. The command reproduced all 18 mappings above in 7,858 reply bytes on the reordered archive.

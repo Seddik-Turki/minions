@@ -2474,6 +2474,8 @@ if __name__ == "__main__":
     parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
     parser.add_argument("--question-sha256", action="store_true",
                         help="include each question's single-question export digest in a review split plan")
+    parser.add_argument("--question-digests-for", metavar="PACKET_SHA256",
+                        help="return just the question digest mapping for this packet in the review split plan")
     parser.add_argument("--packet-sha256", action="store_true",
                         help="include SHA-256 of each assigned batch's exported JSON bytes including the final LF")
     parser.add_argument("--previous-batch-json-byte-limit", type=int, metavar="BYTES",
@@ -2723,6 +2725,9 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.question_sha256 and split_cap is None:
         parser.error("--question-sha256 requires a review split plan")
+    if args.question_digests_for is not None:
+        if split_cap is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.question_digests_for):
+            parser.error("--question-digests-for requires a review split plan and a 64-digit SHA-256 hex digest")
     if args.packet_sha256 and args.batch_json_byte_limit is None and split_cap is None:
         parser.error("--packet-sha256 requires --batch-json-byte-limit or a review split plan")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
@@ -2800,9 +2805,19 @@ if __name__ == "__main__":
         try:
             if split_cap is not None:
                 rows = corroborated_review_rows(pid, papers[pid], args.review_question)
-                print(json.dumps(plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None,
-                                                   byte_limit=args.max_reply_bytes, include_digest=args.packet_sha256,
-                                                   include_question_digests=args.question_sha256)))
+                lookup = args.question_digests_for
+                plan = plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None,
+                                          byte_limit=args.max_reply_bytes, include_digest=args.packet_sha256 or bool(lookup),
+                                          include_question_digests=args.question_sha256 or bool(lookup))
+                if lookup is not None:
+                    for group in plan:
+                        if group["packetSha256"] == lookup.lower():
+                            sys.stdout.buffer.write((json.dumps(group["questionSha256"]) + "\n").encode("utf-8"))
+                            break
+                    else:
+                        parser.exit(3, f"Unknown packet SHA-256 in review split plan: {lookup}\n")
+                else:
+                    print(json.dumps(plan))
                 sys.exit(0)
             packet = corroborated_review_packet(pid, papers[pid], args.review_question)
         except (OSError, subprocess.CalledProcessError) as error:
