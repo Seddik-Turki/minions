@@ -1867,3 +1867,62 @@ test('free endpoint limits stay paired with their provider and price', async t =
     endpoints.reverse();
   }
 });
+
+test('cloud refresh reports provider changes and preserves the catalog on incomplete discovery', async t => {
+  const {cp, mkdir, rm} = await import('node:fs/promises');
+  const {pathToFileURL} = await import('node:url');
+  const dir = await mkdtemp(path.join(tmpdir(), 'minions-refresh-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  await mkdir(path.join(dir, 'scripts'));
+  await mkdir(path.join(dir, 'docs'));
+  for (const name of ['scripts/refresh-provider-catalog.mjs', 'discovery.mjs', 'routes.json', 'providers.json']) {
+    await cp(new URL('./' + name, import.meta.url), path.join(dir, name));
+  }
+  const file = path.join(dir, 'docs/free-provider-catalog.json');
+  const summary = path.join(dir, 'summary.md');
+  const previous = process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY = summary;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = previous;
+  });
+  await writeFile(file, JSON.stringify({
+    openRouterFreeEndpoints: [{providers: ['before-host', 'steady']}],
+    candidatesRequiringAccessVerification: {'before-candidate': {}}
+  }));
+  const listing = {pricing: {prompt: '0', completion: '0'}, supported_parameters: ['tools']};
+  let endpointStatus = 200;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === 'https://models.dev/api.json') {
+      return Response.json({p: {id: 'after-candidate', models: {m: {
+        id: 'model', tool_call: true, cost: {input: 0, output: 0}
+      }}}});
+    }
+    if (url === 'https://openrouter.ai/api/v1/models') {
+      return Response.json({data: [{id: 'fixture/test:free', ...listing}]});
+    }
+    assert.equal(url, 'https://openrouter.ai/api/v1/models/fixture/test:free/endpoints');
+    return Response.json({data: {endpoints: ['after-host', 'after-host', 'steady'].map(
+      provider_name => ({provider_name, ...listing})
+    )}}, {status: endpointStatus});
+  });
+  const script = pathToFileURL(path.join(dir, 'scripts/refresh-provider-catalog.mjs')).href;
+  await import(script + '?first');
+  const first = await readFile(summary, 'utf8');
+  for (const [action, name] of [['Added', 'after-host'], ['Removed', 'before-host'],
+    ['Added', 'after-candidate'], ['Removed', 'before-candidate']]) {
+    assert.ok(first.includes(action + ' (1)\n\n    ' + JSON.stringify(name) + '\n'));
+  }
+  assert.ok(!first.includes('steady'));
+  const published = await readFile(file, 'utf8');
+  assert.deepEqual(JSON.parse(published).openRouterFreeEndpoints[0].providers, ['after-host', 'steady']);
+  await writeFile(summary, '');
+  await import(script + '?unchanged');
+  const unchanged = await readFile(summary, 'utf8');
+  assert.equal(unchanged.match(/Added \(0\)/g)?.length, 2);
+  assert.equal(unchanged.match(/Removed \(0\)/g)?.length, 2);
+  endpointStatus = 503;
+  await assert.rejects(import(script + '?incomplete'), /Incomplete OpenRouter endpoint lookup/);
+  assert.equal(await readFile(file, 'utf8'), published);
+  assert.equal(await readFile(summary, 'utf8'), unchanged);
+});
