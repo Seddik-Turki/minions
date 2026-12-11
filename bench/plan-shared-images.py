@@ -51,7 +51,30 @@ def reviewer_answers(reply, papers):
     return answers
 
 
-def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None, replies=None):
+def audit_ids(report, worker):
+    if worker < 1 or not isinstance(report, dict) or not isinstance(report.get("assignments"), list):
+        raise ValueError("Expected a positive worker number and a saved audit with assignments")
+    shares = {}
+    for row in report["assignments"]:
+        if not isinstance(row, dict) or type(row.get("worker")) is not int or row["worker"] < 1:
+            raise ValueError("Invalid worker in audit assignments")
+        ids = row.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(q, str) and q.strip() for q in ids):
+            raise ValueError("Expected an array of nonblank audit IDs")
+        if row["worker"] in shares or len(set(ids)) != len(ids):
+            raise ValueError("Repeated worker or repeated ID within a worker assignment")
+        shares[row["worker"]] = set(ids)
+    selected = report.get("selectedIds")
+    if (not isinstance(selected, list) or not all(isinstance(q, str) for q in selected)
+            or len(set(selected)) != len(selected) or set(selected) != set().union(*shares.values())):
+        raise ValueError("Assigned IDs differ from the distinct selected IDs")
+    if worker not in shares:
+        raise ValueError(f"No saved assignment for worker {worker}")
+    return shares[worker]
+
+
+def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None, replies=None,
+         selected_ids=None):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -72,6 +95,19 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False, dispute
             raise ValueError(f"Repeated question in {paper}: {question}")
         questions[question] = list(dict.fromkeys(images))
 
+    if selected_ids is not None:
+        found = set()
+        selected = {}
+        for paper, questions in papers.items():
+            keep = {q: images for q, images in questions.items() if q in selected_ids}
+            if found.intersection(keep):
+                raise ValueError("A selected audit ID identifies questions in multiple papers")
+            if keep:
+                selected[paper] = keep
+                found.update(keep)
+        if selected_ids - found:
+            raise ValueError(f"Unknown audit question: {min(selected_ids - found)}")
+        papers = selected
     if replies is not None:
         if disputes is not None or len(replies) != 2:
             raise ValueError("Supply two reviewer replies or one dispute list")
@@ -331,6 +367,8 @@ if __name__ == "__main__":
                       help="pack all questions sharing a paper-local image with a disputed question")
     mode.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
                       help="build image review packets for missing or unequal answer strings")
+    mode.add_argument("--audit-worker", nargs=2, metavar=("AUDIT_JSON", "WORKER"),
+                      help="pack only the globally unique question IDs assigned to this worker by the review sampler")
     args = parser.parse_args()
     if args.minimize_attachments and args.max_lost_questions is not None:
         parser.error("--minimize-attachments is incompatible with replicated dispatch planning")
@@ -365,7 +403,11 @@ if __name__ == "__main__":
                 disputes = json.loads(args.review_disputes.read_text(encoding="utf-8-sig"))
                 if disputes is None:
                     raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
-            packets = plan(rows, args.max_images, args.max_questions,
+            selected_ids = None
+            if args.audit_worker:
+                path, worker = args.audit_worker
+                selected_ids = audit_ids(json.loads(Path(path).read_text(encoding="utf-8-sig")), int(worker))
+            packets = plan(rows, args.max_images, args.max_questions, selected_ids=selected_ids,
                            minimize_attachments=args.minimize_attachments, disputes=disputes,
                            replies=([json.loads(path.read_text(encoding="utf-8-sig"))
                                      for path in args.compare_reviewers] if args.compare_reviewers else None))

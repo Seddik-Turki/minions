@@ -7,6 +7,23 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_audit_worker_preserves_exact_sample(self):
+        select = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["audit_ids"]
+        report = {"selectedIds": ["a", "b"], "assignments": [
+            {"worker": 1, "ids": ["a"]}, {"worker": 2, "ids": ["b", "a"]}]}
+        ids = select(report, 1)
+        rows = [["p", "a", ["x", "y"]], ["p", "b", ["x"]]]
+        self.assertEqual(plan(rows, 1, selected_ids=ids), plan(rows[:1], 1))
+        with self.assertRaisesRegex(ValueError, "multiple papers"):
+            plan(rows + [["second", "a", ["z"]]], 1, selected_ids=ids)
+        with self.assertRaisesRegex(ValueError, "Unknown audit"):
+            plan(rows, 1, selected_ids={"z"})
+        with self.assertRaisesRegex(ValueError, "No saved"):
+            select(report, 3)
+        report["selectedIds"].pop()
+        with self.assertRaisesRegex(ValueError, "differ"):
+            select(report, 1)
+
     def test_compare_reviewers_uses_original_strings_and_flags_missing_answers(self):
         rows = [["p", q, [q]] for q in "abcde"]
         left = [["p", "a", "3%"], ["p", "b", "OK"], ["p", "c", "yes"]]
