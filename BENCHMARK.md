@@ -103219,3 +103219,66 @@ assert totals == {"ordinary": (470,10865,2228,13093,386899), "on demand": (249,5
 To reproduce one direct reply, run `python bench/survey-flight-delay-rates.py flights.csv --clock-exception-ids DL 7`. The packaged replay verifies the pinned snapshot and emits `[270988]` plus LF. For `DL 4` it emits three IDs; `UA 1` emits an empty list. An unknown airline-month exits nonzero with empty stdout. The command scans the CSV for each invocation. The one-scan cost in the table assumes the groups have already been partitioned or are processed together.
 
 For a worker holding the complete snapshot, `--all-clock-exception-ids` verifies the pin once and parses the CSV once. The single 2,440-byte JSON reply contains 185 ordered `[carrier,month,ids]` entries, including 166 explicit empty lists and all 29 exception IDs. This counts reply bytes only; the 4,704-byte figure above includes 185 separate requests and replies.
+
+## Can a worker identify the 29 clock exceptions after a flight export drops its row IDs?
+
+Suppose the worker and coordinator share the carrier, month and 2013 snapshot, but the coordinator has a reordered schedule without the exported row IDs. For the 29 exceptional departures, a worker can return **day of month and flight number**. Every one of those pairs selected exactly one row within its carrier-month, even when checked against all 336,776 scheduled departures including those with missing delay. This is a property of these tickets. The same key is ambiguous elsewhere in the schedule, so a coordinator must check the number of matches before accepting a citation.
+
+The replay tried all 31 nonempty subsets of day, flight number, origin, destination and scheduled departure time. Nine identified every exception uniquely. No single field sufficed. The shortest successful encoding among those tested used 811 bytes for the day/flight pairs across 185 replies, including empty replies. Returning numeric source IDs took 727 reply bytes when both sides retained them. The 84 additional bytes buy a lookup in a schedule with the same field values and no shared row numbering. Both sides already know the field order and the group attached to each reply.
+
+Run with the pinned flights CSV as the argument. The checker builds its candidate counts in reversed file order; the source ID is used only to verify the resolved identity. Counts are for compact JSON with one LF per airline-month reply.
+
+```python
+import csv, hashlib, json, sys
+from collections import Counter
+from itertools import combinations
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+fields = ("day", "flight", "origin", "dest", "sched_dep_time")
+records = []
+targets = []
+def clock(raw):
+    h, m = divmod(int(raw), 100)
+    return h*60+m
+
+with path.open(newline="") as stream:
+    for r in csv.DictReader(stream):
+        key = (r["carrier"], r["month"])
+        values = tuple(r[f] if f in ("origin","dest") else int(r[f]) for f in fields)
+        entry = key, values, int(r["rownames"])
+        records.append(entry)
+        if r["dep_delay"] and int(r["dep_delay"]) != (clock(r["dep_time"])-clock(r["sched_dep_time"])+720)%1440-720:
+            targets.append(entry)
+
+def wire(rows):
+    return (json.dumps(rows, separators=(",", ":"))+"\n").encode("ascii")
+
+groups = {key for key, _, _ in records}
+feasible = []
+for width in range(1, len(fields)+1):
+    for positions in combinations(range(len(fields)), width):
+        def lookup_key(key, values):
+            return key, tuple(values[j] for j in positions)
+        wanted = {lookup_key(key, values) for key, values, _ in targets}
+        hits = Counter()
+        resolved = {}
+        for key, values, identifier in reversed(records):
+            candidate = lookup_key(key, values)
+            if candidate in wanted:
+                hits[candidate] += 1
+                resolved[candidate] = identifier
+        if any(hits[k] != 1 for k in wanted):
+            continue
+        packets = {key: [] for key in groups}
+        for key, values, identifier in targets:
+            candidate = lookup_key(key, values)
+            assert resolved[candidate] == identifier
+            packets[key].append(candidate[1])
+        size = sum(len(wire(packet)) for packet in packets.values())
+        feasible.append((size, tuple(fields[j] for j in positions)))
+print(len(targets), len(feasible), sorted(feasible)[:5])
+assert len(targets) == 29 and len(groups) == 185 and len(feasible) == 9
+assert min(feasible) == (811, ("day", "flight")) and min(len(cols) for _, cols in feasible) == 2
+```
