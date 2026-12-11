@@ -94070,6 +94070,41 @@ assert.equal(missing.reduce((n, p) => n + Object.keys(p.models).length, 0), 1641
 assert.deepEqual(totals, [[7,3,2],[382,60,206],[63,6,43]]);
 ```
 
+#### Which advertised vision candidates map to a named route?
+
+With the route registry at `ae3ea00e`, the pinned catalog produces 235 image-input candidates across 52 provider IDs. **One provider/model listing maps to a named vision route**: `zai` / `glm-4.6v-flash` maps to `glm-vision`. Looking up the model string alone would also assign this route to the `zhipuai` listing. For a provider-specific check, that would send the task to the wrong catalog identity.
+
+The other 234 listings lack a named vision match under this registry. Some workers can be addressed through dynamic selection; the replay does not attempt that path or measure live availability. Continue the pinned snapshot replay above, running the module from the repository root. It also checks the CLI against the same saved discovery result in an isolated profile.
+
+```js
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {providerSummary} from './discovery.mjs';
+
+const home = mkdtempSync(join(tmpdir(), 'minions-vision-coverage-'));
+try {
+  process.env.HOME = process.env.USERPROFILE = home;
+  const summary = await providerSummary({vision:true});
+  const cli = spawnSync(process.execPath, ['bin/free-sidekick.mjs','providers','vision','--offline'],
+    {encoding:'utf8'});
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), summary);
+  const matches = summary.providers.flatMap(p => p.namedVisionRoutes.map(r => [p.provider,r.model,r.route]));
+  const entries = summary.providers.reduce((n,p) => n+p.candidates,0);
+  const routes = JSON.parse(readFileSync('routes.json')).filter(r => r.capabilities?.includes('vision'));
+  const byKeyAlone = summary.providers.flatMap(p => p.models.filter(m => routes.some(r => r.model === m))
+    .map(m => [p.provider,m]));
+  assert.equal(entries,235);
+  assert.equal(summary.providers.length,52);
+  assert.deepEqual(matches,[['zai','glm-4.6v-flash','glm-vision']]);
+  assert.deepEqual(byKeyAlone,[['zai','glm-4.6v-flash'],['zhipuai','glm-4.6v-flash']]);
+} finally {
+  rmSync(home, {recursive:true,force:true});
+}
+```
+
 #### Which shortlist entries point back to the machine running the probe?
 
 One of the 54 hostname values is `127.0.0.1`. Atomic Chat, LM Studio and Lynkr list seven exact model keys there. None appears on another published hostname in this receipt. A cloud discovery job cannot use a loopback address to reach the operator’s local installation. Excluding those entries leaves **53 hostname values and 173 keys**. That filter alone does not verify public reachability.
