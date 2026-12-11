@@ -1,0 +1,271 @@
+{
+  "instruction": "For each task use its named table. Return only a JSON array of [id, exact row key, exact column header] triples in task order. A row key is the first cell in a data row. Select the most likely row when the question leaves a year implicit.",
+  "input": {
+    "tasks": [
+      {
+        "id": 244,
+        "table": "two_col_6264",
+        "question": "The coronavirus pandemic resulting in movie theater closures resulted in a box office decline to how much?"
+      },
+      {
+        "id": 245,
+        "table": "two_col_6264",
+        "question": "What was the box office revenue for 2019 in the UK?"
+      },
+      {
+        "id": 780,
+        "table": "two_col_81794",
+        "question": "How many Chinese students chose to study in the U.S. in the 2019/20 academic year?"
+      },
+      {
+        "id": 846,
+        "table": "two_col_21004",
+        "question": "What is the projected number of social network users in South Africa in 2025?"
+      },
+      {
+        "id": 918,
+        "table": "multi_col_1046",
+        "question": "How many dollars did dog owners spend on pet food per year in 2020?"
+      },
+      {
+        "id": 919,
+        "table": "multi_col_1046",
+        "question": "How many dollars do cat owners spend on average per year on pet food?"
+      }
+    ],
+    "tables": {
+      "two_col_81794": [
+        [
+          "Characteristic",
+          "Number of students"
+        ],
+        [
+          "2019/20",
+          "372532"
+        ],
+        [
+          "2018/19",
+          "369548"
+        ],
+        [
+          "2017/18",
+          "363341"
+        ],
+        [
+          "2016/17",
+          "350755"
+        ],
+        [
+          "2015/16",
+          "328547"
+        ],
+        [
+          "2014/15",
+          "304040"
+        ],
+        [
+          "2013/14",
+          "274439"
+        ],
+        [
+          "2012/13",
+          "235597"
+        ],
+        [
+          "2011/12",
+          "194029"
+        ],
+        [
+          "2010/11",
+          "157558"
+        ],
+        [
+          "2009/10",
+          "127628"
+        ]
+      ],
+      "two_col_6264": [
+        [
+          "Characteristic",
+          "Revenue in million GBP"
+        ],
+        [
+          "2020",
+          "296.7"
+        ],
+        [
+          "2019",
+          "1251.8"
+        ],
+        [
+          "2018",
+          "1277.1"
+        ],
+        [
+          "2017",
+          "1278.7"
+        ],
+        [
+          "2016",
+          "1246.6"
+        ],
+        [
+          "2015",
+          "1240.4"
+        ],
+        [
+          "2014",
+          "1057.7"
+        ],
+        [
+          "2013",
+          "1082.1"
+        ],
+        [
+          "2012",
+          "1099.1"
+        ],
+        [
+          "2011",
+          "1038.0"
+        ],
+        [
+          "2010",
+          "988.0"
+        ]
+      ],
+      "multi_col_1046": [
+        [
+          "Characteristic",
+          "Dog owners",
+          "Cat owners"
+        ],
+        [
+          "Total",
+          "1201",
+          "687"
+        ],
+        [
+          "Food",
+          "442",
+          "329"
+        ],
+        [
+          "Vet care/vaccinations",
+          "241",
+          "125"
+        ],
+        [
+          "Grooming",
+          "122",
+          "26"
+        ],
+        [
+          "Supplies (excluding food)",
+          "109",
+          "89"
+        ],
+        [
+          "Gifts/'splurge' items",
+          "63",
+          "24"
+        ],
+        [
+          "Pet insurance",
+          "62",
+          "57"
+        ],
+        [
+          "Clothing/accessories",
+          "59",
+          "16"
+        ],
+        [
+          "Kenneling/day care",
+          "48",
+          "13"
+        ],
+        [
+          "Training",
+          "38",
+          "8"
+        ],
+        [
+          "Dog walking",
+          "17",
+          "-"
+        ]
+      ],
+      "two_col_21004": [
+        [
+          "Characteristic",
+          "Number of users in millions"
+        ],
+        [
+          "2025*",
+          "26.81"
+        ],
+        [
+          "2024*",
+          "26.12"
+        ],
+        [
+          "2023*",
+          "25.38"
+        ],
+        [
+          "2022*",
+          "24.6"
+        ],
+        [
+          "2021*",
+          "23.77"
+        ],
+        [
+          "2020",
+          "22.89"
+        ],
+        [
+          "2019",
+          "21.5"
+        ],
+        [
+          "2018",
+          "20.88"
+        ],
+        [
+          "2017",
+          "20.23"
+        ]
+      ]
+    }
+  },
+  "answer": "[\n  [244, \"2020\", \"Revenue in million GBP\"],\n  [245, \"2019\", \"Revenue in million GBP\"],\n  [780, \"2019/20\", \"Number of students\"],\n  [846, \"2025*\", \"Number of users in millions\"],\n  [918, \"Food\", \"Dog owners\"],\n  [919, \"Food\", \"Cat owners\"]\n]",
+  "served": {
+    "provider": "cerebras",
+    "model": "gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "delegationId": "6a5d0162-7cf6-4932-954b-43c747f4d292",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "cerebras",
+      "route": "sidekick-cerebras-gptoss",
+      "model": "gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1180,
+      "outputTokens": 1058,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1121
+    }
+  ]
+}

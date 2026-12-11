@@ -91924,3 +91924,44 @@ for left, right in combinations(data, 2):
             assert x.size == y.size == (800, 557) and not equal_pixels
             print(old_name, new_name, x.size, y.size, equal_pixels, len(queries))
 ```
+
+#### Can a worker answer the six shared-table questions by returning cell coordinates?
+
+One Cerebras gpt-oss-120b worker received the six test questions from the preceding study and the four corresponding CSV tables. The host supplied the question-to-table mapping. The worker returned a question ID, row key and column header for each answer. Reopening the six cells reproduced all six published numeric strings. This took two requests on route sidekick-cerebras-gptoss, with 1,180 input and 1,058 output tokens. No images or answer keys were in the worker input. This single trial has no matched cost baseline.
+
+For the South Africa projection the evidence is row `2025*`, column `Number of users in millions`, value 26.81. For the question about theater closures the worker selected 2020 and recovered 296.7 million GBP. The table establishes the revenue for that year. It has no event column connecting the decline to closures. A review can accept the numeric lookup while leaving that causal claim open.
+
+```python
+import json, csv, io
+from urllib.request import urlopen
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test")
+def read(path):
+    with urlopen(root + "/" + path, timeout=45) as response:
+        return response.read().decode("utf-8-sig")
+names = ["two_col_81794", "two_col_6264", "multi_col_1046", "two_col_21004"]
+tables = {name: list(csv.reader(io.StringIO(read(f"tables/{name}.csv")))) for name in names}
+questions = {}
+for source in ("human", "augmented"):
+    for index, row in enumerate(json.loads(read(f"test_{source}.json"))):
+        name = row["imgname"].removesuffix(".png")
+        if name in tables:
+            questions[source, index] = (name, row["query"], row["label"])
+
+from pathlib import Path
+receipt = json.loads(Path("bench/receipts/chartqa-cell-lookup.json").read_text("utf-8"))
+tasks = [{"id": i, "table": name, "question": q}
+         for (source, i), (name, q, label) in questions.items()]
+assert all(source == "augmented" for source, i in questions)
+assert receipt["input"] == {"tasks": tasks, "tables": tables}
+reply = json.loads(receipt["answer"])
+assert len(reply) == len(tasks) == 6
+for task, (qid, key, column) in zip(tasks, reply):
+    assert type(qid) is int and qid == task["id"]
+    header, *data = tables[task["table"]]
+    assert header.count(column) == 1 and column != header[0]
+    row, = [r for r in data if r[0] == key]
+    value = row[header.index(column)]
+    assert value == questions["augmented", qid][2]
+    print(qid, key, column, value)
+```
