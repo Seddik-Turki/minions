@@ -63,6 +63,7 @@ def availability(zone, start, end, minutes):
         else:
             status = "too_short"
     return dict(status=status, startUtc=chosen.isoformat() if chosen else None,
+                validPairs=len(windows), nonpositivePairs=len(starts) * len(ends) - len(windows),
                 startCandidates=[t.isoformat() for t in sorted(starts)],
                 endCandidates=[t.isoformat() for t in sorted(ends)])
 
