@@ -87110,6 +87110,7 @@ survey = runpy.run_path("bench/survey-qasper.py")
 def reply_bytes(obj):
     return len((json.dumps(obj) + "\n").encode("utf-8"))
 
+evidence_batches = defaultdict(list)
 totals = Counter()
 for pid, paper in papers.items():
     positions = defaultdict(list)
@@ -87134,6 +87135,7 @@ for pid, paper in papers.items():
                     for s in sorted({s for s,_ in targets.values()})]
         reopened = {row["id"]: row["text"] for section in sections for row in section["paragraphs"]}
         assert all(row["text"] == reopened[row["id"]] == targets[row["id"]][1] for row in direct)
+        evidence_batches[pid].append(direct)
         a,b = sum(map(reply_bytes,direct)), sum(map(reply_bytes,sections))
         totals.update(questions=1, batchBytes=reply_bytes(direct), directReads=len(direct), sectionReads=len(sections),
                       directBytes=a, sectionBytes=b, directSmaller=int(a<b),
@@ -87142,4 +87144,46 @@ print(totals)
 assert totals == {"questions": 1294, "batchBytes": 1851630, "directReads": 3079, "sectionReads": 2050,
                   "directBytes": 1847257, "sectionBytes": 5206666, "directSmaller": 1294, "extraReads": 410}
 assert divmod(totals["sectionBytes"] - totals["directBytes"], totals["directReads"] - totals["sectionReads"])[0] == 3264
+```
+
+#### How many cited passages does the next question need to fetch again?
+
+A coordinator reviewing questions from one paper can retain paragraphs it already verified under the same archive digest. In the 1,294-question workload above, keeping the last 16 passage IDs per paper cut paragraph fetches from 3,079 to 2,641 and eliminated 134 of 1,294 batch calls. An unlimited paper-local cache saved just one more call and eight more paragraph fetches. Every reconstructed question reply matched the empty-cache result in order and content.
+
+| Retained paragraphs | Batch calls | Paragraphs fetched | Serialized reply bytes |
+| ---: | ---: | ---: | ---: |
+| 0 | 1,294 | 3,079 | 1,851,630 |
+| 4 | 1,191 | 2,765 | 1,637,994 |
+| 8 | 1,169 | 2,692 | 1,590,924 |
+| 16 | 1,160 | 2,641 | 1,556,624 |
+| All within paper | 1,159 | 2,633 | 1,553,304 |
+
+Process each paper's questions in archive order. At the start of each question, collect all its cache hits and request the misses in one batch. After reconstructing the full answer, update recency in the same sorted ID order used in the preceding replay. Discard the cache at the paper boundary. The limit counts entries, so memory in bytes depends on passage length. These figures describe a coordinator-side replay and exclude the original requests and any cost of storing or reading the cache.
+
+Continue the preceding replay:
+
+```python
+from collections import OrderedDict
+observed = []
+for limit in (0, 4, 8, 16, None):
+    counts = Counter()
+    for questions in evidence_batches.values():
+        cache = OrderedDict()
+        for expected in questions:
+            ids = [row["id"] for row in expected]
+            current = {key: cache[key] for key in ids if key in cache}
+            fetched = [survey["read_passage"](papers, key) for key in ids if key not in current]
+            if fetched:
+                counts.update(calls=1, paragraphs=len(fetched), replyBytes=reply_bytes(fetched))
+            current.update((row["id"], row) for row in fetched)
+            assert [current[key] for key in ids] == expected
+            for key in ids:
+                cache[key] = current[key]
+                cache.move_to_end(key)
+                if limit is not None and len(cache) > limit:
+                    cache.popitem(last=False)
+    observed.append((limit, counts["calls"], counts["paragraphs"], counts["replyBytes"]))
+print(observed)
+assert observed == [(0,1294,3079,1851630), (4,1191,2765,1637994), (8,1169,2692,1590924),
+                    (16,1160,2641,1556624), (None,1159,2633,1553304)]
 ```
