@@ -79,6 +79,21 @@ class ManifestCitationTest(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(result.stdout, "" if code else plain.stdout)
 
+    def test_search_paths_stop_at_first_installed_manifest(self):
+        root = '{"dependencies":{"demo":"1"}}'
+        demo = '{"name":"demo","version":"1","dependencies":{"leaf":"1"}}'
+        leaf = '{"name":"leaf","version":"1"}'
+        top = "package/node_modules/leaf/package.json"
+        nested = "package/node_modules/demo/node_modules/leaf/package.json"
+        for copies, trace in [([(top, leaf)], [nested, top]), ([(top, leaf), (nested, leaf)], [nested])]:
+            result = self.locate(root, demo, "--follow", "leaf", "--show-search-paths", extra=copies)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            first, second = json.loads(result.stdout)
+            self.assertEqual(first.pop("searchPaths"), [TARGET])
+            self.assertEqual(second.pop("searchPaths"), trace)
+            plain = self.locate(root, demo, "--follow", "leaf", extra=copies)
+            self.assertEqual([first, second], json.loads(plain.stdout))
+
     def test_distinct_objects_can_repeat_a_key(self):
         result = self.locate('{"dependencies":{"demo":"1"},"devDependencies":{"demo":"2"}}',
                              '{"name":"demo","version":"1"}')

@@ -86063,6 +86063,8 @@ Of 173 distinct insertions, **149 changed at least one existing requester's two-
 
 To recover the affected queue, index the vacant candidate paths visited before each dependency's old winning manifest. An insertion redirects exactly the old lookups that passed over its location. Since the inserted and formerly resolved manifests are both leaves, a changed first hop cannot create a second hop through that leaf. A two-hop citation changes when the redirected lookup is its second hop. Taking the old direct dependents of those redirected lookup owners predicted the exact affected requester set in all 173 trials. The leaf condition matters; new outgoing dependencies require additional checks.
 
+Add `--show-search-paths` to the locator command to get this evidence at each successful hop. The final entry is the chosen manifest; preceding entries are the vacant candidates in lookup order.
+
 Set `NPM_ARCHIVES` to the pinned tarball directory and run from the repository root:
 
 ```python
@@ -86087,12 +86089,9 @@ edits = {}
 searchers = defaultdict(set)
 for p, outgoing in original.items():
     for name, target in outgoing.items():
-        for parent in PurePosixPath(p).parents:
-            if parent.name == "node_modules":
-                continue
-            candidate = str(parent / "node_modules" / name / "package.json")
-            if candidate == target:
-                break
+        trace = locator["lookup"](base, p, name, True, show_search_paths=True)["searchPaths"]
+        assert trace[-1] == target and all(candidate not in base for candidate in trace[:-1])
+        for candidate in trace[:-1]:
             searchers[candidate].add(p)
         nested = str(PurePosixPath(p).parent / "node_modules" / name / "package.json")
         if nested not in base and not original[target]:

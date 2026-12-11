@@ -49,7 +49,7 @@ def load_manifests(filename, expected_sha256=None, *, regular_members=None):
     return manifests
 
 
-def lookup(manifests, requester, dependency, include_optional=False):
+def lookup(manifests, requester, dependency, include_optional=False, *, show_search_paths=False):
     if requester not in manifests:
         raise ValueError(f"Unknown requesting manifest: {requester}")
     manifest = manifests[requester]
@@ -69,10 +69,13 @@ def lookup(manifests, requester, dependency, include_optional=False):
     if (len(parts) != (2 if dependency.startswith("@") else 1)
             or any(part in {"", ".", ".."} or "\\" in part for part in parts)):
         raise ValueError(f"Invalid dependency name: {dependency}")
+    search_paths = []
     for directory in PurePosixPath(requester).parents:
         if directory.name == "node_modules":
             continue
         path = str(directory / "node_modules" / dependency / "package.json")
+        if show_search_paths:
+            search_paths.append(path)
         if path in manifests:
             target = manifests[path]
             if not all(isinstance(target.get(field), str) for field in ("name", "version")):
@@ -82,6 +85,8 @@ def lookup(manifests, requester, dependency, include_optional=False):
                       "name": target["name"], "version": target["version"]}
             if include_optional:
                 result["declarationField"] = field
+            if show_search_paths:
+                result["searchPaths"] = search_paths
             return result
     raise ValueError(f"No bundled manifest found for {dependency} from {requester}")
 
@@ -95,6 +100,8 @@ def main():
                         help="verify the complete archive bytes before resolving a citation")
     parser.add_argument("--include-optional", action="store_true",
                         help="also search optionalDependencies at each hop, preferring its declaration on overlap")
+    parser.add_argument("--show-search-paths", action="store_true",
+                        help="include the ordered candidate manifests through the resolved path at each hop")
     parser.add_argument("--follow", action="append", default=[], metavar="NAME",
                         help="follow a dependency from the preceding result; repeat for more hops")
     parser.add_argument("--expect-target-manifest", metavar="PATH",
@@ -110,7 +117,7 @@ def main():
         requester = args.requester
         hops = []
         for index, name in enumerate(names):
-            hop = lookup(manifests, requester, name, args.include_optional)
+            hop = lookup(manifests, requester, name, args.include_optional, show_search_paths=args.show_search_paths)
             hops.append(hop)
             requester = hop["manifest"]
             if args.expect_hop_manifest is not None:
