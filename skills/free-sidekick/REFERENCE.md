@@ -863,6 +863,18 @@ To select records where the outcome is empty and a prerequisite is present, use 
 
 When the worker searches a separately numbered export, include a lookup key that identifies each ticket in the entire destination table. Run the CSV lookup checker with `--require-one-match` and repeat `--key` for the fields of the key. Ask the worker to return the ticket ID, the matched record and a cited outcome, allowing unknown when the matched record has no outcome. In the flight trial, two tickets with the same flight number and different origins correctly retained different outcomes. [Lookup checker](sidekick://benchmarks/replays/check-csv-lookup.py) · [Worker trial](sidekick://benchmarks/topics/which-carrier-has-the-higher-share-of-late-arrivals/will-a-worker-carry-an-unknown-arrival-outcome-through-a-flight-lookup)
 
+### Retry CSV citations that fail a source check
+
+Suppose a worker returns invoice tickets with columns `ticket,invoice,line,claimed_amount`. Keep the original ledger with columns `invoice,line,amount` on the coordinator. From the Minions package root, run:
+
+```sh
+python bench/check-csv-lookup.py tickets.csv ledger.csv --index-queue --key invoice --key line --verify-field claimed_amount amount --retry-ids ticket
+```
+
+Exit 0 means every ticket resolved to one ledger row and its nonempty amount matched exactly. Exit 3 returns a JSON report. Send only the IDs in `retryIds` for another review, preserving the original assignment IDs. This list includes missing or ambiguous keys as well as missing or different amounts. On exit 1, fix the input error before dispatching retries. Give every ticket a unique nonempty ID and keep both files fixed during the check.
+
+For example, two tickets that cite line `01` and line `02` of invoice `A` might both claim `12.50`. If the ledger shows `12.50` and `18.00` respectively, only the second ticket needs another look. The checker compares cell text literally, so `12.5` and `12.50` also require review. A matching amount confirms that source cell; the coordinator still decides whether it supports the worker's conclusion.
+
 ### Explaining rolling-window membership changes
 
 Choose the key before applying the recurring-month threshold. A destination can qualify through different origins in different months. To find changes in the origins that individually qualify, select both columns with `--key dest --key origin` and use `--member-changes-by dest`. Read the added and removed member tuples even when the two counts are equal. Only groups present on both sides appear in this view.
