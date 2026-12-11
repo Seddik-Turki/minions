@@ -93723,3 +93723,39 @@ print("rows", k, draws, round(float(expected_images), 2))
 assert first_sample(n, 25) == 281
 assert (first_sample(len(widths), least), first_sample(len(widths), 25)) == (680, 170)
 ```
+
+#### How much does one unanswered spot check change the review budget?
+
+If at least 25 of 2,500 answers are wrong and a worker can leave one sampled question unanswered, drawing 282 questions leaves at least 281 completed checks. But the unanswered question could be the only sampled error. The worst-case probability of seeing an error among the completed checks then falls to **79.18%**. Drawing **439** restores the 95% target under that same loss assumption. If the identities of missing reviews are independent of correctness and of which items were drawn, a uniform completed subset has different guarantees.
+
+| Maximum missing reviews | Minimum draws for 95% detection | Worst-case detection with 281 plus the missing allowance |
+|---:|---:|---:|
+| 0 | 281 | 95.002% |
+| 1 | 439 | 79.180% |
+| 2 | 576 | 55.039% |
+| 5 | 937 | 5.762% |
+| 10 | 1,456 | 0.004% |
+
+Run `python bench/size-review-sample.py 2500 --min-errors 25 --confidence 95 --max-missing 1` for the one-loss case. Supply a bound in question rows. A failed worker assigned ten rows may account for ten missing reviews. The calculation assumes uniformly sampled distinct questions, a fixed error set, and correct inspection of each returned review. With m arbitrary missing reviews, at least m+1 sampled errors guarantee one remains visible. If m reaches the minimum error count, even reviewing the entire roster cannot guarantee a positive chance of detection under arbitrary losses.
+
+```python
+from math import comb
+from fractions import Fraction
+
+N, B = 2500, 25
+def detection(k, missing):
+    # Fix the sampled positions and count placements of the B wrong answers.
+    bad = sum(comb(k, j) * comb(N-k, B-j) for j in range(missing+1))
+    return 1 - Fraction(bad, comb(N, B))
+
+for missing in (0, 1, 2, 5, 10):
+    lo, hi = 0, N
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if detection(mid, missing) >= Fraction(95, 100):
+            hi = mid
+        else:
+            lo = mid + 1
+    assert detection(lo-1, missing) < Fraction(95, 100) <= detection(lo, missing)
+    print(missing, lo, round(100 * float(detection(281+missing, missing)), 3))
+```

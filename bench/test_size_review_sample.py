@@ -10,6 +10,21 @@ minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_arbitrary_missing_reviews_against_exhaustive_subsets(self):
+        for n in range(1, 8):
+            for errors in range(1, n + 1):
+                for missing in range(errors):
+                    for confidence in (1, 50, 95, 100):
+                        for size in range(n + 1):
+                            samples = list(combinations(range(n), size))
+                            hits = sum(sum(i < errors for i in s) > missing for s in samples)
+                            if 100 * hits >= confidence * len(samples):
+                                break
+                        self.assertEqual(minimum_checks(n, errors, confidence, missing), size)
+        for missing in (-1, 3):
+            with self.assertRaises(ValueError):
+                minimum_checks(10, 3, 95, missing)
+
     def test_roster_draw_preserves_identity_and_order(self):
         raw = b'\xef\xbb\xbf["02","2","Z","a"]\r\n'
         ids = ["02", "2", "Z", "a"]
