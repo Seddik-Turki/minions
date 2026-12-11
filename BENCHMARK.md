@@ -91295,3 +91295,5 @@ for packet in packets:
 assert decoded == tickets
 assert (len(packets), len(seen), sum(len(p["questions"]) for p in packets)) == (195, 289, 257)
 ```
+
+For a retry, use `--list-packet-digests` to record one SHA-256 per packet in dispatch order, then `--packet-sha256 HEX` to export a single assignment from the current roster. Hash the exported bytes directly: they are ASCII-escaped compact JSON with one final LF. An unrelated roster edit can move an identical packet to a different position while preserving its digest. A changed paper ID, question ID, filename or question-to-image mapping changes the packet body. The digest covers the assignment metadata; verifying the image bytes or question wording requires a separate asset or dataset identity.

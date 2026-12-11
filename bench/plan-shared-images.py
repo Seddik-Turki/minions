@@ -1,6 +1,9 @@
 """Pack [paper ID, question ID, ordered image filenames] rows into worker assignments."""
 import argparse
+import hashlib
 import json
+import re
+import sys
 from pathlib import Path
 
 
@@ -45,9 +48,31 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
     parser.add_argument("--max-images", type=int, default=3)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list-packet-digests", action="store_true",
+                      help="List packet SHA-256 values in dispatch order")
+    mode.add_argument("--packet-sha256", metavar="HEX", help="Export the matching packet as compact JSON with LF")
     args = parser.parse_args()
     try:
         rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
-        print(json.dumps(plan(rows, args.max_images), separators=(",", ":")))
+        packets = plan(rows, args.max_images)
+        if args.list_packet_digests or args.packet_sha256 is not None:
+            expected = args.packet_sha256
+            if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+                raise ValueError("Expected a 64-digit hexadecimal packet SHA-256")
+            digests = []
+            for packet in packets:
+                body = (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
+                digest = hashlib.sha256(body).hexdigest()
+                if expected is not None and digest == expected.lower():
+                    sys.stdout.buffer.write(body)
+                    break
+                digests.append(digest)
+            else:
+                if expected is not None:
+                    raise ValueError("Packet SHA-256 absent from this plan")
+                print(json.dumps(digests, separators=(",", ":")))
+        else:
+            print(json.dumps(packets, separators=(",", ":")))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")

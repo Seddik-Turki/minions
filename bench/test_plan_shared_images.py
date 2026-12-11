@@ -20,3 +20,25 @@ class SharedImageTests(unittest.TestCase):
         for rows, limit in [([row, row], 3), ([["A", "q", []]], 3), ([row], 0), ({}, 1)]:
             with self.assertRaises(ValueError):
                 plan(rows, limit)
+
+    def test_digest_lookup_cli(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "roster.json"
+            command = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(path)]
+            rows = [["A", "q1", ["é"]], ["B", "q1", ["x"]]]
+            path.write_text(json.dumps(rows), encoding="utf-8")
+            packets = json.loads(subprocess.check_output(command))
+            first, second = json.loads(subprocess.check_output(command + ["--list-packet-digests"]))
+            body = subprocess.check_output(command + ["--packet-sha256", first.upper()])
+            self.assertEqual(hashlib.sha256(body).hexdigest(), first)
+            self.assertEqual(json.loads(body), packets[0])
+            for replacement in [["A", "new", ["é"]], ["A", "q1", ["other"]]]:
+                path.write_text(json.dumps([replacement, rows[1]]), encoding="utf-8")
+                result = subprocess.run(command + ["--packet-sha256", first], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertEqual(json.loads(subprocess.check_output(command + ["--packet-sha256", second])), packets[1])
