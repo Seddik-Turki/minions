@@ -98114,3 +98114,75 @@ print(dict(totals))
 assert totals == dict(questions=112,graded=182,cited=331,firstHits=35,rankedHits=87,
                       firstComplete=25,rankedComplete=53,gained=43,lost=15,excluded=73)
 ```
+
+### How much cited evidence fits in a question-ranked passage packet?
+
+Across all 416 papers and 1,451 test questions, we gave each worker a UTF-8 byte cap for a packet of whole paragraphs. Each row carries its one-based section and paragraph coordinates within the known paper. Both methods scan every paragraph and skip a row when it exceeds the remaining space. One visits paragraphs in document order; the other scores them by overlap with the question, weighting words by their rarity among that paper's paragraphs. Ties preserve document order.
+
+| Packet cap | Complete cited text in document order | Complete cited text in ranked order | Gained / lost annotations | Total bytes, document / ranked |
+|---:|---:|---:|---:|---:|
+| 4,096 bytes | 433 / 2,672 | 1,112 / 2,672 | 860 / 181 | 5,868,476 / 5,882,823 |
+| 8,192 bytes | 1,020 / 2,672 | 1,649 / 2,672 | 889 / 260 | 11,712,585 / 11,736,751 |
+
+At 4,096 bytes the ranked packets covered more annotations than document order at twice the cap. These are aggregate counts: ranking still lost 181 annotations that document order covered at the smaller cap. An agent can use ranking for the first packet and retain source lookup for missing context.
+
+We graded each annotation with nonempty textual citations that all exactly match section paragraphs, excluding 882 other annotations. A duplicate paragraph counts as the same cited text wherever it appears. Figure evidence and answer quality are outside this measure. The cap includes the compact JSON rows and their final newlines; the caller supplies the paper identity and question separately.
+
+Run with the pinned QASPER archive as the first argument.
+
+```python
+import hashlib, json, math, re, sys, tarfile
+from collections import Counter
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
+def terms(s):
+    return set(re.findall(r"[a-z0-9]+", s.lower()))
+def pack(texts, widths, order, cap):
+    used, found = 0, set()
+    for i in order:
+        if used + widths[i] <= cap:
+            found.add(texts[i])
+            used += widths[i]
+    return used, found
+
+results = {cap: Counter() for cap in (4096,8192)}
+for paper in papers.values():
+    texts, widths, vocab = [], [], []
+    for si, section in enumerate(paper["full_text"], 1):
+        for pi, text in enumerate(section["paragraphs"], 1):
+            if not text.strip():
+                continue
+            texts.append(text)
+            vocab.append(terms(text))
+            line = json.dumps([si,pi,text],ensure_ascii=False,separators=(",",":"))+"\n"
+            widths.append(len(line.encode("utf8")))
+    universe = set(texts)
+    df = Counter(w for words in vocab for w in words)
+    for q in paper["qas"]:
+        query = sorted(terms(q["question"]))
+        weights = {w:math.log((1+len(texts))/(1+df[w])) for w in query}
+        scores = [sum(weights[w] for w in query if w in words) for words in vocab]
+        order = sorted(range(len(texts)), key=lambda i:-scores[i])
+        for cap, result in results.items():
+            a, first = pack(texts, widths, range(len(texts)), cap)
+            b, ranked = pack(texts, widths, order, cap)
+            result.update(questions=1,firstBytes=a,rankedBytes=b)
+            for annotation in q["answers"]:
+                cited = {t for t in annotation["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+                if not cited or not cited <= universe:
+                    result["excluded"] += 1
+                    continue
+                f, r = cited <= first, cited <= ranked
+                result.update(graded=1,firstComplete=f,rankedComplete=r,gained=r and not f,lost=f and not r)
+for cap, result in results.items():
+    print(cap,dict(result))
+
+assert [(r["questions"],r["graded"],r["excluded"],r["firstComplete"],r["rankedComplete"],
+         r["gained"],r["lost"],r["firstBytes"],r["rankedBytes"]) for r in results.values()] == [
+    (1451,2672,882,433,1112,860,181,5868476,5882823),
+    (1451,2672,882,1020,1649,889,260,11712585,11736751)]
+```
