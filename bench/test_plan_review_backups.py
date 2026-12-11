@@ -53,3 +53,16 @@ class BackupPlannerTest(unittest.TestCase):
                 result = plan(rows, 3, max_outage_bytes=cap)
                 self.assertLessEqual(result["worstOutageBytes"], cap)
                 self.assertEqual(len(result["copies"]), min(n for peak, n in scored if peak <= cap))
+
+    def test_successor_destinations(self):
+        rows = [["a", 0, 7, 2], ["b", 0, 3, 1], ["c", 2, 5, 1]]
+        for limit in ({"slots": 2}, {"max_outage_bytes": 3}):
+            result = plan(rows, 3, use_successors=True, **limit)
+            ring = plan([row[:3] for row in rows], 3, **limit)
+            self.assertEqual(result["copies"], [["a", 0, 2], ["c", 2, 1]])
+            self.assertEqual(result["singleOutageBytes"], ring["singleOutageBytes"])
+        for bad in (0, -1, 3, True, "2"):
+            with self.assertRaises(ValueError):
+                plan([["a", 0, 1, bad]], 3, 0, use_successors=True)
+        with self.assertRaises(ValueError):
+            plan(rows, 3, 2)

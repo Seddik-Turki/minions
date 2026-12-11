@@ -90468,3 +90468,5 @@ for slots in (32, 128, None):
         None: (975, 7418, 24586592, 21029963),
     }[slots]
 ```
+
+To export this placement, give `bench/plan-review-backups.py` an inventory with four fields per row, for example `["file-key",0,700,2]`. Worker 0 owns that review, resending costs 700 bytes, and worker 2 takes over if worker 0 goes offline. Run `python bench/plan-review-backups.py inventory.json --workers 8 --slots 128 --use-successors`. The same placement option works with `--max-outage-bytes` in place of `--slots`. The caller supplies the successor from its ownership policy.
