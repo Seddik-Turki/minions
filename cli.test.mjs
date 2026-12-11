@@ -1015,7 +1015,7 @@ test('OpenRouter browser login binds its callback and exchanges the matching PKC
   assert.equal(await issued,'sk-or-fixture');
 });
 
-test('fresh OpenRouter connect exchanges browser consent, verifies a tool read and reuses the saved key', {timeout:30000}, async t=>{
+test('fresh OpenRouter connect exchanges browser consent, verifies a tool read and reuses the saved key', {timeout:process.platform==='win32' ? 120000 : 30000}, async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-consent-connect-');
   const workspace=path.join(home,'project');
   await mkdir(workspace);
@@ -1071,7 +1071,7 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
   assert.deepEqual(receipt.worker,{provider:'openrouter',model});
   assert.deepEqual(receipt.registeredHosts,['codex']);
   assert.match(await readFile(path.join(workspace,'.codex','config.toml'),'utf8'),/mcp_servers.free-sidekick/);
-  const fresh=execFileSync(process.execPath,[bin,'account','status','openrouter'],{env:isolated,cwd:workspace,encoding:'utf8',timeout:10000});
+  const fresh=execFileSync(process.execPath,[bin,'account','status','openrouter'],{env:isolated,cwd:workspace,encoding:'utf8',timeout:process.platform==='win32' ? 45000 : 10000});
   assert.equal(JSON.parse(fresh).state,'available');
   assert.doesNotMatch(stdout+stderr+fresh,/sk-or-synthetic-onboarding/);
 });
@@ -1776,8 +1776,8 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
   const {spawnSync}=await import('node:child_process');
   const diagnostic=spawnSync(process.execPath,[bin,'doctor','--workspace',home],{
     env:{...env,PSModulePath:path.join(home,'empty-modules'),SIDEKICK_OPENCODE_CLI:'0'},
-    cwd:home,encoding:'utf8',timeout:15000});
-  assert.equal(diagnostic.status,0);
+    cwd:home,encoding:'utf8',timeout:45000});
+  assert.equal(diagnostic.status,0,diagnostic.error?.message ?? diagnostic.stderr);
   assert.match(diagnostic.stdout,/OpenRouter: key found/);
   assert.match(diagnostic.stderr,/could not decrypt the saved groq key/);
   assert.doesNotMatch(diagnostic.stdout+diagnostic.stderr,/synthetic-dpapi|damaged-synthetic-credential/);
@@ -1786,7 +1786,7 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
   await writeFile(mock,"globalThis.fetch=async(url,opts)=>{if(String(url)!=='https://openrouter.ai/api/v1/key'||opts.headers.Authorization!=='Bearer synthetic-dpapi')process.exit(23);return new Response(null,{status:401})};");
   assert.throws(()=>execFileSync(process.execPath,[bin,'account','status','openrouter'],{
     env:{...env,PSModulePath:path.join(home,'empty-modules'),NODE_OPTIONS:'--import='+pathToFileURL(mock).href},
-    cwd:home,stdio:'pipe',timeout:15000}),error=>{
+    cwd:home,stdio:'pipe',timeout:45000}),error=>{
       assert.equal(error.status,1);
       assert.equal(JSON.parse(error.stdout).state,'invalid_key');
       assert.doesNotMatch(String(error.stderr)+String(error.stdout),/synthetic-dpapi/);

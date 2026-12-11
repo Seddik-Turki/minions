@@ -377,10 +377,10 @@ test('the OpenCode worker runs standalone in a folder with only the authorized i
   await mkdir(fakeDir, {recursive: true});
   const report = path.join(fakeDir, 'report.json');
   // Fake CLI: records what it was given, then emits OpenCode-style JSON events.
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {readdirSync, readFileSync, writeFileSync, realpathSync} from 'node:fs';
 const args=process.argv.slice(2);
 const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
-writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: process.env.HOME, dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
+writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: realpathSync(process.env.HOME), dataHome: realpathSync(process.env.XDG_DATA_HOME), inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
 const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2}}});
 if(args.at(-1).includes('fail after step')) {e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
