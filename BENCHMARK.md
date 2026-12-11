@@ -83822,3 +83822,76 @@ assert sum(a != b for a,b in zip(old[config+"npm-json.html"], new[config+"npm-js
 assert new.keys()-old.keys() == {"package/docs/output/commands/npm-undeprecate.html"}
 assert len(new["package/docs/output/commands/npm-undeprecate.html"]) == 1
 ```
+
+#### Can ordinary JSON equality hide an edit to an npm configuration example?
+
+Among the 23 text edits on `configuring-npm/package-json.html` between npm 11.0.0 and 11.1.0, 19 pairs parse as standalone JSON in Python. Ordinary parsed-object comparison flags 18 and reports an exact match for block 23. Four other pairs need a separate text review because at least one side does not parse as standalone JSON.
+
+Block 23 shows five repository shorthands by repeating the `repository` key. Its first two values changed from `npm/npm` and `github:user/repo` to `npm/example` and `github:npm/example`. Its final value, `gitlab:user/repo`, stayed the same. Python’s default decoder retains only that final value, so a worker relying on dictionary equality would incorrectly dismiss two edited examples as formatting. Checking for repeated names while parsing finds block 23 as the only such case among the 19 parseable changed pairs. Preserve those entries or route the block to text review before reusing a verdict.
+
+Run from the repository root with the two pinned npm tarballs in release order. Block numbers follow page-scope `pre` order.
+
+```python
+from html.parser import HTMLParser
+import hashlib, json, sys, tarfile
+from pathlib import Path
+from collections import defaultdict
+
+class Blocks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.texts = []
+        self.parts = None
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            assert self.parts is None
+            self.parts = []
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.texts.append("".join(self.parts))
+            self.parts = None
+
+def extract(path, pin):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as t:
+        reader = Blocks()
+        reader.feed(t.extractfile("package/docs/output/configuring-npm/package-json.html").read().decode())
+        reader.close()
+        return reader.texts
+
+a = extract(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+b = extract(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+groups = defaultdict(list)
+for i,(old,new) in enumerate(zip(a,b,strict=True),1):
+    if old == new:
+        continue
+    try:
+        left, right = json.loads(old), json.loads(new)
+    except ValueError:
+        groups["unparsed as standalone JSON"].append(i)
+    else:
+        key = "same JSON" if left == right else "different JSON"
+        groups[key].append(i)
+print(dict(groups))
+old_pairs = json.loads(a[22], object_pairs_hook=list)
+new_pairs = json.loads(b[22], object_pairs_hook=list)
+print(old_pairs, new_pairs)
+assert [k for k,v in old_pairs] == [k for k,v in new_pairs]
+print([j for j,(x,y) in enumerate(zip(old_pairs,new_pairs,strict=True),1) if x!=y])
+duplicates = set()
+for i in groups["different JSON"] + groups["same JSON"]:
+    def check(pairs):
+        keys = [k for k,v in pairs]
+        if len(set(keys)) != len(keys):
+            duplicates.add(i)
+        return dict(pairs)
+    for text in (a[i-1],b[i-1]):
+        json.loads(text, object_pairs_hook=check)
+print(duplicates)
+assert len(groups["different JSON"]) == 18 and groups["same JSON"] == [23]
+assert groups["unparsed as standalone JSON"] == [1, 34, 37, 43] and duplicates == {23}
+assert len(old_pairs) == 5 and [j for j,(x,y) in enumerate(zip(old_pairs,new_pairs),1) if x!=y] == [1,2]
+```
