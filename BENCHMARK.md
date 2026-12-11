@@ -83508,3 +83508,61 @@ assert outcomes == {0: 3545, 1: 46, 2: 14}
 assert global_cost == 2192
 assert len(set(all_paths)) == len(all_paths) == 515
 ```
+
+#### Can a saved short page reference survive a Python manual upgrade?
+
+Reuse the shortest archive-wide suffix for each Python 3.12.0 HTML page against the 3.12.1 manual. Of 515 saved references, 513 still resolve uniquely to the same relative path. Two need attention. The old `cmdline.html` pointed to `using/cmdline.html`, but the new manual also contains `library/cmdline.html`. The root index needed its old archive directory for disambiguation, so `python-3.12.0-docs-html/index.html` has no match in the new archive. Both original relative paths still exist.
+
+Of the 513 references that reopened cleanly, 403 changed worker under a fresh eight-worker size-balanced plan, and all 513 had different raw HTML bytes. A unique suffix can relocate a page for review. To reuse an evidence claim, reopen its cited passage in the new release. A raw HTML change alone does not establish that the passage changed. If both releases are available, a coordinator can first expand each old suffix under its original pin, then look up the exact relative path in the new archive. This restores all 515 page locations in this upgrade.
+
+Run from the repository root with the pinned 3.12.0 and 3.12.1 manual ZIPs as arguments, in that order.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+def snapshot(filename, pin):
+    archive = Path(filename)
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+    pages = {}
+    suffixes = defaultdict(list)
+    with ZipFile(archive) as z:
+        for row in plan(z, "*.html", 8)["assignments"]:
+            for full in row["members"]:
+                path = full.split("/", 1)[1]
+                assert path not in pages
+                pages[path] = (row["worker"], hashlib.sha256(z.read(full)).digest())
+                parts = full.split("/")
+                for i in range(len(parts)):
+                    suffixes["/".join(parts[i:])].append(path)
+    return pages, suffixes
+
+old, left = snapshot(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new, right = snapshot(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+status = Counter()
+details = Counter()
+for path, (owner, digest) in old.items():
+    parts = path.split("/")
+    parts.insert(0, "python-3.12.0-docs-html")
+    short = next(s for i in reversed(range(len(parts))) if left[s := "/".join(parts[i:])] == [path])
+    hits = right.get(short, [])
+    if hits == [path]:
+        status["same path"] += 1
+        new_owner, new_digest = new[path]
+        details[new_owner == owner, new_digest == digest] += 1
+    elif len(hits) == 1:
+        status["different path"] += 1
+    else:
+        print("Unresolved:", path, short, hits)
+        status["ambiguous" if hits else "missing"] += 1
+print("Root-qualified misses:", [p for p in old if left.get(p) != [p]])
+print(len(old), len(new), dict(status), dict(details))
+assert len(old) == 515 and len(new) == 516 and old.keys() <= new.keys()
+assert status == {"same path": 513, "ambiguous": 1, "missing": 1}
+assert details == {(True, False): 110, (False, False): 403}
+```
