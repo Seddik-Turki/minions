@@ -55316,6 +55316,56 @@ assert [(line, guards[-1]) for line, guards in rows] == [
 ]
 ```
 
+#### Is the target Python version enough to select overload citations?
+
+At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.
+
+| Target Python | Windows | macOS | Linux | Locations differing across the three |
+|---|---:|---:|---:|---:|
+| 3.10 | 1,929 | 1,940 | 1,937 | 73 |
+| 3.12 | 1,956 | 1,967 | 1,964 | 73 |
+| 3.13 | 1,975 | 1,988 | 1,982 | 86 |
+
+The first three columns count all declarations whose enclosing conditions pass, including unconditional declarations. The last column counts the union minus the intersection of the three location sets. This is a source-level screen. Whole-module availability, typeshed's separate version metadata and type-checker import resolution are outside its scope. Continue the preceding replay with its pinned `groups` inventory.
+
+```python
+import re
+
+def active(test, minor, platform):
+    for term in test.split(" and "):
+        version = re.fullmatch(r"sys\.version_info (>=|<) \(3, (\d+)\)", term)
+        os_name = re.fullmatch(r"sys\.platform (==|!=) '(win32|darwin)'", term)
+        if version:
+            op, limit = version.groups()
+            value = minor >= int(limit) if op == ">=" else minor < int(limit)
+        elif os_name:
+            op, name = os_name.groups()
+            value = platform == name if op == "==" else platform != name
+        else:
+            raise ValueError(term)
+        if not value:
+            return False
+    return True
+
+locations = [(key, line, guards) for key, rows in groups.items() for line, guards in rows]
+targets = {}
+differences = []
+for minor in range(8, 15):
+    by_os = []
+    for platform in ("win32", "darwin", "linux"):
+        rows = {(key, line) for key, line, guards in locations
+                if all(active(test, minor, platform) == side for test, side in guards)}
+        targets[minor, platform] = rows
+        by_os.append(rows)
+    differences.append(len(set.union(*by_os) - set.intersection(*by_os)))
+    print(minor, [len(s) for s in by_os], differences[-1])
+win, linux = targets[12, "win32"], targets[12, "linux"]
+print(sorted(win ^ linux)[:4])
+assert differences == [73, 73, 73, 73, 73, 86, 86]
+assert [len(targets[12, p]) for p in ("win32", "darwin", "linux")] == [1956, 1967, 1964]
+assert (("_ctypes.pyi", "CFuncPtr", "__new__"), 181) in win ^ linux
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
