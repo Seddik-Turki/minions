@@ -88539,6 +88539,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 names = sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split("."))))
 history = []
+release_spans = {}
 totals = {gap: [0, 0] for gap in (0, 128, 1024, 4096, 65536, float('inf'))}
 for name in names:
     raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
@@ -88559,6 +88560,7 @@ for name in names:
     history = (history + [copies.keys()])[-2:]
     spans = sorted((start, start+size, method, digest) for digest in misses
                    for size, start, method in [copies[digest]] if size)
+    release_spans[name] = spans
     for limit, total in totals.items():
         batches = []
         for start, end, method, digest in spans:
@@ -88578,4 +88580,84 @@ for name in names:
 print(totals)
 assert list(totals.values()) == [[4096,18404297], [1345,18580076], [1012,18727982],
                                  [622,19614287], [108,27076669], [27,47685469]]
+```
+
+#### Does the nearest-gap merge rule still work under a hard range-response cap?
+
+A cap couples adjacent merge decisions. For example, take three required half-open byte spans [0,2), [8,9), [10,15) with a ten-byte response limit and eight byte equivalents per request. Merging the first two saves a request but includes a six-byte gap and forces a cut before the third span. Cutting first and merging the last two takes the same two requests while including only a one-byte gap.
+
+Replay the 4,096 wheel cache misses above. Each response contains whole consecutive members in physical order and starts and ends at required data. All selected members individually fit every tested cap (largest 162,416 bytes). At 65,536 byte equivalents per request, a prefix dynamic program minimizes body bytes plus request cost. For each possible last member, try each feasible start of its final range and add the optimal cost of the preceding prefix.
+
+| Response cap | Optimal requests / bytes | Greedy requests / bytes | Greedy excess (byte equivalents) |
+|---|---:|---:|---:|
+| 192 KiB | 204 / 25,353,389 | 203 / 26,357,808 | 938,883 |
+| 256 KiB | 183 / 25,520,528 | 179 / 26,477,652 | 694,980 |
+| 512 KiB | 131 / 26,569,445 | 131 / 27,004,004 | 434,559 |
+
+At 256 KiB, four extra requests save 957,124 body bytes. At 512 KiB, simply moving the cuts saves 434,559 bytes at the same request count. These results use the fixed compressed copies and two-release cache from the preceding replay; the workload and cost assumptions are the same for both strategies.
+
+Continue that replay:
+
+```python
+def bounded_ranges(spans, cap, overhead, greedy=False):
+    # Each pair is (modeled cost, request count) for the prefix ending at j.
+    best = [(0, 0)]
+    previous = []
+    group_start = 0
+    for j, (start, end, _, _) in enumerate(spans):
+        if end - start > cap:
+            raise ValueError("a whole member exceeds the response cap")
+        if greedy:
+            if end - spans[group_start][0] > cap or (j and start - spans[j-1][1] > overhead):
+                group_start = j
+            starts = [group_start]
+        else:
+            starts = range(j, -1, -1)
+        choices = []
+        for i in starts:
+            size = end - spans[i][0]
+            if size > cap:
+                break
+            cost, count = best[i]
+            choices.append((cost + size + overhead, count + 1, i))
+        cost, count, i = min(choices)
+        best.append((cost, count))
+        previous.append(i)
+    end = len(spans)
+    groups = []
+    while end:
+        i = previous[end-1]
+        groups.append((i, end))
+        end = i
+    return groups[::-1]
+
+def measure(cap, overhead, greedy):
+    requests = size = 0
+    for name, spans in release_spans.items():
+        raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
+        groups = bounded_ranges(spans, cap, overhead, greedy)
+        assert [k for i,j in groups for k in range(i,j)] == list(range(len(spans)))
+        for i,j in groups:
+            base = spans[i][0]
+            reply = raw[base:spans[j-1][1]]
+            assert len(reply) <= cap
+            requests += 1
+            size += len(reply)
+            for a,b,method,digest in spans[i:j]:
+                member = reply[a-base:b-base]
+                body = zlib.decompress(member, -15) if method == ZIP_DEFLATED else member
+                assert hashlib.sha256(body).digest() == digest
+    return requests, size, requests * overhead + size
+
+sample = [(0,2,None,None), (8,9,None,None), (10,15,None,None)]
+assert bounded_ranges(sample, 10, 8) == [(0,1), (1,3)]
+assert bounded_ranges(sample, 10, 8, True) == [(0,2), (2,3)]
+assert max(b-a for spans in release_spans.values() for a,b,_,_ in spans) == 162416
+results = []
+for cap in (192*1024, 256*1024, 512*1024):
+    optimal = measure(cap, 65536, False)
+    greedy = measure(cap, 65536, True)
+    results.append((optimal[:2], greedy[:2]))
+assert results == [((204,25353389),(203,26357808)), ((183,25520528),(179,26477652)),
+                   ((131,26569445),(131,27004004))]
 ```
