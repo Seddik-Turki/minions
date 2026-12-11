@@ -92172,3 +92172,50 @@ for period in expected:
           sum(delays), max(delays))
     assert (extra, sum(d>0 for d in delays), max(delays)) == expected[period]
 ```
+
+#### Does staggering backfill requests reduce the busiest week?
+
+Using the same 144 Sundays and fixed occurrence-date roster, assign each date worker one of four weekly phases. Count days since the earliest roster date modulo four to choose the phase. Each worker checks the outstanding update interval on its assigned Sundays. The weekly 90-day foreground scan continues unchanged. The coordinator can either ask every worker to finish on the final Sunday or let outstanding requests run on their assigned days. In the latter case, every request still uses the original final Sunday as its data cutoff.
+
+| Four-week policy | Total worker reads | Peak before final Sunday | Reads on final Sunday | Peak overall | IDs delivered late |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Synchronized | 15,004 | 366 | 366 | 366 | 142 |
+| Staggered, finish on final Sunday | 15,135 | 158 | 366 | 366 | 207 |
+| Staggered, finish on assigned Sundays | 15,135 | 158 | 91 | 158 | 208 |
+
+All three delivered 6,397 IDs exactly once within three weeks of each update's due Sunday. Letting the staggered queue finish on schedule reduced the peak by 208 worker reads for 131 additional reads across the run. Its last request ran three weeks after the final data cutoff. A hard end-of-run deadline brought the peak back to 366. Peak counts measure queries dispatched in a week. Runtime concurrency and token cost depend on how those queries execute.
+
+Continue the preceding USGS backfill replay in the same Python process.
+
+```python
+def schedule(staggered, flush):
+    received = weekly.copy()
+    counts = defaultdict(int)
+    for end in sundays:
+        counts[end] = sum(0 <= (end-d).days < 90 for d in workers)
+    epoch = min(workers)
+    for event, records in workers.items():
+        phase = (event-epoch).days % 4 if staggered else 3
+        start = max(first, sunday(event+timedelta(days=90)))
+        while start <= last:
+            offset = ((phase - (start-first).days//7) % 4)
+            dispatch = start + offset*week
+            if flush:
+                dispatch = min(dispatch, last)
+            through = min(dispatch, last)
+            counts[dispatch] += 1
+            hits = [key for updated,key in records if start-week < updated <= through]
+            deliver(received, dispatch, hits)
+            start = through+week
+    assert received.keys() == due.keys() and all(0 <= lag <= 3 for lag in received.values())
+    return (sum(counts.values()), max(counts.values()), max(v for d,v in counts.items() if d < last), counts[last],
+            sum(lag > 0 for lag in received.values()), max(received.values()),
+            (max(counts)-last).days//7)
+expected = {(False, True): (15004,366,366,366,142,3,0),
+            (True, True): (15135,366,158,366,207,3,0),
+            (True, False): (15135,158,158,91,208,3,3)}
+for mode, wanted in expected.items():
+    result = schedule(*mode)
+    assert result == wanted
+    print(mode, result)
+```
