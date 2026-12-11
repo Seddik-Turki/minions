@@ -90215,3 +90215,62 @@ for mib in (1, 2, 4):
         1: (22, 3, 24, 9112), 2: (8, 14, 129, 3291), 4: (2, 23, 191, 796)
     }[mib]
 ```
+
+#### How much release history does a worker need to reuse reverted source reviews?
+
+Keep the 2 MiB budget, path-based primary workers and the previous-upgrade reserve from the preceding pip replay. Freeze the same backup decisions in every comparison. A worker can also retain older reviews of the exact same path and bytes. These historical copies remain on their primary worker and are available only when that worker is online. Vary how many prior wheel inventories are retained:
+
+| Prior releases retained | Target occurrences reused after an absence | Fresh body bytes avoided over 26 upgrades | Peak distinct historical keys before an upgrade | Upgrades passing all eight outages | Passing outages / 208 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 519 | 14 | 129 |
+| 2 | 196 | 2,871,508 | 749 | 15 | 137 |
+| 3 | 198 | 2,876,832 | 932 | 15 | 137 |
+| 4 | 201 | 2,885,001 | 1,111 | 15 | 137 |
+| All available | 202 | 2,885,442 | 3,766 | 15 | 137 |
+
+Keeping two releases delivered all eight additional passing outages. All eight came from upgrading pip 22.0 to 22.1: eleven files matched their 21.3 bodies again, including the 92,628-byte `pip/_vendor/distlib/_backport/tarfile.py`. The fresh queue fell from 2,179,837 to 1,815,548 bytes. With those older reviews on their primary workers, even the worst single outage fit at 1,935,279 bytes. Keeping more history recovered six more review occurrences across the study without bringing any further outages below the cap. The fresh-byte column assumes the historical owners are online; the outage columns withdraw each owner in turn. Counts of retained keys exclude backup copies and do not measure bytes needed to store review results.
+
+Continue the preceding pinned pip inventory replay:
+
+```python
+cap = 2 * 1024**2
+stats = {width: Counter() for width in (1, 2, 3, 4, len(inventories))}
+changed = {}
+previous_fresh = 0
+for i, target in enumerate(inventories[1:], 1):
+    old = inventories[i-1]
+    reserve = min(previous_fresh, cap)
+    copies = plan(list(old.values()), 8, max_outage_bytes=cap-reserve)["copies"]
+    backed = {k for k, _, _ in copies}
+    adjacent_fresh = sum(target[k][2] for k in target.keys() - old.keys())
+    for width, t in stats.items():
+        history = set().union(*(snap.keys() for snap in inventories[max(0, i-width):i]))
+        revived = (target.keys() & history) - old.keys()
+        saved = sum(target[k][2] for k in revived)
+        fresh = adjacent_fresh - saved
+        queues = [fresh] * 8
+        for k in target.keys() & history:
+            if k not in backed:
+                _, worker, size = target[k]
+                queues[worker] += size
+        # Cross-check the queues by directly withdrawing each primary from the retained history.
+        for offline in range(8):
+            missed = [size for k, worker, size in target.values()
+                      if k not in history or (worker == offline and k not in backed)]
+            assert sum(missed) == queues[offline]
+        t["reusedAgain"] += len(revived)
+        t["savedFreshBytes"] += saved
+        t["maxHistory"] = max(t["maxHistory"], len(history))
+        t["unavoidable"] += fresh > cap
+        t["passing"] += max(queues) <= cap
+        t["outages"] += sum(n <= cap for n in queues)
+        if width == 1:
+            control = (fresh, max(queues), sum(n <= cap for n in queues))
+        elif width == len(inventories) and (fresh > cap, max(queues) <= cap, sum(n <= cap for n in queues)) != (
+                control[0] > cap, control[1] <= cap, control[2]):
+            changed[i] = (control, (fresh, max(queues), sum(n <= cap for n in queues)))
+    previous_fresh = adjacent_fresh
+print({w:dict(t) for w,t in stats.items()}, changed)
+assert changed == {9: ((2179837, 2179837, 0), (1815548, 1935279, 8))}
+assert [stats[n]["outages"] for n in (1, 2, 3, 4, 27)] == [129, 137, 137, 137, 137]
+```
