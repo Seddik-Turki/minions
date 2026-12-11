@@ -1,0 +1,52 @@
+{
+  "task": "Read the two synthetic dashboard notes. For each dashboard, determine whether the second tile supplies independent count information and whether the inclusive 60.5% qualifying target is pass, fail or unresolved. Reply only with JSON, an array of objects with fields id, independent (boolean), verdict. Preserve input order.",
+  "terminalOutput": "Report K: 1080 observations, qualifying 60%, other 40%. Qualifying tile drops decimals from 100 * qualifying count / observations. Other tile subtracts the displayed qualifying integer from 100.\nReport M: 1080 observations, qualifying 60%, other 40%. Both tiles separately drop decimals after dividing their own respective counts by the same total; the two categories exhaust all observations.",
+  "expected": [
+    {
+      "id": "K",
+      "independent": false,
+      "verdict": "unresolved"
+    },
+    {
+      "id": "M",
+      "independent": true,
+      "verdict": "fail"
+    }
+  ],
+  "run": {
+    "delegationId": "010861a7-cba3-4d9f-9992-bde0b2fa23c9",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "cerebras",
+      "model": "gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "[\n  {\"id\":\"K\",\"independent\":false,\"verdict\":\"unresolved\"},\n  {\"id\":\"M\",\"independent\":true,\"verdict\":\"unresolved\"}\n]",
+    "attempts": [
+      {
+        "delegationId": "010861a7-cba3-4d9f-9992-bde0b2fa23c9",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "cerebras",
+        "route": "sidekick-cerebras-gptoss",
+        "model": "gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 548,
+        "outputTokens": 790,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1020
+      }
+    ],
+    "turn": 1
+  },
+  "review": "incorrect"
+}

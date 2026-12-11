@@ -660,6 +660,7 @@
     "bench/receipts/grouped-doctest-citations.json",
     "bench/receipts/shared-image-questions.json",
     "bench/receipts/lint-rule-citation.json",
+    "bench/receipts/dashboard-complement-review.json",
     "bench/receipts/paws-second-review.json",
     "bench/receipts/npm-base-cmd-full.json",
     "bench/receipts/npm-base-cmd-diff.json",
