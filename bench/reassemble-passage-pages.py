@@ -7,6 +7,15 @@ import sys
 from pathlib import Path
 
 
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Repeated JSON field: {key}")
+        result[key] = value
+    return result
+
+
 def reassemble(passage_id, length, pages, expected_digest=None):
     if length < 0 or not passage_id:
         raise ValueError("Expected a passage ID and nonnegative character length")
@@ -126,12 +135,12 @@ def main():
         parser.error("--manifest supplies the IDs, lengths and digests")
     try:
         with args.pages.open(encoding="utf-8-sig") as stream:
-            pages = (json.loads(line) for line in stream)
+            pages = (json.loads(line, object_pairs_hook=unique_fields) for line in stream)
             if args.manifest is None:
                 result = reassemble(args.passage_id, args.length, pages, args.expect_text_sha256)
                 incomplete = "missingRanges" in result
             else:
-                manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
+                manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
                 result = reassemble_manifest(manifest, pages, missing_only=args.missing_only or args.next_requests is not None)
                 incomplete = any("missingRanges" in row for row in result)
                 if args.next_requests is not None:

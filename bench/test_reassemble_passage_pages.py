@@ -38,6 +38,24 @@ class PassagePagesTest(unittest.TestCase):
                 assemble(self.key, 7, [dict(self.page(0, 1), **changes)])
         self.assertEqual(assemble(self.key, 0, []), {"id": self.key, "text": ""})
 
+    def test_repeated_fields_cannot_redirect_a_page(self):
+        script = Path(__file__).with_name("reassemble-passage-pages.py")
+        with tempfile.TemporaryDirectory() as folder:
+            pages = Path(folder) / "pages.jsonl"
+            manifest = Path(folder) / "manifest.json"
+            page = json.dumps(self.page(0, 7))
+            row = json.dumps({"id": self.key, "length": 7, "textSha256": hashlib.sha256(self.text.encode()).hexdigest()})
+            for page_body, identity, args in (
+                ('{"id":"other/S1P1",' + page[1:], row, [self.key, "7"]),
+                (page, '{"id":"other/S1P1",' + row[1:], ["--manifest", str(manifest)]),
+                ('{"text":"XXXXXXX",' + page[1:], row, ["--manifest", str(manifest), "--missing-only"]),
+            ):
+                pages.write_text(page_body + "\n", encoding="utf-8")
+                manifest.write_text("[" + identity + "]", encoding="utf-8")
+                result = subprocess.run([sys.executable, str(script), *args, str(pages)], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(b"Repeated JSON field", result.stderr)
+
     def test_manifest_cli(self):
         script = Path(__file__).with_name("reassemble-passage-pages.py")
         row = {"id": self.key, "length": 7, "textSha256": hashlib.sha256(self.text.encode()).hexdigest()}
