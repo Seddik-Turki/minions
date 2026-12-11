@@ -94921,3 +94921,5 @@ for i in (0,1):
     assert reports[11][0][i].keys() - reports[12][0][i].keys() == {
         ("library/typing.html", "move_first_element_to_last")}
 ```
+
+To inspect a specific block, run `python bench/audit-html-headings.py typing.html --read-block 58 --recipe-functions 3.12`. The report includes the host parser version, requested grammar, full-block digest, and each top-level function name and its one-based line within the decoded block. A `parsed` value of `full` means the whole block parsed. On a syntax failure the tool retains the error and tries the source before the first doctest prompt; `prefix` identifies that narrower result. Treat `unparsed` as missing coverage. With Python 3.12.16, the 3.12.1 typing block 58 returns both with_lock and sum_threadsafe with grammar 3.12 and returns unparsed with grammar 3.11. An expected block digest can be supplied before trusting either result.

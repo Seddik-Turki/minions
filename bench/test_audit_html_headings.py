@@ -215,6 +215,23 @@ class HeadingAuditTest(unittest.TestCase):
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (2, b""))
 
+    @unittest.skipUnless(sys.version_info >= (3, 12), "needs 3.12 grammar")
+    def test_recipe_grammar_and_prompt_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_text("<pre>async def f[T](): pass</pre><pre>def g(): pass\n&gt;&gt;&gt; g()</pre>")
+            cmd = [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page, "--recipe-functions"]
+            for grammar, number, state, names in [
+                    ("3.11", "1", "unparsed", []), ("3.12", "1", "full", ["f"]),
+                    ("3.11", "2", "prefix", ["g"])]:
+                row = json.loads(subprocess.check_output([*cmd, grammar, "--read-block", number]))
+                self.assertEqual(row["parsed"], state)
+                self.assertEqual(row["grammar"], grammar)
+                self.assertEqual(row["functions"], [{"name": name, "blockLine": 1} for name in names])
+            stale = subprocess.run([*cmd, "3.12", "--read-block", "1", "--expect-block-sha256", "0"*64],
+                                   capture_output=True)
+            self.assertEqual((stale.returncode, stale.stdout), (1, b""))
+
     def test_read_numbered_prompt(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "page.html"

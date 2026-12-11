@@ -1,5 +1,7 @@
 """Locate source-order heading level jumps in generated UTF-8 HTML."""
 import argparse
+import ast
+import sys
 import hashlib
 import re
 from collections import Counter
@@ -257,6 +259,28 @@ def read_page(path, report, preserve_newlines, require_main):
         raise ValueError(f"{path}: no main landmark found")
 
 
+def recipe_functions(text, minor):
+    grammar = (3, minor)
+    result = {"grammar": f"3.{minor}", "parserVersion": sys.version.split()[0]}
+    try:
+        tree = ast.parse(text, feature_version=grammar)
+        result["parsed"] = "full"
+    except (SyntaxError, ValueError) as error:
+        result.update(parsed="unparsed", error=str(error), functions=[])
+        lines = text.splitlines()
+        prompt = next((n for n, line in enumerate(lines) if line.lstrip().startswith(">>>")), None)
+        if prompt is None or not any(line.strip() for line in lines[:prompt]):
+            return result
+        try:
+            tree = ast.parse("\n".join(lines[:prompt]), feature_version=grammar)
+        except (SyntaxError, ValueError):
+            return result
+        result["parsed"] = "prefix"
+    result["functions"] = [{"name": node.name, "blockLine": node.lineno}
+                           for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("page", type=Path)
@@ -294,6 +318,8 @@ def main():
                        help="include preceding prompts starting at one-based FIRST through the prompt before N")
     setup.add_argument("--include-setup", action="store_true",
                         help="include preceding doctest prompts from the same block with --prompt")
+    parser.add_argument("--recipe-functions", metavar="3.MINOR",
+                        help="with --read-block, locate top-level definitions using the specified Python grammar")
     parser.add_argument("--prompt", type=int, metavar="N",
                         help="return source and expected output for the Nth doctest prompt in --read-block")
     parser.add_argument("--expect-block-sha256", metavar="HEX",
@@ -301,6 +327,12 @@ def main():
     parser.add_argument("--expect-block-sequence-sha256", metavar="HEX",
                         help="verify a saved ordered digest when reporting --block-sequence-sha256")
     args = parser.parse_args()
+    if args.recipe_functions is not None:
+        if args.read_block is None or args.prompt is not None:
+            parser.error("--recipe-functions requires --read-block and is incompatible with --prompt")
+        match = re.fullmatch(r"3\.([1-9][0-9]?)", args.recipe_functions)
+        if not match or not 11 <= int(match[1]) <= sys.version_info.minor:
+            parser.error("--recipe-functions requires a grammar from 3.11 through the running Python version")
     if args.expect_block_sequence_sha256 is not None:
         if not args.block_sequence_sha256 or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sequence_sha256):
             parser.error("--expect-block-sequence-sha256 requires --block-sequence-sha256 and a 64-digit hex digest")
@@ -385,6 +417,11 @@ def main():
             parser.exit(1, f"Requested block {args.read_block}, found {report.count} in scope\n")
         if args.expect_block_sha256 and report.block["sha256"] != args.expect_block_sha256.lower():
             parser.exit(1, "Block text SHA-256 differs from the expected digest\n")
+        if args.recipe_functions is not None:
+            block = report.block.copy()
+            block.update(recipe_functions(block.pop("text"), int(args.recipe_functions.split(".")[1])))
+            print(json.dumps(block))
+            return
         if args.prompt is not None:
             import doctest
             block = report.block.copy()
