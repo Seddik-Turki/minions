@@ -100226,3 +100226,49 @@ retained, = old_rules & new_rules
 expected = dict(removedRule=removed, retainedRule=retained, oldLine=old_line, newLine=new_line)
 assert json.loads(receipt["run"]["answer"]) == receipt["expected"] == expected
 ```
+
+## What can a worker establish about a flight with a missing arrival time?
+
+Of 8,713 flights with a blank arrival time in the pinned 2013 NYC flights CSV, **458 had a recorded departure time**. Source row ID 755, for example, records a departure at 20:16 and leaves both arrival time and arrival delay blank. The other 8,255 have neither clock recorded. The CSV has no cancellation-status field, so a worker classifying cancellations needs another source.
+
+A request about missing **arrival delay** selects a different queue. It includes another 717 flights with both clocks recorded, for a total of 9,430. Row ID 472 records a 15:25 departure and a 19:34 arrival but leaves arrival delay blank. A worker filling in missing values from the clocks alone would need to establish the arrival date and the delay convention first.
+
+For a distributed completeness audit, ask each airport worker to count all eight presence patterns for departure time, arrival time and arrival delay, treating absent patterns as zero. The coordinator can then answer both questions by summing disjoint airport counts. A single count of missing delays loses the distinction between the two queues.
+
+| Airport | Departure recorded, arrival time blank | Both clocks recorded, arrival delay blank |
+| --- | ---: | ---: |
+| EWR | 151 | 318 |
+| JFK | 132 | 205 |
+| LGA | 175 | 194 |
+
+Replay with the pinned CSV path as the argument. Each bit corresponds to a nonempty field in the order shown above. The example identifiers are from the CSV's `rownames` column.
+
+```python
+import csv
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1])
+assert sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+fields = ("dep_time", "arr_time", "arr_delay")
+counts = Counter()
+origins = {}
+examples = {}
+with source.open(newline="", encoding="ascii") as stream:
+    for row in csv.DictReader(stream):
+        mask = "".join("1" if row[field] else "0" for field in fields)
+        counts[mask] += 1
+        origins.setdefault(row["origin"], Counter())[mask] += 1
+        examples.setdefault(mask, (row["rownames"], [row[field] for field in fields]))
+print(sorted(counts.items()))
+print(sorted((name, counter["100"], counter["110"]) for name, counter in origins.items()))
+print(examples)
+assert counts == {"000": 8255, "100": 458, "110": 717, "111": 327346}
+assert sum(origins.values(), Counter()) == counts
+assert {k: (v["100"], v["110"]) for k, v in origins.items()} == {
+    "EWR": (151, 318), "JFK": (132, 205), "LGA": (175, 194)}
+assert examples["100"] == ("755", ["2016", "", ""])
+assert examples["110"] == ("472", ["1525", "1934", ""])
+```
