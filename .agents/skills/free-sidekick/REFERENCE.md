@@ -1511,6 +1511,8 @@ For example, three groups each have 100 eligible records. Their (known events, m
 
 ## Recovering an exact pooled percentile from workers
 
+For a one-round nearest-rank p95, assign each shard its largest `floor(N/20)+1` observed values, counting duplicates, where N is the pooled observed count or a known upper bound. A shard shorter than the requested width sends all its values. When N is only a bound, include each shard's exact observed count in its reply. Pool the tails and select the `floor(observed/20)+1`-th largest value using the total observed count. An empty observed population has no percentile.
+
 For an exact pooled nearest-rank percentile across disjoint shards, a second round can reduce the histogram size. Request the observed count and local percentile from each nonempty shard. If all values agree, return that value. Otherwise request the count strictly below the smallest local percentile and value frequencies from the smallest through the largest local percentile, inclusive. Subtract the pooled below-count from the requested rank and select that adjusted rank in the merged frequencies. Keep all replies on the same snapshot and use the same rule for missing values.
 
 ## Reviewing percentile targets with missing measurements

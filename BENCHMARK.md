@@ -105131,3 +105131,79 @@ assert totals["absent from local percentiles"] == 304 and totals["wrong weighted
 assert totals["first bytes"] + totals["request bytes"] + totals["reply bytes"] == 120773
 assert totals["full bytes"] == 790739
 ```
+
+## What can workers send for an exact daily p95 in one round?
+
+On a day with N observed arrivals, nearest-rank p95 is observation `ceil(0.95*N)` in ascending order, or `floor(N/20)+1` from the top. Give that latter number to each airport as its reply width. A worker sends its largest values up to the width, keeping duplicate observations. Truncating a tie is safe here because the result is the magnitude at a rank. This protocol cannot identify every flight tied at that magnitude.
+
+The coordinator can also use the number of **scheduled** flights as an upper bound on N. It requests an upper tail of width `floor(scheduled/20)+1` and asks each worker for its observed count alongside its values. After the replies arrive, it sums the counts and selects the rank for the actual observed population. This works because the assigned width increases monotonically with population size. A shard with fewer observations sends them all.
+
+| Information available before dispatch | Protocol | Bodies | UTF-8 bytes | o200k_base tokens |
+|---|---|---:|---:|---:|
+| Exact observed total | Tail values | 1,095 | 160,776 | 100,477 |
+| Exact observed total | Same tails as value/count pairs | 1,095 | 265,273 | 145,939 |
+| Scheduled total only | Observed count plus tail values | 1,095 | 171,945 | 105,555 |
+| Neither total | Local p95s then bounded histograms | 3,285 | 120,773 | 67,749 |
+
+All four recovered the full-scan p95 on all 365 dates. The exact tail width ranged from 15 to 50 readings per airport. Knowing only the scheduled total cost 5,078 additional tokens over the exact-width list while preserving one-round completion. The two-round exchange used fewer tokens than either list. This measures compact JSON bodies with one LF each, excluding initial assignments, roster acquisition, inference and transport. It assumes the coordinator receives all assigned shards from one snapshot. A day with zero observed arrivals has no percentile.
+
+Continue the preceding flight-delay histogram replay in the same Python process with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import subprocess
+bodies = defaultdict(list)
+def exchange(policy, body):
+    text = json.dumps(body, separators=(",",":")) + "\n"
+    bodies[policy].append(text)
+    return json.loads(text)
+
+scheduled = Counter()
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        scheduled[int(row["month"]),int(row["day"])] += 1
+widths = []
+for day, airports in days.items():
+    pooled = sorted(v for values in airports.values() for v in values)
+    n = len(pooled)
+    truth = pooled[rank(n)-1]
+    width = n - rank(n) + 1
+    widths.append(width)
+    upper = scheduled[day] - rank(scheduled[day]) + 1
+    observed, schedule_tail = 0, []
+    counts, flat, summaries = Counter(), [], []
+    for values in airports.values():
+        ordered = sorted(values)
+        count, kept = exchange("scheduled upper bound", [len(values),ordered[-upper:]])
+        observed += count
+        schedule_tail.extend(kept)
+        tail = ordered[-width:]
+        flat.extend(exchange("tail list", tail))
+        counts.update(dict(exchange("tail counts", sorted(Counter(tail).items()))))
+        summaries.append(exchange("two rounds", [len(values), ordered[rank(len(values))-1]]))
+    assert sorted(schedule_tail)[-(observed-rank(observed)+1)] == truth
+    assert sorted(flat)[-width] == select(counts,sum(counts.values())-width+1) == truth
+
+    low, high = min(q for _,q in summaries), max(q for _,q in summaries)
+    below, merged = 0, Counter()
+    if low != high:
+        for values in airports.values():
+            lo, hi = exchange("two rounds", [low,high])
+            hist = Counter(v for v in values if lo <= v <= hi)
+            before, pairs = exchange("two rounds", [sum(v < lo for v in values), sorted(hist.items())])
+            below += before
+            merged.update(dict(pairs))
+    assert (low if low == high else select(merged, rank(sum(n for n,_ in summaries))-below)) == truth
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(fs.readFileSync(0,'utf8'));
+console.log(JSON.stringify(Object.fromEntries(Object.entries(groups).map(([key,rows]) =>
+    [key,rows.reduce((s,r) => s + enc.encode(r).length,0)]))));
+"""
+tokens = json.loads(subprocess.check_output(["node","-e",counter],input=json.dumps(bodies).encode()))
+for name, rows in bodies.items():
+    print(name,len(rows),sum(len(r.encode()) for r in rows),tokens[name])
+print("tail widths",min(widths),max(widths))
+assert tokens == {"scheduled upper bound":105555, "tail list":100477, "tail counts":145939, "two rounds":67749}
+```
