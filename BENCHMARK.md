@@ -94082,3 +94082,40 @@ for split in pins:
     if conflicts:
         print(next((key, v) for key,v in groups.items() if v is conflicts[0]))
 ```
+
+#### Can formatting checks clear the ChartQA conflict queue?
+
+Across the 74 conflicting chart/question keys above, trimming surrounding whitespace, ignoring case and comparing plain signed decimals by exact value cleared **zero** groups. In 46 groups every label was numeric and the values differed. In 27 groups no label was a plain decimal. The remaining training group paired “Generation Z” with “39” for a question asking which age group had the largest share. A review worker could flag that answer-type difference before inspecting the chart. These checks leave all 74 groups open. They do not test synonyms, units or rounding tolerances.
+
+To replay, keep the imports, `base` and `pins` from the preceding block. Each count represents a distinct split-local chart/question key.
+
+```python
+from collections import Counter
+from decimal import Decimal
+import re
+
+plain_decimal = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
+for split, digests in pins.items():
+    labels = defaultdict(set)
+    for source, digest in zip(("human", "augmented"), digests):
+        with urlopen(base + f"{split}/{split}_{source}.json", timeout=30) as response:
+            raw = response.read()
+        assert sha256(raw).hexdigest() == digest
+        for row in json.loads(raw):
+            labels[row["imgname"], row["query"]].add(row["label"])
+    counts = Counter()
+    for values in labels.values():
+        if len(values) < 2:
+            continue
+        folded = {s.strip().casefold() for s in values}
+        numbers = [Decimal(s) for s in folded if plain_decimal.fullmatch(s)]
+        if len(folded) == 1 or (len(numbers) == len(folded) and len(set(numbers)) == 1):
+            counts["cleared"] += 1
+        elif len(numbers) == len(folded):
+            counts["numeric"] += 1
+        else:
+            counts["mixed" if numbers else "text"] += 1
+    observed = tuple(counts[k] for k in ("cleared", "numeric", "text", "mixed"))
+    assert observed == {"train": (0,44,25,1), "val": (0,2,2,0), "test": (0,0,0,0)}[split]
+    print(split, observed)
+```
