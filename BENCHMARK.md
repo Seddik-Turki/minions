@@ -94568,3 +94568,31 @@ for cap in (16384, 65536, 262144):
 assert observed == [(350,349,16318), (4,3,8245), (854,856,65800), (45,43,56315),
                     (1828,1831,262384), (465,461,252010)]
 ```
+
+#### Which findings should occupy a fixed number of review-index slots?
+
+If the coordinator can reopen both archives and its stored findings, it can keep a fixed-width lookup key per indexed example. With a fixed number of slots, a long example takes one slot just as a short one does. Using only Python 3.12.0 data, we compared ranking bodies by their occurrence count with ranking them by occurrence count times UTF-8 length. Each policy uses the other score to break ties, then literal byte order. The index stays frozen through the 3.12.1 scan.
+
+| Slots | Ranked by old occurrences: current hits / covered bytes | Ranked by old covered bytes: current hits / covered bytes | Best possible hits / best possible bytes with hindsight |
+|---:|---:|---:|---:|
+| 128 | 139 / 111,150 | 126 / 114,142 | 141 / 115,896 |
+| 512 | 520 / 266,321 | 513 / 266,893 | 525 / 268,378 |
+| 2,048 | 2,049 / 510,983 | 2,049 / 510,983 | 2,061 / 511,694 |
+
+At 128 slots, frequency-first served 13 additional example occurrences, while byte-first covered 2,992 additional bytes of current example text. At 512 slots the trade was seven occurrences against 572 bytes. The hindsight column optimizes each objective separately among bodies already reviewed in 3.12.0. Each occurrence counts independently, so hits can exceed slots. At 32 bytes per SHA-256 key, the three capacities require 4, 16 and 64 KiB for bare digests alone; findings, lookup structures and locations are additional. The replay checks exact bodies. These counts describe potential reuse of content-only findings across one patch release.
+
+Continue the preceding replay with its pinned `old` and `new` occurrence counts.
+
+```python
+for slots in (128, 512, 2048):
+    for policy in ("occurrences", "bytes"):
+        def rank(counts, body):
+            hits = counts[body]
+            covered = hits * len(body)
+            return (-hits, -covered, body) if policy == "occurrences" else (-covered, -hits, body)
+        chosen = sorted(old, key=lambda b: rank(old, b))[:slots]
+        oracle = sorted(old, key=lambda b: rank(new, b))[:slots]
+        def score(bodies):
+            return sum(new[b] for b in bodies), sum(new[b] * len(b) for b in bodies)
+        print(slots, policy, score(chosen), score(oracle), sum(new[b] == 0 for b in chosen))
+```
