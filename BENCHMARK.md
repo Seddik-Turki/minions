@@ -87251,3 +87251,62 @@ for cap, expected_counts in [
     print(cap, actual)
     assert actual == expected_counts
 ```
+
+#### When does a passage cache hit return evidence from a different paper?
+
+Keep the previous 16-entry cache alive across paper boundaries, processing papers and questions in the pinned archive's order. Among 3,079 requested paragraph occurrences, a cache keyed only by section and paragraph (such as `S1P4`) supplies the wrong paper's evidence 632 times across 480 of 1,294 questions. All 632 wrong IDs also have different text. The first collision returns `1904.09131/S1P4` for a request for `1611.06322/S1P4`.
+
+| Cache lookup | Paragraphs fetched | Batch calls | Incorrect evidence rows |
+| --- | ---: | ---: | ---: |
+| Full paper and paragraph ID | 2,641 | 1,160 | 0 |
+| Local coordinate only | 2,118 | 1,001 | 632 |
+| Local coordinate, verify stored full ID before reuse | 2,641 | 1,160 | 0 |
+
+Counting calls alone makes the faulty lookup appear to save 159 calls. For a shared cache, keep the paper-qualified ID attached to the text and compare it with the request before accepting a hit. These checks assume one pinned archive throughout. Across revisions, the key also needs the source snapshot. The replay counts potential worker replies under the three policies and verifies each returned row against the original evidence.
+
+Continue the preceding QASPER evidence replay with `evidence_batches`, `papers` and `survey` in scope:
+
+```python
+from collections import OrderedDict
+def across_papers(mode):
+    cache = OrderedDict()
+    counts = Counter()
+    first_error = None
+    for questions in evidence_batches.values():
+        for expected in questions:
+            received = []
+            misses = 0
+            for row in expected:
+                key = row["id"] if mode == "qualified" else row["id"].rsplit("/",1)[1]
+                found = cache.get(key)
+                if found is None or (mode == "check ID" and found["id"] != row["id"]):
+                    found = survey["read_passage"](papers, row["id"])
+                    misses += 1
+                received.append((key,found))
+            counts["fetched"] += misses
+            counts["calls"] += bool(misses)
+            bad = 0
+            for row, (key, found) in zip(expected, received, strict=True):
+                if found["id"] != row["id"]:
+                    bad += 1
+                    counts["wrong text"] += found["text"] != row["text"]
+                    if first_error is None:
+                        first_error = row["id"], found["id"]
+                else:
+                    assert found["text"] == row["text"]
+                cache[key] = found
+                cache.move_to_end(key)
+                if len(cache) > 16:
+                    cache.popitem(last=False)
+            counts["wrong ID"] += bad
+            counts["affected questions"] += bool(bad)
+    print(mode, counts, first_error)
+    return counts
+for mode, expected_counts in [
+    ("qualified", (2641,1160,0,0,0)),
+    ("local", (2118,1001,632,632,480)),
+    ("check ID", (2641,1160,0,0,0)),
+]:
+    observed = across_papers(mode)
+    assert tuple(observed[k] for k in ("fetched","calls","wrong ID","wrong text","affected questions")) == expected_counts
+```
