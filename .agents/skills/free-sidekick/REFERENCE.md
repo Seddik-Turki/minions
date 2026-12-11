@@ -96,6 +96,14 @@ Give each source row its own question ID. From the package directory, run `pytho
 
 Keep accepted answers by source revision and row ID. If one answer fails verification, send only that question and its chart to an eligible worker. If a whole provider times out, retry the outstanding assignments on a different provider. When a second round would miss the deadline, the planner can preassign replicas: append `--max-lost-questions 0 --worker-provider A --worker-provider B` to the command above, replacing A and B with the providers that will actually serve the packets. Route each dispatch to its assigned provider. The planner emits assignments; the host sends and verifies the work.
 
+### Checking which series grew most
+
+Ask the worker for the series label and both dated percentages. For example, if one series goes from 9% to 21% and another from 23% to 41%, the first grows faster relative to its starting value and the second gains more percentage points. If the operator has not specified the metric and the winners differ, give both answers or clarify the requested comparison.
+
+For whole-number percentages, save rows such as `[["A",9,21],["B",23,41]]` in the project. If a one-point error bound per cell is justified, run `python PATH/plan-chart-growth-review.py rows.json` for point gain or add `--relative` for relative growth. Replace `PATH` with the folder containing this installed guide. In a source checkout or a directly loaded plugin, use the Minions package's `bench` directory if the script is absent beside the guide. Set `--error N` for another justified bound. Without a defensible bound, verify the source readings directly.
+
+A `review` result lists the cells to check, by series and period. Verify those against the exact chart or source table, save triples such as `[["A","start",9]]`, and rerun with `--verified checks.json`. A corrected reading may change the leader. Use `--confirm-ties` when every tied leader matters. Relative growth requires a positive starting value for each series.
+
 ### Resuming a disputed chart review
 
 Run these commands from the Minions package directory. Put disputed questions in `disputes.json` as pairs such as `[["survey","q1"]]`. The planner includes other questions that cite a disputed question’s images in the same paper. Save the roster, image versions and packing options with the review.

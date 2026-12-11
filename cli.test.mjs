@@ -871,6 +871,12 @@ test('installed host instructions match the skill on targeted search and the lea
     assert.match(claude, /instead of starting a native subagent, and whenever the user asks you to/);
     assert.match(claude, /`background: true` \(or `spawn` where listed\) and collect results with `wait_many`/);
     assert.match(await readFile(new URL('./skills/free-sidekick/SKILL.md', import.meta.url), 'utf8'), /try a targeted native search first/);
+    const planner=await readFile(new URL('./bench/plan-chart-growth-review.py',import.meta.url),'utf8');
+    for(const host of ['.claude','.agents']) {
+      const folder=path.join(workspace,host,'skills','free-sidekick');
+      assert.equal(await readFile(path.join(folder,'plan-chart-growth-review.py'),'utf8'),planner);
+      assert.match(await readFile(path.join(folder,'REFERENCE.md'),'utf8'),/plan-chart-growth-review\.py rows\.json/);
+    }
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
       assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
@@ -1131,7 +1137,7 @@ test('skill upgrades update managed files and preserve local or legacy edits',as
     const skill=path.join(dir,'SKILL.md'), ref=path.join(dir,'REFERENCE.md');
     const install=()=>execFileSync(process.execPath,[bin,'install','--host','codex','--workspace',workspace],{env,stdio:'pipe'});
     const status=()=>JSON.parse(execFileSync(process.execPath,[bin,'skills','status','--workspace',workspace],{env})).hosts;
-    assert.ok(status().every(host=>host.files.length===4 && host.files.every(f=>f.status==='missing')));
+    assert.ok(status().every(host=>host.files.length===5 && host.files.every(f=>f.status==='missing')));
     await assert.rejects(readFile(skill),{code:'ENOENT'});
     await mkdir(dir,{recursive:true});
     const foreign='---\nname: free-sidekick-custom\n---\nPersonal guide\n';
@@ -1156,7 +1162,7 @@ test('skill upgrades update managed files and preserve local or legacy edits',as
     await writeFile(path.join(dir,'MODELS.md'),old);
     const preview=status().find(host=>host.host==='codex');
     assert.deepEqual(Object.fromEntries(preview.files.map(f=>[f.file,f.status])),{
-      'SKILL.md':'preserve','REFERENCE.md':'preserve','MODELS.md':'updateAvailable','validate-batch.mjs':'matches'});
+      'SKILL.md':'preserve','REFERENCE.md':'preserve','MODELS.md':'updateAvailable','validate-batch.mjs':'matches','plan-chart-growth-review.py':'matches'});
     assert.equal(await readFile(path.join(dir,'MODELS.md'),'utf8'),old);
     install();
     assert.equal(await readFile(skill,'utf8'),local);

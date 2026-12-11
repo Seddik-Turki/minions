@@ -366,7 +366,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const skillStatus=JSON.parse(execFileSync(process.execPath,[cli,'skills','status','--workspace',dir],{env,cwd:dir}));
     assert.equal(skillStatus.hosts.length,2);
     for (const host of skillStatus.hosts) {
-      assert.equal(host.files.length,4);
+      assert.ok(host.files.some(file=>file.file==='plan-chart-growth-review.py'));
+      assert.equal(host.files.length,5);
       for (const file of host.files) assert.equal(file.status,'matches');
     }
     const midpoint=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-midpoint-review.json'),'utf8'));

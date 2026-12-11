@@ -615,9 +615,12 @@ function inspectSkill(dir) {
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
   const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  const files=['SKILL.md','MODELS.md','REFERENCE.md','validate-batch.mjs'].map(file=>{
+  const sources=['SKILL.md','MODELS.md','REFERENCE.md','validate-batch.mjs'].map(file=>path.join('skills','free-sidekick',file));
+  sources.push(path.join('bench','plan-chart-growth-review.py'));
+  const files=sources.map(source=>{
+    const file=path.basename(source);
     const destination=path.join(folder,file);
-    const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
+    const next=readFileSync(path.join(packageRoot,source),'utf8');
     const nextHash=digest(next);
     const current=existsSync(destination)?digest(readFileSync(destination,'utf8')):null;
     let status='matches';
