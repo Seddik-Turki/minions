@@ -55,3 +55,27 @@ class GrowthReviewTests(unittest.TestCase):
             plan(rows, verified=[["Tablets","end",37]])
         with self.assertRaises(ValueError):
             plan([["A",True,1],["B",0,2]])
+
+    def test_tie_certificates(self):
+        # Enumerate all completions and all review subsets independently of the planner.
+        for rows in ([["A",0,0],["B",100,100],["C",10,9]],
+                     [["A",10,20],["B",15,25],["C",30,40]]):
+            cells = [(name,field) for name,_,_ in rows for field in ("start","end")]
+            values = [v for _,a,b in rows for v in (a,b)]
+            expected = plan(rows)["leaders"]
+            changes = []
+            for actual in itertools.product(*(range(max(0,v-1),min(100,v+1)+1) for v in values)):
+                gains = [b-a for a,b in zip(actual[::2],actual[1::2])]
+                if [r[0] for r,g in zip(rows,gains) if g == max(gains)] != expected:
+                    changes.append(sum(1 << i for i,(a,b) in enumerate(zip(values,actual)) if a != b))
+            for known in range(1 << len(cells)):
+                exact = [[*cell,v] for i,(cell,v) in enumerate(zip(cells,values)) if known & (1 << i)]
+                result = plan(rows,verified=exact,confirm_ties=True)
+                selected = sum(1 << cells.index(tuple(cell)) for cell in result["checks"])
+                self.assertFalse(selected & known)
+                self.assertTrue(all((selected | known) & change for change in changes))
+                minimum = min(mask.bit_count() for mask in range(1 << len(cells))
+                              if all((mask | known) & change for change in changes))
+                self.assertEqual(len(result["checks"]), minimum)
+                self.assertEqual(result["status"], "review" if minimum else "confirmed")
+                self.assertEqual(result["leaders"], expected)

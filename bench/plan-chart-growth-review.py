@@ -1,4 +1,4 @@
-"""Choose a minimum set of percentage readings to confirm a unique growth leader."""
+"""Choose a minimum set of percentage readings to confirm the observed growth leaders."""
 import argparse
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ def percentage(value):
     return type(value) is int and 0 <= value <= 100
 
 
-def plan(rows, error=1, verified=()):
+def plan(rows, error=1, verified=(), *, confirm_ties=False):
     if not percentage(error):
         raise ValueError("Error bound must be an integer from 0 to 100")
     if not isinstance(rows, list) or len(rows) < 2:
@@ -38,7 +38,8 @@ def plan(rows, error=1, verified=()):
     gains = {name: end-start for name, (start, end) in values.items()}
     best = max(gains.values())
     leaders = [name for name, gain in gains.items() if gain == best]
-    if len(leaders) > 1:
+    tied = len(leaders) > 1
+    if tied and not confirm_ties:
         return {"status": "observed_tie", "leaders": leaders, "checks": []}
     leader = leaders[0]
 
@@ -54,12 +55,17 @@ def plan(rows, error=1, verified=()):
             yield low, high, [[name, FIELDS[i]] for i in cells]
 
     plans = []
-    for floor, _, winner_checks in options(leader):
+    for floor, ceiling, winner_checks in options(leader):
+        if tied and floor != ceiling:
+            continue
         checks = winner_checks.copy()
         for name in values:
             if name == leader:
                 continue
-            feasible = [extra for _, high, extra in options(name) if high < floor]
+            if gains[name] == best:
+                feasible = [extra for low, high, extra in options(name) if low == high == floor]
+            else:
+                feasible = [extra for _, high, extra in options(name) if high < floor]
             if not feasible:
                 break
             checks.extend(min(feasible, key=len))
@@ -74,12 +80,13 @@ if __name__ == "__main__":
     parser.add_argument("rows", type=Path, help="JSON array of [series, start %, end %]")
     parser.add_argument("--error", type=int, default=1, help="maximum absolute error per unverified cell")
     parser.add_argument("--verified", type=Path, help="JSON array of [series, start or end, exact %]")
+    parser.add_argument("--confirm-ties", action="store_true", help="plan checks for every observed co-leader")
     args = parser.parse_args()
     try:
         verified = json.loads(args.verified.read_text(encoding="utf-8-sig")) if args.verified else []
         if not isinstance(verified, list):
             raise ValueError("Expected an array of verified readings")
-        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified)
+        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result))

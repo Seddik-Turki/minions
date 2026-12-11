@@ -97521,3 +97521,19 @@ assert sum(reviewed.values()) == 74 and selected == 424 and sum(n*v for n,v in r
 Use the packaged planner to request specific second readings. Save `[["Laptop",39,70],["Smartphone",29,63],["Tablets",5,40]]` to `rows.json` and run `python bench/plan-chart-growth-review.py rows.json`. The four requested cells are the start and end values for tablets and smartphones. Laptop readings need no follow-up under the default one-point bound. Each requested cell is identified by its series and period. If multiple minimum plans exist the command returns one.
 
 Pass exact rereadings as `--verified checks.json`, for example `[["Tablets","end",39]]`. The planner applies the correction before ranking again. This example yields an observed tie, so there is no unique winner to certify. Confirming all four original readings instead gives a confirmed leader with an empty check list. An out-of-bound correction exits with an error because the assumed error model failed. Set `--error N` to change the per-cell bound when a different bound is justified.
+
+Add `--confirm-ties` to plan a reread for the exact set of tied leaders. Because the errors of different series are independent, each tied gain must be fixed to the same value, and every other series must stay strictly below it. If exact readings change the observed ranking, submit them with `--verified` to recompute it. A completed review returns `confirmed` with every verified leader in input order.
+
+Across the ten tied ChartQA year pairs in the preceding replay, this took **42 of 54 cell occurrences** when rereadings agreed with the original values. Nine pairs needed four checks each. The 2017–2018 comparison in `multi_col_100255.csv` needed six. To reproduce the tally, initialize the following before the replay's table loop and run the last three lines inside its `already tied` branch.
+
+```python
+from runpy import run_path
+plan = run_path("bench/plan-chart-growth-review.py")["plan"]
+tie_costs = []
+# Inside the tied branch, after values and head have been populated:
+items = [[label, start, end] for label, (start, end) in zip(head[1:], values, strict=True)]
+result = plan(items, confirm_ties=True)
+tie_costs.append((2 * len(items), len(result["checks"])))
+```
+
+After the loop, `tuple(map(sum, zip(*tie_costs)))` gives `(54, 42)`. These counts charge each assignment separately.
