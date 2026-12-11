@@ -90775,3 +90775,59 @@ print({k:v for k,v in examples.items() if k[0] != k[1]})
 assert counts == {("pass", "pass"): 187, ("fail", "fail"): 870,
                   ("unresolved", "pass"): 35, ("unresolved", "fail"): 3}
 ```
+
+#### Can the coordinator settle a monthly service target before resolving every daily report?
+
+Suppose a monthly target requires seven qualifying days at one airport. A day qualifies when at least 90% of all scheduled flights have an arrival delay of 15 minutes or less. Although 38 airport-days remain unresolved in the preceding study, the coordinator can decide 33 of 36 airport-months from the daily bounds alone. Twelve pass and 21 fail. At a target of 14 days, only LGA in September remains open.
+
+| Days required | Airport-months passing | Failing | Unresolved |
+| ---: | ---: | ---: | ---: |
+| 1 | 31 | 5 | 0 |
+| 7 | 12 | 21 | 3 |
+| 14 | 2 | 33 | 1 |
+| 21 | 0 | 36 | 0 |
+| 28 | 0 | 36 | 0 |
+
+For the seven-day target, the minimum numbers of missing flight outcomes that could prove a pass / failure are **2 / 1** at JFK in October, **2 / 10** at LGA in March, and **4 / 7** at LGA in August. For LGA in September at 14 days, either verdict needs at least four. These are best-case counts for each direction. A mixture of favorable and unfavorable replies can require more, and the archive supplies no ground truth for the missing delays.
+
+Each unresolved day has two costs: how many confirmed flights within the delay cutoff would establish a daily pass, and how many confirmed misses would establish a daily failure. If the month still needs three days to pass, choose the three least expensive daily passes. To establish failure, choose enough daily failures to make the target unreachable. Each flight belongs to one day, so the costs add. The replay checks both minima by enumerating subsets of unresolved days. Continue from the pinned `groups` in the preceding CSV replay.
+
+```python
+from itertools import combinations
+months = defaultdict(list)
+for (origin, month, day), values in groups.items():
+    yes = sum(v != "" and int(v) <= 15 for v in values)
+    missing = values.count("")
+    need = (9 * len(values) + 9) // 10
+    months[origin, int(month)].append((need - yes, yes + missing - need + 1))
+for target_days in (1, 7, 14, 21, 28):
+    verdicts = Counter()
+    costs = []
+    for key, days in sorted(months.items()):
+        passed = sum(p <= 0 for p, f in days)
+        open_days = [(p, f) for p, f in days if p > 0 and f > 0]
+        needed = target_days - passed
+        if needed <= 0:
+            verdicts["pass"] += 1
+        elif needed > len(open_days):
+            verdicts["fail"] += 1
+        else:
+            verdicts["open"] += 1
+            clear = len(open_days) - needed + 1
+            minimum = []
+            for index, count in enumerate((needed, clear)):
+                prices = [day[index] for day in open_days]
+                cost = sum(sorted(prices)[:count])
+                assert cost == min(map(sum, combinations(prices, count)))
+                minimum.append(cost)
+            costs.append((key, *minimum))
+    print(target_days, dict(verdicts), costs)
+    assert tuple(verdicts[v] for v in ("pass", "fail", "open")) == {
+        1: (31, 5, 0), 7: (12, 21, 3), 14: (2, 33, 1),
+        21: (0, 36, 0), 28: (0, 36, 0),
+    }[target_days]
+    assert costs == {
+        7: [(("JFK", 10), 2, 1), (("LGA", 3), 2, 10), (("LGA", 8), 4, 7)],
+        14: [(("LGA", 9), 4, 4)],
+    }.get(target_days, [])
+```
