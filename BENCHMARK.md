@@ -100884,3 +100884,57 @@ for mode in ("whole", "complement", "tenths", "count"):
 Two synthetic reports displayed the same numbers: 60% qualifying and 40% other out of 1,080, with a 60.5% target. Report K derived its second tile from the first displayed percentage. Report M truncated each category's percentage independently. A Cerebras `gpt-oss-120b` worker correctly classified the second tile in both notes, but returned `unresolved` for both verdicts. K allows 648–658 qualifying observations, so its verdict was correct. M fixes the qualifying count at 648, below the required 654. The combined answer was graded incorrect. The worker used `read_file`, two requests, 548 input tokens and 790 output tokens. [Full task, capture, answer and usage](bench/receipts/dashboard-complement-review.json)
 
 In this one trial, using the worker's two provenance classifications to select the local arithmetic check produced both correct verdicts. Run the [packaged replay](bench/replay-dashboard-review.py) with Python 3.10 or newer. It locates the saved receipt relative to the script, enumerates the compatible integer counts independently, and prints the worker, checked and expected verdicts for each report. The trial measured one response and did not measure host-token savings.
+
+## Can daily counts be recovered from overlapping seven-day dashboard totals?
+
+A worker has 359 consecutive seven-day sums for 2013, with the start date of every window known. A coordinator needs all 365 daily counts. On the pinned NYC flights, the rolling totals alone uniquely determined every daily count of blank arrival delays for **all 35 observed airport/carrier pairs**. Repeating the same experiment on the number of scheduled flights gave a unique answer for only **3 of 35 pairs**. An exact rolling display can therefore reveal a sparse daily series even when it omits the individual days.
+
+Subtract consecutive windows. Their six overlapping days cancel, leaving the incoming day's count minus the outgoing day's count. Applying that difference along each of the seven weekday sequences fixes every count relative to its first value. Nonnegativity supplies a lower bound for each starting value. If the seven lower bounds sum to the first window, the entire series is fixed. Otherwise, any allocation of the remaining integer count among the seven starts yields a compatible series. This uses only consecutive rolling totals and nonnegative integer counts; an independent daily roster could impose further constraints.
+
+For United at EWR, scheduled-flight totals left 700 counts to allocate, giving **168,362,139,447,216** compatible daily series. A worker holding the underlying daily data can resolve the ambiguity by sending six counts from the first seven days. The first rolling total supplies the seventh. The replay reconstructs the original daily records for all 70 series and generates two distinct nonnegative solutions for each ambiguous one.
+
+Run with the pinned flights CSV as the argument. Every calendar day is present in the daily grid, including days with zero flights; the windows have no gaps or rounding.
+
+```python
+import csv
+from collections import Counter, defaultdict
+from datetime import date
+from hashlib import sha256
+from math import comb
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+daily = defaultdict(lambda: [0]*365)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        i = (date(2013, int(row["month"]), int(row["day"])) - date(2013, 1, 1)).days
+        daily["scheduled", row["origin"], row["carrier"]][i] += 1
+        daily["missing", row["origin"], row["carrier"]][i] += row["arr_delay"] == ""
+cases = Counter()
+for key, truth in sorted(daily.items()):
+    weekly = [sum(truth[i:i+7]) for i in range(359)]
+    delta = [0]*365
+    for i in range(7, 365):
+        delta[i] = delta[i-7] + weekly[i-6] - weekly[i-7]
+    floor = [-min(delta[j::7]) for j in range(7)]
+    slack = weekly[0] - sum(floor)
+    assert slack >= 0
+    possibilities = comb(slack+6, 6)
+    cases[key[0], slack == 0] += 1
+    # Six first-week counts plus the first window fix the seventh.
+    anchors = truth[:6]
+    start = anchors + [weekly[0] - sum(anchors)]
+    assert [start[i%7] + delta[i] for i in range(365)] == truth
+    if slack == 0:
+        assert start == floor
+    else:
+        for j in (0, 1):
+            candidate = [floor[i%7] + delta[i] + slack*(i%7 == j) for i in range(365)]
+            assert min(candidate) >= 0 and [sum(candidate[i:i+7]) for i in range(359)] == weekly
+        if key[1:] == ("EWR", "UA"):
+            print(key, slack, possibilities)
+print(cases)
+assert cases == {("missing", True): 35, ("scheduled", False): 32, ("scheduled", True): 3}
+```
