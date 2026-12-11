@@ -894,6 +894,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick match-issue ISSUE CANDIDATE... [--local]  Review a shortlist of possible duplicates
@@ -970,6 +971,29 @@ else switch (command) {
       const config = client === 'openclaw' ? {mcp:{servers}} : {mcpServers:servers};
       console.log(JSON.stringify(config, null, 2));
     }
+    break;
+  }
+  case 'npm-lock': {
+    const [name, file = 'package-lock.json'] = rest;
+    if (rest.length < 1 || rest.length > 2 || !/^(?:@[a-z0-9_~-][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/i.test(name) || !file || file.startsWith('-'))
+      fail('Usage: free-sidekick npm-lock PACKAGE [LOCKFILE]');
+    let lock;
+    try { lock = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }
+    catch { fail('Cannot read npm lockfile JSON.'); }
+    const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (![2, 3].includes(lock?.lockfileVersion) || !record(lock.packages))
+      fail('Expected an npm v2 or v3 lockfile with a packages object.');
+    const suffix = `node_modules/${name}`;
+    let optionalDeclarations = 0, recordedLocations = 0, linkedLocations = 0;
+    for (const [location, entry] of Object.entries(lock.packages)) {
+      if (!record(entry) || (Object.hasOwn(entry, 'optionalDependencies') && !record(entry.optionalDependencies)))
+        fail('Malformed npm lockfile package entry.');
+      if (entry.optionalDependencies && Object.hasOwn(entry.optionalDependencies, name)) optionalDeclarations++;
+      if (location !== suffix && !location.endsWith('/' + suffix)) continue;
+      recordedLocations++;
+      if (entry.link === true) linkedLocations++;
+    }
+    console.log(JSON.stringify({package: name, optionalDeclarations, recordedLocations, linkedLocations}));
     break;
   }
   case 'terraform-changes': {

@@ -117,6 +117,16 @@ The default output omits addresses and before/after values. Add `--addresses` fo
 
 To investigate why a replacement was selected, add `--replace-paths`. For example, `"replacePaths": [["node_config", 0, "oauth_scopes"]]` directs you to the first node configuration's scopes. The field appears only when Terraform supplied paths for a replacement. Taint and explicit replacement requests can have none. Path steps may contain private map keys, so review them locally before sharing.
 
+### Investigate a missing native npm package in CI
+
+When a Linux build reports `Cannot find module @rollup/rollup-linux-x64-gnu`, run this from the project root:
+
+```sh
+free-sidekick npm-lock @rollup/rollup-linux-x64-gnu
+```
+
+The command reads `package-lock.json` locally. Pass another v2 or v3 lockfile as the second argument to inspect a different build. `optionalDeclarations` counts package records that declare the exact name as optional. `recordedLocations` counts matching top-level and nested installation paths, including the `linkedLocations` subset. A declaration with zero locations gives you a concrete difference to check against the working build’s lockfile. When a location exists, check the failing runner’s install flags, platform and installed files. These counts describe the lockfile snapshot. [npm lockfile format](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/)
+
 ### Check a Compose variable without sharing its value
 
 When an app cannot find a variable from your `.env` file, run this in the Compose project:
