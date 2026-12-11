@@ -33,12 +33,13 @@ async function metadata(url,signal) {
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
 // selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
 export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
-export async function discoverOpenRouter(onlyModel,signal) {
+export async function discoverOpenRouter(onlyModel,signal,vision=false) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
   // A malformed row is skipped on its own; its healthy siblings stay eligible.
   const candidates=inventory.filter(m=>plainObject(m) && typeof m.id==='string' && (onlyModel===undefined || m.id===onlyModel) &&
-    openRouterFreeModelId.test(m.id) && supportsTools(m) && freeInference(m.pricing));
+    openRouterFreeModelId.test(m.id) && supportsTools(m) && freeInference(m.pricing) &&
+    (!vision || modalityList(m.architecture?.input_modalities).includes('image')));
   const models=[],lookupErrors=[];
   async function inspect(model) {
     try {

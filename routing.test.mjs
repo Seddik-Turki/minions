@@ -89,6 +89,21 @@ test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID c
   }
   assert.equal(requests,0);
 });
+test('vision discovery only looks up endpoints for advertised image models',async t=>{
+  const base={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  const listings=['image','text',null].map((modality,index)=>({...base,id:'fixture/m'+index+':free',
+    architecture:modality ? {input_modalities:[modality.toUpperCase()]} : {}}));
+  const visits=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.endsWith('/models')) return Response.json({data:listings});
+    visits.push(url);
+    return Response.json({data:{endpoints:[base]}});
+  });
+  const report=await discoverOpenRouter(undefined,undefined,true);
+  assert.deepEqual(report.models.map(row=>row.model),[listings[0].id]);
+  assert.equal(visits.length,1);
+  assert.match(visits[0],/fixture\/m0:free\/endpoints$/);
+});
 test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
   const pricing={prompt:'0',completion:'0'};
   const base={pricing,supported_parameters:['tools']};

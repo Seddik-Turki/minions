@@ -808,7 +808,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--offline]              List live or bundled free tool-capable endpoints
+  discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
@@ -822,7 +822,7 @@ const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
 const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isHelpFlag);
-const discoveryFlags = ['offline', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
+const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
 const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
@@ -1163,15 +1163,19 @@ else switch (command) {
       modality = options['input-modality'] ?? 'text';
       if (typeof modality !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(modality)) fail('Expected a lowercase input modality');
     }
+    const vision = 'vision' in options;
+    if (vision && options.vision !== true) fail('--vision takes no value');
+    if (vision && 'input-modality' in options && modality !== 'image') fail('--vision requires image input');
+    if (vision) modality = 'image';
     let inventory;
     if ('offline' in options) {
       if (options.offline !== true) fail('--offline takes no value');
       const bytes = readFileSync(path.join(packageRoot, 'docs/free-provider-catalog.json'));
       const snapshot = JSON.parse(bytes.toString('utf8'));
       inventory = {source: 'bundled-catalog', snapshotSha256: createHash('sha256').update(bytes).digest('hex'),
-        models: snapshot.openRouterFreeEndpoints};
+        models: vision ? snapshot.openRouterFreeEndpoints.filter(row => row.inputModalities?.includes('image')) : snapshot.openRouterFreeEndpoints};
     } else {
-      inventory = await discoverOpenRouter();
+      inventory = await discoverOpenRouter(undefined, undefined, vision);
     }
     if (withBudget) inventory.budget = assessOpenRouterBudget(inventory.models, prompt, completion, modality);
     console.log(JSON.stringify(inventory, null, 2));
