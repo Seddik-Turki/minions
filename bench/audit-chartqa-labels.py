@@ -31,6 +31,24 @@ def audit(paths):
     return {"sources": sources, "distinctKeys": len(groups), "conflicts": conflicts}
 
 
+def image_digests(directory, assignments):
+    root = directory.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError(f"Expected an image directory: {directory}")
+    digests = {}
+    for name in dict.fromkeys(item["image"] for item in assignments):
+        relative = Path(name)
+        path = (root / relative).resolve(strict=True)
+        if relative.anchor or not path.is_relative_to(root) or not path.is_file():
+            raise ValueError(f"Expected an image file inside {directory}: {name}")
+        digest = sha256()
+        with path.open("rb") as image:
+            for chunk in iter(lambda: image.read(1024 * 1024), b""):
+                digest.update(chunk)
+        digests[name] = digest.hexdigest()
+    return digests
+
+
 def unique_fields(pairs):
     fields = {}
     for name, value in pairs:
@@ -50,17 +68,27 @@ if __name__ == "__main__":
                       help="export blind assignments with the ordered source-file SHA-256 list")
     mode.add_argument("--verify-blind-manifest", type=Path, metavar="FILE",
                       help="check a saved manifest against these annotation files and emit its blind assignments")
+    parser.add_argument("--image-dir", type=Path, metavar="DIR",
+                        help="include or verify the SHA-256 of every assigned chart in this directory")
     args = parser.parse_args()
+    if args.image_dir and not (args.blind_manifest or args.verify_blind_manifest):
+        parser.error("--image-dir requires --blind-manifest or --verify-blind-manifest")
     try:
         report = audit(args.annotations)
         if args.blind_review or args.blind_manifest or args.verify_blind_manifest:
             assignments = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
             manifest = {"sourceSha256": [s["sha256"] for s in report["sources"]], "assignments": assignments}
+            if args.image_dir:
+                manifest["imageSha256"] = image_digests(args.image_dir, assignments)
             if args.verify_blind_manifest:
                 saved = json.loads(args.verify_blind_manifest.read_text(encoding="utf-8-sig"),
                                    object_pairs_hook=unique_fields)
                 if not isinstance(saved, dict) or saved.get("sourceSha256") != manifest["sourceSha256"]:
                     raise ValueError("Saved manifest does not match the ordered annotation file digests")
+                if "imageSha256" in saved and not args.image_dir:
+                    raise ValueError("Saved manifest contains image digests; supply --image-dir to verify them")
+                if args.image_dir and saved.get("imageSha256") != manifest["imageSha256"]:
+                    raise ValueError("Saved manifest does not match the assigned chart image digests")
                 if saved != manifest:
                     raise ValueError("Saved manifest does not match the blind review assignments or fields")
             report = manifest if args.blind_manifest else assignments

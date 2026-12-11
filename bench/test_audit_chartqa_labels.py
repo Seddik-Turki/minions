@@ -63,3 +63,28 @@ class BlindManifestTests(unittest.TestCase):
                 rejected(a, b)
             manifest.write_bytes(raw.replace(b'"question":', b'"question":"wrong","question":'))
             rejected(a, b)
+
+    def test_same_name_image_substitution(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / "chart.png"
+            image.write_bytes(b"chart A")
+            annotations = root / "rows.json"
+            rows = [{"imgname": image.name, "query": q, "label": label}
+                    for q in ("first?", "second?") for label in ("yes", "no")]
+            rows.append({"imgname": "unused.png", "query": "third?", "label": "yes"})
+            annotations.write_text(json.dumps(rows), encoding="utf-8")
+            cli = [sys.executable, Path(__file__).with_name("audit-chartqa-labels.py"), annotations]
+            manifest = root / "saved.json"
+            manifest.write_bytes(subprocess.check_output([*cli, "--blind-manifest", "--image-dir", root]))
+            self.assertEqual(json.loads(manifest.read_bytes())["imageSha256"],
+                             {"chart.png": hashlib.sha256(b"chart A").hexdigest()})
+            verify = [*cli, "--verify-blind-manifest", manifest]
+            expected = subprocess.check_output([*cli, "--blind-review"])
+            self.assertEqual(subprocess.check_output([*verify, "--image-dir", root]), expected)
+            image.write_bytes(b"chart B")
+            for flags in [[], ["--image-dir", root]]:
+                result = subprocess.run([*verify, *flags], capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"image", result.stderr)
