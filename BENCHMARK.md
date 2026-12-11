@@ -82931,3 +82931,68 @@ with tempfile.TemporaryDirectory() as tmp:
         assert trial.stdout.strip() == f"{passed}/9 byte-quota checks passed"
         assert trial.returncode == int(passed != 9)
 ```
+
+#### How often would a spot check miss the demo's byte-quota error?
+
+A reviewer sampling 1,000 physical Python lines uniformly without replacement from the 27 pinned pip wheels has an 83.44% chance of missing every false acceptance at the 80-byte limit. Of 3,955,481 line occurrences, 716 fit in 80 Unicode code points but exceed 80 UTF-8 bytes. The smallest uniform sample with a 95% chance of detecting at least one is 16,514 lines.
+
+A worker can scan for non-ASCII lines 70 through 80 code points long and send five randomly selected examples to the reviewer. In this corpus that filter selects 1,044 occurrences, including 500 false acceptances. Five draws without replacement reach 95% detection probability and four fall short. Taking the first qualifying line in filename and line order finds a failure in only 13 of 27 wheels. The filter still requires a scan and misses 216 failures outside the band. These probabilities describe sampling occurrences from this pooled corpus, including lines repeated across releases.
+
+To replay from the repository root, pass the pinned wheel directory as the script's first argument.
+
+```python
+import hashlib
+import math
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+seen = Counter()
+bad = Counter()
+first_hits = 0
+eligible_wheels = 0
+for name, pin in survey["PUBLISHED"].items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    first = None
+    with ZipFile(wheel) as archive:
+        for member in sorted(archive.namelist()):
+            if member.startswith("pip/") and member.endswith(".py"):
+                for line in survey["physical_source_lines"](archive.read(member)):
+                    n = len(line)
+                    wrong = n <= 80 < len(line.encode("utf-8"))
+                    seen["all"] += 1
+                    bad["all"] += wrong
+                    if 70 <= n <= 80 and not line.isascii():
+                        seen["band"] += 1
+                        bad["band"] += wrong
+                        if first is None:
+                            first = wrong
+    if first is not None:
+        eligible_wheels += 1
+        first_hits += first
+
+def miss_probability(n, d, samples):
+    if samples > n-d:
+        return 0.0
+    return math.exp(sum(math.log1p(-d/(n-i)) for i in range(samples)))
+
+for group in ("all", "band"):
+    n, d = seen[group], bad[group]
+    k = 0
+    miss = 1.0
+    while miss > 0.05:
+        miss *= 1 - d/(n-k)
+        k += 1
+    print(group, n, d, k, miss_probability(n, d, min(n, 1000)))
+    assert miss_probability(n,d,k) <= 0.05 < miss_probability(n,d,k-1)
+print(eligible_wheels, first_hits)
+assert (seen["all"], bad["all"], seen["band"], bad["band"]) == (3955481, 716, 1044, 500)
+assert (eligible_wheels, first_hits) == (27, 13)
+for group, threshold in [("all", 16514), ("band", 5)]:
+    n, d = seen[group], bad[group]
+    assert miss_probability(n, d, threshold) <= 0.05 < miss_probability(n, d, threshold - 1)
+```
