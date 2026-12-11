@@ -270,12 +270,15 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   const {child} = await serveInTempWorkspace(t, 'sidekick-cli-');
   const init = await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
   assert.equal(init.result.serverInfo.name, 'free-sidekick');
+  assert.equal(init.result.serverInfo.title, 'Minions');
+  assert.match(init.result.instructions,/Minions.*delegate/);
   const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
   // Hosts resend tool definitions on every request: the default surface must stay small.
   assert.deepEqual(list.result.tools.map(tool => tool.name), ['delegate', 'wait_many', 'follow_up', 'review_answer']);
   assert.ok(JSON.stringify(list.result).length < 4000, 'lean tool list stays under ~1K tokens');
   const delegate = list.result.tools.find(tool => tool.name === 'delegate');
   assert.equal(delegate.inputSchema.properties.compact.type,'boolean');
+  assert.match(delegate.description, /Minions.*onlyRoute to local/);
   assert.match(delegate.description, /Use instead of a native subagent/);
   assert.match(delegate.description, /nemotron\(slow,source\)/);
   assert.match(delegate.description, /groq\(fast,terminal\)/);
