@@ -89997,3 +89997,57 @@ for copies in (1, 2):
         if offline_count <= 2:
             print(copies, offline_count, len(costs), min(costs), max(costs), costs.count(12818))
 ```
+
+#### Where should a second review copy go if any two workers might be offline?
+
+Keep the same eight primary workers and exactly two copies of each old review. To reduce the largest possible resend, place the longest old example first and assign its backup to whichever eligible worker pair currently holds the fewest old body bytes. Break ties by digest for the example and by the ordered pair of worker IDs for placement. This uses only the 3.12.0 inventory. Score the resulting placement against all 28 two-worker outages on the 3.12.1 target.
+
+| Placement | Smallest missing body queue (bytes) | Largest missing body queue (bytes) | Outages needing only the 16 new bodies |
+| --- | ---: | ---: | ---: |
+| Next worker on the ring | 12,818 | 83,973 | 20 |
+| Backup selected by digest | 25,992 | 36,696 | 0 |
+| Balance old body bytes per pair | 23,687 | 31,824 | 0 |
+
+The balanced placement cuts the worst queue by 52,149 bytes compared with the ring. The ring has a different advantage: 20 outages lose no reusable reviews. The sum over all outages is exactly 878,864 bytes under every layout. Each reusable body is lost in precisely the one outage that removes both of its owners; each new body must be sent in all 28 outages. The average therefore gives a **31,388-byte lower bound** on any layout's worst queue for this target. The old-release placement comes within 436 bytes of that bound. With equal outage probabilities, placement changes the spread, not the expected body traffic. Each outage also has six 460-byte worker announcements. This experiment does not price replication or model correlated worker failures.
+
+Continue the shared-inventory replay:
+
+```python
+from itertools import combinations
+pairs = list(combinations(range(8), 2))
+fresh = sum(len(body) for key, body in new.items() if key not in old)
+shared = sum(len(body) for key, body in new.items() if key in old)
+roster = [key.hex() for key in old]
+target = [key.hex() for key in new]
+size = {key.hex(): len(body) for key, body in new.items()}
+results = {}
+for layout in ("ring", "digest", "balanced"):
+    old_load = dict.fromkeys(pairs, 0)
+    owners_by_key = {}
+    held = [set() for _ in range(8)]
+    for key in sorted(old, key=lambda k: (-len(old[k]), k)):
+        first = key[0] % 8
+        candidates = [pair for pair in pairs if first in pair]
+        if layout == "ring":
+            pair = tuple(sorted((first, (first + 1) % 8)))
+        elif layout == "digest":
+            pair = candidates[int.from_bytes(key[1:5], "big") % len(candidates)]
+        else:
+            pair = min(candidates, key=lambda p: (old_load[p], p))
+        old_load[pair] += len(old[key])
+        owners_by_key[key.hex()] = pair
+        for i in pair:
+            held[i].add(key.hex())
+    packets = [codec["encode"](roster, scope, sorted(keys)) for keys in held]
+    queues = []
+    for pair in pairs:
+        queue = codec["missing"](roster, scope, target, [p for i,p in enumerate(packets) if i not in pair])
+        expected = {k for k in target if k not in owners_by_key or owners_by_key[k] == pair}
+        assert set(queue) == expected
+        queues.append(sum(size[k] for k in queue))
+    assert sum(queues) == len(pairs) * fresh + shared
+    results[layout] = (min(queues), max(queues), sum(queues), queues.count(fresh))
+print(results, fresh + (shared + len(pairs)-1)//len(pairs))
+assert results == {"ring": (12818, 83973, 878864, 20), "digest": (25992, 36696, 878864, 0),
+                   "balanced": (23687, 31824, 878864, 0)}
+```
