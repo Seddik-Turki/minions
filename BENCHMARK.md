@@ -97689,3 +97689,68 @@ for name in risks:
     assert len(forced)+count == len(cover(edges))
 assert len(chosen) == 69
 ```
+
+### When does the meaning of growth change which series a worker should return?
+
+On the same 84 generated year-pair comparisons, ranking by percentage-point gain and ranking by relative growth gave identical leader sets 71 times. Seven sets overlapped but differed on ties. Six had no leader in common. Every observed starting value was positive, so both rankings were defined for all 84. These are comparisons generated from nine source tables, not 84 annotated questions about the intended meaning of growth.
+
+For example, in `multi_col_20030.csv` the 18–19 group rose from 9% to 21% between 1992 and 2013. The 20–24 group rose from 23% to 41%. The older group gained more percentage points (18 versus 12); the younger group grew faster relative to its starting value (about 133% versus 78%). Even if every reading varies independently by one point, the point-gain ranges are 16–20 and 10–14 respectively. The younger group's smallest relative gain, 10/10, still exceeds the older group's largest, 20/22. Additional readings cannot resolve which metric the question intended.
+
+A host can request both dated values once and compute both rankings locally, preserving ties. If the instruction leaves the metric open and the winners differ, report both with their units or ask which comparison the operator needs. Relative growth uses the earlier value as the denominator. If that value could be zero, verify it before computing a relative rate for that series. This occurred in one comparison under the one-point uncertainty assumption.
+
+Continue the year-pair cache replay with this block. For the 83 comparisons whose starting ranges exclude zero, the range check finds one with disjoint *possible* leader sets across the two metrics. Overlapping possible sets are inconclusive about whether the two metrics can share a winner under the same cell readings.
+
+```python
+from collections import Counter
+from fractions import Fraction
+
+def leaders(scores):
+    return {label for label,value in scores.items() if value == max(scores.values())}
+
+outcomes = Counter()
+examples = {}
+for name,digest,a,b,items in jobs:
+    points = {label:y-x for label,x,y in items}
+    if any(x == 0 for _,x,_ in items):
+        category = "zero baseline"
+    else:
+        relative = {label:Fraction(y-x,x) for label,x,y in items}
+        point_leaders, relative_leaders = leaders(points), leaders(relative)
+        # Every candidate must beat or tie every other candidate by exact cross multiplication.
+        direct = {label for label,x,y in items if all((y-x)*u >= (v-u)*x for _,u,v in items)}
+        assert relative_leaders == direct
+        if point_leaders == relative_leaders:
+            category = "same leaders"
+        elif point_leaders.isdisjoint(relative_leaders):
+            category = "disjoint leaders"
+        else:
+            category = "partial overlap"
+    outcomes[category] += 1
+    examples.setdefault(category,(name,a,b,items))
+print(dict(outcomes))
+for category,example in examples.items():
+    print(category,example)
+robust = Counter()
+for name,digest,a,b,items in jobs:
+    # Endpoint extremes give exact gain bounds for each series under independent one-point errors.
+    if any(x <= 1 for _,x,_ in items):
+        robust["possible zero"] += 1
+        continue
+    possible = []
+    for metric in ("points","relative"):
+        bounds = {}
+        for label,x,y in items:
+            xlo,xhi = max(0,x-1),min(100,x+1)
+            ylo,yhi = max(0,y-1),min(100,y+1)
+            values = [(v-u if metric == "points" else Fraction(v-u,u))
+                      for u in (xlo,xhi) for v in (ylo,yhi)]
+            bounds[label] = min(values),max(values)
+        floor = max(lo for lo,hi in bounds.values())
+        possible.append({label for label,(lo,hi) in bounds.items() if hi >= floor})
+    if possible[0].isdisjoint(possible[1]):
+        robust["separate even with error"] += 1
+        print(name,a,b,items)
+print(dict(robust))
+assert outcomes == {"same leaders":71, "partial overlap":7, "disjoint leaders":6}
+assert robust == {"separate even with error":1, "possible zero":1}
+```
