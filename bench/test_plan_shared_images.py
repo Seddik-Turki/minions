@@ -112,3 +112,13 @@ class SharedImageTests(unittest.TestCase):
         self.assertEqual(order(packets, set(), False, 3), [ids[1]])
         self.assertEqual(order(packets, set(), False, 4), ids[::-1])
         self.assertEqual(order(packets, {ids[1]}, False, 3), ids[:1])
+
+    def test_exact_budget_can_choose_complementary_packets(self):
+        module = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))
+        packets = plan([["one", "easy", ["a"]]] +
+                       [["two", q, ["x", "y"]] for q in ("b", "c", "d")], 1)
+        order = module["pending_order"]
+        ids = order(packets, set(), False)
+        self.assertEqual(order(packets, set(), False, 2), ids[:2])
+        self.assertEqual(order(packets, set(), False, 2, exact=True), ids[1:])
+        self.assertEqual(order(packets, set(), False, 0, exact=True), [])

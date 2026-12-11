@@ -91569,3 +91569,5 @@ for label, accepted in (("none", []), ("even", old[::2]), ("odd", old[1::2]), ("
         "none": (290, 0, 0), "even": (179, 1, 1), "odd": (186, 0, 0), "all old": (75, 2, 1),
     }[label]
 ```
+
+For the exact optimum at a fixed allowance, add `--exact-image-budget` to `--pending-after completed.json --retry-image-budget N`. This mode selects a set of packets maximizing complete questions and breaks score ties in favor of fewer attachments. It returns the selected packets in dispatch order. Recompute for a smaller budget instead of truncating this queue: the optimum for a smaller allowance may select different packets. The search enumerates affordable packet subsets within each paper, so papers with many pending packets can be expensive. On the four histories above, all 730 selected sets stayed within budget and achieved the exact maximum.

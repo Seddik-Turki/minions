@@ -4,6 +4,7 @@ from collections import defaultdict
 import hashlib
 import heapq
 from fractions import Fraction
+from itertools import combinations
 import json
 import re
 import sys
@@ -64,7 +65,37 @@ def changes(previous, current):
     return result
 
 
-def pending_order(packets, completed, prioritize, image_budget=None):
+def optimal_queue(questions, costs, needed, budget):
+    """Maximize newly complete questions, then minimize attachment count."""
+    by_paper = defaultdict(list)
+    for index, keys in enumerate(questions):
+        by_paper[keys[0][0]].append(index)
+    # Each state stores the best score and packet indices at an exact cost.
+    states = {0: (0, ())}
+    for indices in by_paper.values():
+        keys = {key for i in indices for key in questions[i]}
+        local = {0: (0, ())}
+        for width in range(1, min(len(indices), budget // min(costs[i] for i in indices)) + 1):
+            for choice in combinations(indices, width):
+                cost = sum(costs[i] for i in choice)
+                if cost > budget:
+                    continue
+                selected = set(choice)
+                score = sum(needed[key] <= selected for key in keys)
+                if cost not in local or score > local[cost][0]:
+                    local[cost] = score, choice
+        merged = {}
+        for used, (score, prior) in states.items():
+            for cost, (extra, choice) in local.items():
+                total = used + cost
+                if total <= budget and (total not in merged or score + extra > merged[total][0]):
+                    merged[total] = score + extra, prior + choice
+        states = merged
+    best = max(states, key=lambda cost: (states[cost][0], -cost))
+    return states[best][1]
+
+
+def pending_order(packets, completed, prioritize, image_budget=None, *, exact=False):
     digests = []
     questions = []
     costs = []
@@ -81,6 +112,10 @@ def pending_order(packets, completed, prioritize, image_budget=None):
     for i, keys in enumerate(questions):
         for key in keys:
             needed[key].add(i)
+    if exact:
+        if sum(costs) <= image_budget:
+            return digests
+        return [digests[i] for i in optimal_queue(questions, costs, needed, image_budget)]
     gains = [sum(len(needed[key]) == 1 for key in keys) for keys in questions]
     def priority(i):
         return -gains[i] if image_budget is None else Fraction(-gains[i], costs[i])
@@ -117,6 +152,8 @@ if __name__ == "__main__":
                         help="With --pending-after, prioritize packets completing the most questions")
     parser.add_argument("--retry-image-budget", type=int, metavar="COUNT",
                         help="With --pending-after, maximize immediate question completions per image within this allowance")
+    parser.add_argument("--exact-image-budget", action="store_true",
+                        help="Optimize the entire retry budget by enumerating affordable subsets per paper")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
@@ -126,6 +163,10 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.exact_image_budget and args.retry_image_budget is None:
+        parser.error("--exact-image-budget requires --retry-image-budget")
+    if args.exact_image_budget and args.finish_questions_first:
+        parser.error("Choose either exact budget selection or immediate-gain ordering")
     if args.retry_image_budget is not None and (args.retry_image_budget < 0 or args.pending_after is None):
         parser.error("--retry-image-budget requires --pending-after and a nonnegative count")
     if args.finish_questions_first and args.pending_after is None:
@@ -145,7 +186,9 @@ if __name__ == "__main__":
                     isinstance(entry, str) and re.fullmatch(r"[0-9a-fA-F]{64}", entry) for entry in entries):
                 raise ValueError("Expected a JSON array of completed packet SHA-256 strings")
             completed = {entry.lower() for entry in entries}
-            print(json.dumps(pending_order(packets, completed, args.finish_questions_first, args.retry_image_budget), separators=(",", ":")))
+            queue = pending_order(packets, completed, args.finish_questions_first, args.retry_image_budget,
+                                  exact=args.exact_image_budget)
+            print(json.dumps(queue, separators=(",", ":")))
         elif args.list_packet_digests or args.packet_sha256 is not None:
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
