@@ -126,6 +126,10 @@ free-sidekick match-issue incoming.md issues/143.md issues/268.md
 
 Minions asks a worker whether the same explanation or fix applies. A recommendation includes the selected filename and checked quotes from both files. If the evidence is insufficient, the worker can return `candidate: null` and a question for the reporter. Review the reasoning before linking or closing the issue. Add `--local` to keep all reports on a local worker.
 
+### Review which issues a fix covers
+
+Before merging a PR with several closing references, ask Minions to compare each reproduction with the candidate build’s test evidence. The [issue closure exercise](https://github.com/Seddik-Turki/minions/tree/master/demo/issue-closure) includes a copyable host prompt and three cases you can check by hand.
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:
