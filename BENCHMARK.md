@@ -99914,3 +99914,61 @@ for scoped in (False, True):
     expected = (29975, 3004526, 30107) if scoped else (30629, 3075443, 30848)
     assert (min(costs), sum(costs), max(costs)) == expected
 ```
+### How much does a hard per-window review budget hide?
+
+A limit of two omission checks per unresolved sensor window found **2,993 of the 3,695 observed instabilities** in 6,920 evaluations. The coordinator could immediately report 2,993 changed windows and the 2,461 windows already certified stable by distance bounds. It had to leave **1,898 pending**. Of those, 702 really did change under another omission.
+
+| Checks allowed per window | First-pass evaluations | Confirmed changed | Pending windows | Changed among pending | Extra evaluations on resume |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,891 | 499 | 4,392 | 3,196 | 28,860 |
+| 2 | 6,920 | 2,993 | 1,898 | 702 | 24,468 |
+| 4 | 9,928 | 3,401 | 1,490 | 294 | 20,952 |
+| 8 | 15,379 | 3,546 | 1,345 | 149 | 15,212 |
+| 16 | 25,352 | 3,642 | 1,249 | 53 | 4,870 |
+| 20 | 29,886 | 3,695 | 0 | 0 | 0 |
+
+The jump from one check to two has a concrete cause: with one check, moving a successful omission to the front always leaves the queue unchanged. With two checks, a success in the second slot can influence later windows. Each run starts with fresh per-participant, per-predicted-activity queues. Only changes actually observed during the first pass update those queues.
+
+On deferral, save the remaining ordered omission IDs for that window. A later pass can then complete the review without repeating checks, even after other windows have reordered the live queue. At cap two this took 31,388 evaluations in total versus 29,886 for the uninterrupted run. The first pass provided early results, but delaying the remaining checks also delayed evidence that could have improved later ordering. The resume column uses the saved order without further adaptation and excludes storage and transport costs.
+
+```python
+def capped_review(cap):
+    queues = {}
+    pending = []
+    calls = found = stable = 0
+    for p, winner, witnesses in unresolved_windows:
+        key = p, winner
+        if key not in queues:
+            queues[key] = orders[key][1].copy()
+        order = queues[key]
+        for i, absent in enumerate(order[:cap]):
+            calls += 1
+            if absent in witnesses:
+                found += 1
+                order.insert(0, order.pop(i))
+                break
+        else:
+            if cap == len(order):
+                assert not witnesses
+                stable += 1
+            else:
+                pending.append((tuple(order[cap:]), witnesses))
+    extra = missed = 0
+    for remaining, witnesses in pending:
+        for absent in remaining:
+            extra += 1
+            if absent in witnesses:
+                missed += 1
+                break
+        else:
+            assert not witnesses
+    assert found + missed == 3695
+    assert stable + len(pending) - missed == 1196
+    return calls, found, len(pending), missed, extra
+
+expected = {1: (4891,499,4392,3196,28860), 2: (6920,2993,1898,702,24468),
+            4: (9928,3401,1490,294,20952), 8: (15379,3546,1345,149,15212),
+            16: (25352,3642,1249,53,4870), 20: (29886,3695,0,0,0)}
+for cap, result in expected.items():
+    assert capped_review(cap) == result
+```
