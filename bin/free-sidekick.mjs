@@ -86,8 +86,16 @@ function fail(message) { console.error('free-sidekick: ' + message); process.exi
 function atomicWrite(file, text, mode) {
   mkdirSync(path.dirname(file), {recursive: true});
   const temp = `${file}.${randomUUID()}.tmp`;
-  writeFileSync(temp, text, mode ? {mode} : undefined);
+  writeFileSync(temp, text, {flag: 'wx', mode});
   renameSync(temp, file);
+}
+// Host settings may contain credentials for other servers. Apply permissions
+// before writing any bytes; the process umask may restrict them further.
+function writeHostConfig(file, text) {
+  const existing = statSync(file, {throwIfNoEntry: false});
+  const mode = existing ? existing.mode & 0o777 : 0o600;
+  atomicWrite(file, text, isWindows ? undefined : mode);
+  return file;
 }
 function antigravityPreference(workspace) {
   const identity = isWindows ? workspace.toLowerCase() : workspace;
@@ -335,8 +343,7 @@ function writeClaudeProject(workspace, server) {
     try { config = JSON.parse(readFileSync(file, 'utf8')); } catch { fail(`${file} is not valid JSON; fix it and rerun install.`); }
   }
   config.mcpServers = {...config.mcpServers, 'free-sidekick': {type: 'stdio', ...server}};
-  atomicWrite(file, JSON.stringify(config, null, 2) + '\n');
-  return file;
+  return writeHostConfig(file, JSON.stringify(config, null, 2) + '\n');
 }
 
 // Just enough TOML to find table headers and key definitions line by line. The state carries what is still
@@ -510,10 +517,6 @@ function codexConfigText(file, server) {
   // Keep Windows line endings where the file already uses them.
   return [...kept, ...(kept.length ? [''] : []), ...block, ''].join(current.includes('\r\n') ? '\r\n' : '\n');
 }
-function writeCodexConfig(file, text) {
-  atomicWrite(file, text);
-  return file;
-}
 
 function installSkill(dir) {
   const target = path.join(dir, 'free-sidekick', 'SKILL.md');
@@ -589,7 +592,7 @@ async function install(options) {
     }
     if (hosts.includes('codex')) {
       written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(workspace,'.agents','skills','sidekick-usage'),'SKILL.md'));
-      written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills')));
+      written.push(writeHostConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills')));
       upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
     }
     if (options.fallback) {
@@ -607,7 +610,7 @@ async function install(options) {
     if (hosts.includes('codex')) {
       written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(userCodexHome,'skills','sidekick-usage'),'SKILL.md'));
       written.push(installUsagePrompt('codex/prompts', path.join(userCodexHome,'prompts')));
-      written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(os.homedir(), '.agents', 'skills')));
+      written.push(writeHostConfig(codex.file, codex.text), installSkill(path.join(os.homedir(), '.agents', 'skills')));
       upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {

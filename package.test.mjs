@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdir,mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
+import {chmod,stat,mkdir,mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -61,6 +61,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.deepEqual(await readFile(path.join(location,helper)),source);
     await assert.rejects(access(codexPrompt),{code:'ENOENT'});
     install('--scope','user','--host','codex');
+    if (process.platform !== 'win32') {
+      const configs=[path.join(dir,'.mcp.json'),path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')];
+      for (const file of configs) {
+        assert.equal((await stat(file)).mode & 0o077,0);
+        await chmod(file,0o400);
+      }
+      install('--scope','project','--workspace',dir);
+      install('--scope','user','--host','codex');
+      for (const file of configs) assert.equal((await stat(file)).mode & 0o777,0o400);
+    }
     assert.equal(await readFile(codexPrompt,'utf8'),await readFile(path.join(installed,'codex','prompts','sidekick-usage.md'),'utf8'));
     const usageSkill=await readFile(path.join(installed,'codex','skills','sidekick-usage','SKILL.md'),'utf8');
     for (const parent of [path.join(dir,'.agents'),codexHome])
