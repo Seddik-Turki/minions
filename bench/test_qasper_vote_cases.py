@@ -28,6 +28,22 @@ class RankedHandoffTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown"):
             packet(rows, "missing", 64)
 
+    def test_followup_checks_source_text_and_skips_exact_coordinates(self):
+        packet = survey["ranked_passage_packet"]
+        papers = {"p": {"full_text": [{"paragraphs": ["cat", "cat", "dog"]}],
+                        "qas": [{"question_id":"q", "question":"cat"}]}}
+        with tempfile.TemporaryDirectory() as directory:
+            p, q = (Path(directory)/name for name in ("first", "second"))
+            p.write_bytes(packet(papers, "q", 12))
+            self.assertEqual(p.read_bytes(), b'[1,1,"cat"]\n')
+            q.write_bytes(packet(papers, "q", 12, [p, p]))
+            self.assertEqual(q.read_bytes(), b'[1,2,"cat"]\n')
+            self.assertEqual(packet(papers, "q", 12, [q, p]), b'[1,3,"dog"]\n')
+            for bad in ('[true,1,"cat"]', '[1,1,"dog"]', '[1,9,null]', '[1,'):
+                p.write_text(bad, encoding="utf8")
+                with self.assertRaises(ValueError):
+                    packet(papers, "q", 12, [p])
+
     def test_title_and_passage_openings_must_agree_at_one_location(self):
         lookup = survey["locate_title_opening"]
         papers = {"a": {"title": "Shared Title A", "full_text": [{"paragraphs": ["Other", "Target text"]}]},

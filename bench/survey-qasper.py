@@ -1004,7 +1004,23 @@ def paper_index(paper):
     return rows, vocabulary, frequency, lengths
 
 
-def ranked_passage_packet(papers, question_id, cap):
+def delivered_passages(paths, rows):
+    source = {(section, paragraph): text for section, paragraph, text in rows}
+    seen = set()
+    for path in paths:
+        with path.open(encoding="utf-8-sig") as stream:
+            for number, line in enumerate(stream, 1):
+                row = json.loads(line)
+                if (not isinstance(row, list) or len(row) != 3
+                        or any(type(i) is not int for i in row[:2])
+                        or not isinstance(row[2], str)
+                        or source.get(tuple(row[:2])) != row[2]):
+                    raise ValueError(f"{path} line {number} does not match a passage in the selected paper")
+                seen.add(tuple(row[:2]))
+    return seen
+
+
+def ranked_passage_packet(papers, question_id, cap, previous=()):
     match = locate_question(papers, question_id)
     if match is None:
         raise ValueError(f"Unknown Qasper question ID: {question_id}")
@@ -1013,8 +1029,11 @@ def ranked_passage_packet(papers, question_id, cap):
     query = sorted(set(tokens(question["question"])))
     weights = {w: math.log((1+len(rows))/(1+frequency[w])) for w in query}
     scores = [sum(weights[w] for w in query if w in terms) for terms in vocab]
+    seen = delivered_passages(previous, rows) if previous else set()
     packet = bytearray()
     for i in sorted(range(len(rows)), key=lambda i: -scores[i]):
+        if rows[i][:2] in seen:
+            continue
         line = (json.dumps(rows[i], ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
         if len(line) <= cap - len(packet):
             packet.extend(line)
@@ -2269,6 +2288,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
+    parser.add_argument("--after-packet", action="append", type=Path, metavar="FILE",
+                        help="skip rows already delivered in this paper's ranked passage JSONL (repeatable)")
     source_lookup.add_argument("--ranked-passage-packet", metavar="QUESTION_ID",
                                help="emit whole ranked [section, paragraph, text] JSONL rows within --max-reply-bytes")
     parser.add_argument("--audit-run-id", metavar="ID",
@@ -2433,6 +2454,8 @@ if __name__ == "__main__":
         parser.error("--passage-end requires --passage-offset")
     if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
         parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
+    if args.after_packet and args.ranked_passage_packet is None:
+        parser.error("--after-packet requires --ranked-passage-packet")
     if args.ranked_passage_packet is not None and args.max_reply_bytes is None:
         parser.error("--ranked-passage-packet requires --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -2617,8 +2640,8 @@ if __name__ == "__main__":
                   for pid, paper in papers.items()}
     if args.ranked_passage_packet is not None:
         try:
-            packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes)
-        except ValueError as error:
+            packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes, args.after_packet)
+        except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.stdout.buffer.write(packet)
         sys.exit(0)

@@ -98212,6 +98212,8 @@ Continuing the ranking covered 345 annotations that switching missed. Switching 
 
 Both strategies issued a follow-up for every question. The replay measures coverage if a follow-up is issued; it does not test whether a model can identify when it already has sufficient evidence. The byte totals cover the returned passage rows only.
 
+Save the first ranked JSONL reply and add `--after-packet FIRST.jsonl` to the same ranked lookup to continue. Repeat the flag for every earlier packet in that paper. Each supplied coordinate and its text must match the current paper. Pin the archive with `--expect-archive-sha256` when resuming across sessions.
+
 The preceding replay prints both policies. Verify its follow-up totals with:
 
 ```python
