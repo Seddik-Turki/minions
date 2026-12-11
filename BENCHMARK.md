@@ -100653,3 +100653,63 @@ for target in (75, 80, 85, 90):
                 85: (2, 0, 36, 145, 4), 90: (1, 0, 14, 168, 3)}
     assert tuple(tally[k] for k in ("false pass", "false fail", "pass", "fail", "unresolved")) == expected[target]
 ```
+
+### Which airport should the coordinator ask for an exact count first?
+
+For the three unresolved carrier-months at the 80% cutoff, asking airports by descending width of their compatible count interval settled all three in **four exact-count replies**. Alphabetical order took seven. JFK alone settled JetBlue in May, LGA alone settled carrier MQ in March, and LGA followed by JFK settled Delta in August. Both policies skipped airport counts already known exactly and stopped as soon as either outcome was certain.
+
+Sweeping integer targets from 1% through 99% gave 18,315 carrier-month/target decisions. The initial summaries settled all but 118. Widest-first needed 160 replies across those 118 decisions, versus 207 in alphabetical order. It used fewer replies on 41 decisions and more on one. Choosing the best order *after* seeing all the exact counts would take 151 replies, a hindsight lower bound for this corpus. The sweep treats each target as a separate query with a fresh coordinator cache.
+
+The exception shows why uncertainty width alone cannot guarantee the shortest exchange. American Airlines in December needed 1,948 qualifying arrivals to pass 75%; its lower bound was 1,946. EWR's interval was just 197â€“199, but its exact 199 raised the lower bound by two and settled the verdict immediately. LGA's wider 947â€“958 interval resolved to 947, leaving the lower bound unchanged and requiring a second reply. All verdicts were checked against the exact counts.
+
+Continue the preceding pinned CSV replay. Each follow-up retrieves one airport numerator; its denominator was already in the first reply. Ties in interval width use airport name order.
+
+```python
+from itertools import permutations
+
+def count_replies(order, limits, actual, required):
+    low = sum(lo for lo, hi in limits.values())
+    high = sum(hi for lo, hi in limits.values())
+    used = 0
+    for airport in order:
+        if low >= required or high < required:
+            break
+        lo, hi = limits[airport]
+        low += actual[airport] - lo
+        high -= hi - actual[airport]
+        used += 1
+    assert (low >= required or high < required) and (low >= required) == (sum(actual.values()) >= required)
+    return used
+
+totals = Counter()
+at80 = []
+for key, airports in sorted(parts.items()):
+    limits, actual = {}, {}
+    total = sum(c.total() for c in airports.values())
+    for airport, c in airports.items():
+        n, y = c.total(), c[True]
+        pct = (200*y + n)//(2*n)
+        # Enumerate counts with this display as an independent boundary check.
+        fits = [k for k in range(n+1) if (200*k+n)//(2*n) == pct]
+        limits[airport] = min(fits), max(fits)
+        actual[airport] = y
+    alphabetical = sorted(a for a, (lo, hi) in limits.items() if lo != hi)
+    widest = sorted(alphabetical, key=lambda a: limits[a][0] - limits[a][1])
+    for target in range(1, 100):
+        required = (target*total + 99)//100
+        by_name = count_replies(alphabetical, limits, actual, required)
+        by_width = count_replies(widest, limits, actual, required)
+        if not by_name:
+            continue
+        best = min(count_replies(order, limits, actual, required) for order in permutations(alphabetical))
+        totals.update(cases=1, alphabetical=by_name, widest=by_width, hindsight=best,
+                      helped=int(by_width < by_name), hurt=int(by_width > by_name))
+        if by_width > by_name:
+            print("counterexample", key, target, required, limits, actual, widest)
+        if target == 80:
+            at80.append((key, widest[:by_width], by_name, by_width, best))
+print(totals, at80)
+assert totals == dict(cases=118, alphabetical=207, widest=160, hindsight=151, helped=41, hurt=1)
+assert [(key, order) for key, order, *_ in at80] == [
+    (("B6", 5), ["JFK"]), (("DL", 8), ["LGA", "JFK"]), (("MQ", 3), ["LGA"])]
+```
