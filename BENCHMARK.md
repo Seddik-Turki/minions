@@ -83093,3 +83093,50 @@ for name, path, size, sources in matches:
 assert counts == {"new bytes": 304, "source path removed": 2, "multiple sources": 5}
 assert [len(s) for _, _, size, s in matches if size == 0] == [8, 8, 8, 10, 11]
 ```
+
+#### How far back should a worker look for a review of the same path and bytes?
+
+A worker reviewing an upgrade can look up the path and exact file contents in older releases before repeating a content-only check. Across 26 adjacent pip upgrades, 197 of 3,448 modified Python files returned to a previously seen version at the same path. Five of 311 newly added paths also returned with their earlier contents after an absence.
+
+Retaining the two most recent pinned releases covers 196 of the 202 reusable reviews (97.0%). Keeping four covers 201. The last case is `pip/_vendor/requests/certs.py` in pip 25.0, whose most recent identical copy at that path was in pip 22.2, ten positions earlier in the pinned series. These counts assume each prior occurrence was checked with the same rule. A whitespace verdict can follow the bytes, while a test that depends on imports or runtime configuration needs its own evidence.
+
+Pass the pinned wheel directory as the first argument from the repository root. The replay updates the review history after scoring each release.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+last_seen = {}
+previous = {}
+counts = Counter()
+ages = Counter()
+examples = []
+for i, (name, pin) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if i:
+        for path, body in sorted(current.items()):
+            if path in previous and previous[path] == body:
+                continue
+            kind = "changed" if path in previous else "added"
+            counts[kind] += 1
+            prior = last_seen.get((path, body))
+            if prior is not None:
+                counts[kind + " reusable"] += 1
+                ages[i - prior] += 1
+                examples.append((i - prior, name, path, list(pins)[prior]))
+    last_seen.update({(path, body): i for path, body in current.items()})
+    previous = current
+print(dict(counts), sorted(ages.items()))
+print(max(examples))
+assert counts == {"changed": 3448, "added": 311, "changed reusable": 197, "added reusable": 5}
+assert ages == {2: 196, 3: 2, 4: 3, 10: 1}
+```
