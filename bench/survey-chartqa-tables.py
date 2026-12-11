@@ -85,11 +85,15 @@ scope.add_argument("--cell-review-queue", type=Path, metavar="TABLE.csv",
                    help="List missing series cells and row width issues in one local CSV, without network access.")
 scope.add_argument("--read-row", nargs=2, metavar=("TABLE.csv", "ENTITY"),
                    help="Return the unique exact entity row with ordered headers and original cell strings, offline.")
+parser.add_argument("--column", type=int, metavar="N",
+                    help="With --read-row, return just the cited series cell (one-based column, 2 or greater).")
 parser.add_argument("--at-data-row", type=int, metavar="N",
                     help="Select the one-based nonempty data record and verify its first column matches ENTITY.")
 parser.add_argument("--expect-table-sha256", metavar="HEX",
                     help="Verify the original CSV bytes before reading a row or listing cells for review.")
 args = parser.parse_args()
+if args.column is not None and (not args.read_row or args.column < 2):
+    parser.error("--column requires --read-row and a series column number of at least 2")
 if args.expect_table_sha256 is not None:
     if not (args.read_row or args.cell_review_queue):
         parser.error("--expect-table-sha256 requires --read-row or --cell-review-queue")
@@ -102,6 +106,12 @@ if args.cell_review_queue is not None or args.read_row:
         if args.read_row:
             filename, entity = args.read_row
             report = read_entity_row(Path(filename), entity, args.at_data_row, args.expect_table_sha256)
+            if args.column is not None:
+                header, values = report["header"], report["values"]
+                check(args.column <= len(header), f"Column {args.column} exceeds table width {len(header)}")
+                index = args.column - 1
+                report = dict(table=report["table"], dataRow=report["dataRow"], column=args.column,
+                              entity=values[0], series=header[index], raw=values[index])
         else:
             report = cell_review_queue(args.cell_review_queue, args.expect_table_sha256)
     except (OSError, ValueError, csv.Error) as exc:
