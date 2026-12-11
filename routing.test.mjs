@@ -1945,6 +1945,7 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   }));
   const listing = {pricing: {prompt: '0', completion: '0'}, supported_parameters: ['tools']};
   let endpointStatus = 200;
+  let inputs = ['text','image'];
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === 'https://models.dev/api.json') {
       const listing = id => ({id, tool_call: true, cost: {input: 0, output: 0}});
@@ -1952,7 +1953,7 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
         existing: {id: 'existing', models: {m: listing('model'), u: listing('unchanged')}}});
     }
     if (url === 'https://openrouter.ai/api/v1/models') {
-      return Response.json({data: [{id: 'fixture/test:free', ...listing}]});
+      return Response.json({data: [{id: 'fixture/test:free', ...listing, architecture:{input_modalities:inputs}}]});
     }
     assert.equal(url, 'https://openrouter.ai/api/v1/models/fixture/test:free/endpoints');
     return Response.json({data: {endpoints: ['after-host', 'after-host', 'steady'].map(
@@ -1974,6 +1975,7 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   assert.ok(candidates.includes('Added provider/model pairs (2)\n\n    ["after-candidate","model"]\n    ["existing","model"]'));
   assert.ok(candidates.includes('Removed provider/model pairs (1)\n\n    ["existing","retired"]'));
   assert.ok(!candidates.includes('unchanged'));
+  assert.ok(first.includes('{"model":"fixture/test:free","before":null,"after":["image","text"]}'));
   const published = await readFile(file, 'utf8');
   assert.deepEqual(JSON.parse(published).openRouterFreeEndpoints[0].providers, ['after-host', 'steady']);
   await writeFile(summary, '');
@@ -1985,10 +1987,26 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   assert.ok(unchanged.includes('Removed model/host pairs (0)'));
   assert.ok(unchanged.includes('Added provider/model pairs (0)'));
   assert.ok(unchanged.includes('Removed provider/model pairs (0)'));
+  assert.ok(unchanged.includes('Changed listings (0)'));
   endpointStatus = 503;
   await assert.rejects(import(script + '?incomplete'), /Incomplete OpenRouter endpoint lookup/);
   assert.equal(await readFile(file, 'utf8'), published);
   assert.equal(await readFile(summary, 'utf8'), unchanged);
+  endpointStatus = 200;
+  for (const [id, next, before, after] of [
+    ['lost-image',['text'],['image','text'],['text']],
+    ['unpublished',[],['text'],null],
+    ['republished',['text','image'],null,['image','text']],
+    ['same-inputs',['image','text','IMAGE'],['image','text'],['image','text']]
+  ]) {
+    inputs = next;
+    await writeFile(summary, '');
+    await import(script + '?' + id);
+    const report = await readFile(summary, 'utf8');
+    assert.ok(report.includes('Added model/host pairs (0)'));
+    if (id === 'same-inputs') assert.ok(report.includes('Changed listings (0)'));
+    else assert.ok(report.includes(JSON.stringify({model:'fixture/test:free',before,after})));
+  }
 });
 
 test('OpenRouter budget distinguishes exact fits, missing limits and known shortfalls', async () => {

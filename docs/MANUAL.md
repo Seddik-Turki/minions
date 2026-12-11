@@ -211,7 +211,7 @@ Use the same workspace root for the hook and the Minions server. The hook takes 
 
 ## Checking free endpoint fallback coverage
 
-The daily discovery workflow summary lists added and removed models under each candidate provider, including changes at providers already in the catalog. Those listings still require access verification.
+The daily discovery workflow summary lists added and removed models under each candidate provider, including changes at providers already in the catalog. Those listings still require access verification. For OpenRouter models present in both snapshots, the summary also shows changes in advertised input modalities. A null list means the catalog omitted this information. Use a live probe to verify the model on your task.
 
 The [daily provider catalog](https://github.com/Seddik-Turki/minions/blob/master/docs/free-provider-catalog.json) shows which OpenRouter models depend on a single named upstream. Under `openRouterProviderCoverage.singleProviderOutages`, find the upstream you want to exclude. Each row lists the models that would lose their last named provider and counts those with a named alternative or an unaffected provider. Models with no named upstream appear separately. The calculation uses the provider names exactly as listed and assumes all other listed endpoints remain available. Actual service availability and account quotas can vary.
 

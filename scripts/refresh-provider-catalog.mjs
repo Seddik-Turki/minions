@@ -59,6 +59,20 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   }
   reportPairs('OpenRouter model availability by host', 'model/host', hostsByModel);
   reportPairs('Candidate model listings requiring access verification', 'provider/model', modelsByCandidate);
+  const oldModels = new Map(previous.openRouterFreeEndpoints.map(row => [row.model, row]));
+  const inputs = row => row.inputModalities?.length ? [...new Set(row.inputModalities)].sort() : null;
+  const inputChanges = [];
+  for (const row of snapshot.openRouterFreeEndpoints) {
+    const old = oldModels.get(row.model);
+    if (!old) continue;
+    const before = inputs(old), after = inputs(row);
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      inputChanges.push(JSON.stringify({model: row.model, before, after}));
+    }
+  }
+  lines.push('### Published input modalities on retained OpenRouter models', '',
+    `Changed listings (${inputChanges.length}). A null list means unpublished.`, '');
+  for (const change of inputChanges) lines.push('    ' + change);
   await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 }
 await writeFile(catalogFile, JSON.stringify(snapshot, null, 2) + '\n');
