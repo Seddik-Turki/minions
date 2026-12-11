@@ -100129,3 +100129,71 @@ for filename, digest in pins.items():
 print(sorted(counts.items()))
 assert counts == {(0, 0): 273, (0, 1): 2, (1, 1): 2, (2, 2): 1}
 ```
+
+## Can a coordinator reuse lint-suppression citations when the Python tree matches?
+
+Of 3,448 retained Python paths whose bytes changed across 26 pinned pip upgrades, 568 had identical parsed trees. In 561 of those comparisons, every inspected `noqa` comment kept its text and line number, including files with no such comments. In five, the comment texts and their counts stayed the same but at least one line number changed. In two, the suppression text or count changed.
+
+For a worker reviewing suppressions, these cases require different follow-ups. In pip 20.1, the `# noqa` in `pip/_internal/__init__.py` shifted from line 2 to line 1. In pip 23.3, `pip/_internal/cli/parser.py` lost two `# noqa` comments. In pip 25.0, line 120 of `pip/_vendor/platformdirs/android.py` changed from `# noqa: C901, PLR0912` to `# noqa: C901`. Reopening the old line finds the right location in that last case but would carry forward an obsolete rule ID. A coordinator checking a saved suppression citation can compare the actual comment token and refresh the line or rule list when needed.
+
+Replay from the repository root on Python 3.12.16 with the pinned wheel directory as the first argument. The comparison covers comment tokens beginning with a case-insensitive `# noqa` marker, allowing whitespace after the hash. It preserves the entire comment text and uses one-based physical lines. A linter's active rules, file-level directives with other prefixes, and whether a given suppression changes a diagnostic are outside this measurement.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import re
+import runpy
+import sys
+import tokenize
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+trees = {}
+def tree_key(body):
+    key = sha256(body).digest()
+    if key not in trees:
+        tree = ast.parse(body, type_comments=True)
+        trees[key] = sha256(ast.dump(tree).encode()).digest()
+    return trees[key]
+
+def markers(body):
+    return Counter((t.start[0], t.string) for t in tokenize.tokenize(BytesIO(body).readline)
+                   if t.type == tokenize.COMMENT and re.match(r"#\s*noqa\b", t.string, re.I))
+
+previous = {}
+counts = Counter()
+examples = {}
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    for p in sorted(previous.keys() & current.keys()):
+        old, new = previous[p], current[p]
+        if old == new:
+            continue
+        counts["changed"] += 1
+        if tree_key(old) != tree_key(new):
+            continue
+        before, after = markers(old), markers(new)
+        old_text = Counter(text for _, text in before.elements())
+        new_text = Counter(text for _, text in after.elements())
+        if before == after:
+            kind = "same"
+        elif old_text == new_text:
+            kind = "line change"
+        else:
+            kind = "text or count change"
+        counts[kind] += 1
+        if kind != "same":
+            examples.setdefault(kind, (name, p, list((before-after).elements())[:2],
+                                       list((after-before).elements())[:2]))
+    previous = current
+print(counts)
+print(examples)
+assert counts == {"changed": 3448, "same": 561, "line change": 5, "text or count change": 2}
+```
