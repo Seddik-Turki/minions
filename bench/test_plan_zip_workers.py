@@ -40,6 +40,18 @@ class ZipWorkerPlanTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     plan(archive, "*", 2, member_names=invalid)
 
+    def test_completed_names_leave_gaps_in_original_queue(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            for name in "abcdefgh":
+                archive.writestr(name, "x")
+            report = plan(archive, "*", 2, unavailable_worker=1, completed_names=["g", "c"])
+            self.assertEqual(report["memberCount"], 6)
+            self.assertEqual(report["totalBytes"], 6)
+            self.assertEqual(report["assignments"][0]["members"], list("bdfhae"))
+            for invalid in [["c", "c"], ["b"], ["absent"], "g"]:
+                with self.assertRaises(ValueError):
+                    plan(archive, "*", 2, unavailable_worker=1, completed_names=invalid)
+
     def test_glob_sizes_and_ties(self):
         with ZipFile(io.BytesIO(), "w") as archive:
             for name, size in [("d.html", 1), ("b.html", 3), ("doc/a.html", 5),

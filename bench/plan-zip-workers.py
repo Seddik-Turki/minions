@@ -44,8 +44,27 @@ def execute_bits_changed(member, old):
             and ((member.external_attr ^ old.external_attr) >> 16) & 0o111 != 0)
 
 
+def name_set(values, option):
+    if not isinstance(values, list) or not all(isinstance(n, str) and n for n in values):
+        raise ValueError(f"{option} expects an array of nonempty member names")
+    names = set(values)
+    if len(names) != len(values):
+        raise ValueError(f"duplicate name in {option}")
+    return names
+
+
+def read_names(path):
+    if path is None:
+        return None
+    with open(path, encoding="utf-8-sig") as source:
+        values = json.load(source)
+    if values is None:
+        raise ValueError(f"expected an array of member names in {path}")
+    return values
+
+
 def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None,
-         include_execute_changes=False, compare_roots=None, member_names=None):
+         include_execute_changes=False, compare_roots=None, member_names=None, completed_names=None):
     if include_execute_changes and previous is None:
         raise ValueError("--include-execute-changes requires --changed-since")
     previous_root = current_root = ""
@@ -55,13 +74,7 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
         previous_root, current_root = (name.removesuffix("/") + "/" for name in compare_roots)
         if "/" in (previous_root, current_root):
             raise ValueError("--compare-roots expects two nonempty archive directory names")
-    names = None
-    if member_names is not None:
-        if not isinstance(member_names, list) or not all(isinstance(n, str) and n for n in member_names):
-            raise ValueError("--members-json expects an array of nonempty member names")
-        names = set(member_names)
-        if len(names) != len(member_names):
-            raise ValueError("duplicate name in --members-json")
+    names = None if member_names is None else name_set(member_names, "--members-json")
     members = selected_members(archive, pattern, current_root, current_root, names)
     if names is not None and names - members.keys():
         raise ValueError(f"requested member not found in target selection: {min(names - members.keys())}")
@@ -87,8 +100,17 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
         heapreplace(available, (load, i))
     if not 0 <= completed_prefix <= len(displaced):
         raise ValueError(f"completed prefix must be between 0 and {len(displaced)} files")
-    completed_bytes = sum(sizes[name] for name in displaced[:completed_prefix])
-    del displaced[:completed_prefix]
+    if completed_names is None:
+        completed = set(displaced[:completed_prefix])
+    else:
+        if unavailable_worker is None or completed_prefix:
+            raise ValueError("--completed-json requires an unavailable worker and no completed prefix")
+        completed = name_set(completed_names, "--completed-json")
+        foreign = completed.difference(displaced)
+        if foreign:
+            raise ValueError(f"completed member outside unavailable worker assignment: {min(foreign)}")
+    completed_bytes = sum(sizes[name] for name in completed)
+    displaced = [name for name in displaced if name not in completed]
     if displaced:
         available = [(load, i) for load, i in available if i + 1 != unavailable_worker]
         if len(assignments) < workers:
@@ -108,7 +130,7 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
             return assignments[worker - 1]
         return {"worker": worker, "bytes": 0, "members": []}
     return {"totalBytes": sum(sizes.values()) - completed_bytes,
-            "memberCount": len(sizes) - completed_prefix,
+            "memberCount": len(sizes) - len(completed),
             "assignments": [a for a in assignments if a["members"]]}
 
 
@@ -144,7 +166,10 @@ def main():
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--unavailable-worker", type=int, metavar="N",
                         help="keep surviving assignments and redistribute worker N's files")
-    parser.add_argument("--completed-prefix", type=int, metavar="COUNT",
+    completion = parser.add_mutually_exclusive_group()
+    completion.add_argument("--completed-json", metavar="FILE",
+                            help="omit confirmed files from the unavailable worker using a JSON array of exact names")
+    completion.add_argument("--completed-prefix", type=int, metavar="COUNT",
                         help="omit the first COUNT files of the unavailable worker after confirming completion")
     parser.add_argument("--worker", type=int, metavar="N",
                         help="return just worker N's assignment (one-based)")
@@ -161,6 +186,8 @@ def main():
         parser.error("--worker must be between 1 and --workers")
     if args.completed_prefix is not None and args.unavailable_worker is None:
         parser.error("--completed-prefix requires --unavailable-worker")
+    if args.completed_json is not None and args.unavailable_worker is None:
+        parser.error("--completed-json requires --unavailable-worker")
     if args.unavailable_worker is not None:
         if not 1 <= args.unavailable_worker <= args.workers or args.workers < 2:
             parser.error("--unavailable-worker requires a roster member and at least one survivor")
@@ -171,15 +198,9 @@ def main():
             if args.changed_since is not None:
                 previous = stack.enter_context(open_archive(args.changed_since, args.expect_previous_sha256,
                                                             "Previous archive"))
-            member_names = None
-            if args.members_json is not None:
-                with open(args.members_json, encoding="utf-8-sig") as source:
-                    member_names = json.load(source)
-                if member_names is None:
-                    raise ValueError("--members-json expects an array of nonempty member names")
             result = plan(archive, args.match, args.workers, args.worker,
                           args.unavailable_worker, args.completed_prefix or 0, previous, args.include_execute_changes,
-                          args.compare_roots, member_names)
+                          args.compare_roots, read_names(args.members_json), read_names(args.completed_json))
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))
