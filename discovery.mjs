@@ -81,37 +81,42 @@ export async function probeKilo(model) {
   const tool={type:'function',function:{name:'read_marker',description:'Return a synthetic verification marker.',
     parameters:{type:'object',properties:{},additionalProperties:false}}};
   const usage=[];
-  async function request(extra) {
+  async function request(round,extra) {
     const response=await fetch('https://ai-gateway.kilo.ai/api/v1/chat/completions',{
       method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(30000),
       headers:{'content-type':'application/json'},body:JSON.stringify({model,messages,max_tokens:256,...extra})});
-    if(!response.ok) throw Error('Kilo probe HTTP '+response.status);
+    if(!response.ok) throw Error('Kilo '+round+' HTTP '+response.status);
     const data=await response.json().catch(()=>null);
-    if(!plainObject(data)) throw Error('Invalid Kilo completion response');
-    if(data.model!==model) throw Error('Kilo response did not identify the requested model');
+    if(!plainObject(data)) throw Error('Invalid Kilo '+round+' response body');
+    if(data.model!==model) throw Error('Kilo '+round+' response did not identify the requested model');
     const count=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     usage.push({inputTokens:count(data.usage?.prompt_tokens),outputTokens:count(data.usage?.completion_tokens)});
-    return data.choices?.[0]?.message;
+    const message=data.choices?.[0]?.message;
+    if(message?.role!=='assistant') throw Error('Kilo '+round+' response requires an assistant message');
+    if(message.refusal!=null) throw Error('Kilo '+round+' response contains a refusal');
+    return message;
   }
-  const first=await request({tools:[tool]});
-  const calls=first?.tool_calls;
-  const call=Array.isArray(calls) && calls.length===1 ? calls[0] : null;
+  const first=await request('tool round',{tools:[tool]});
+  if(!Array.isArray(first.tool_calls) || first.tool_calls.length!==1) {
+    throw Error('Kilo tool round requires exactly one tool call');
+  }
+  const call=first.tool_calls[0];
+  if(call?.type!=='function') throw Error('Kilo tool call requires function type');
+  if(typeof call.id!=='string' || !call.id.trim()) throw Error('Kilo tool call requires a nonblank ID');
+  if(call.function?.name!=='read_marker') throw Error('Kilo tool call requires the read_marker function');
+  if(typeof call.function.arguments!=='string') throw Error('Kilo tool arguments must be a JSON string');
   let args;
-  if(typeof call?.function?.arguments==='string') {
-    try { args=JSON.parse(call.function.arguments); } catch {}
-  }
-  if(first?.role!=='assistant' || first.refusal!=null || call?.type!=='function' || typeof call.id!=='string' || !call.id.trim() ||
-     call.function?.name!=='read_marker' || !plainObject(args) || Object.keys(args).length) {
-    throw Error('Kilo model did not request the synthetic marker tool');
-  }
+  try { args=JSON.parse(call.function.arguments); }
+  catch { throw Error('Kilo tool arguments contain invalid JSON'); }
+  if(!plainObject(args) || Object.keys(args).length) throw Error('Kilo tool arguments must decode to an empty object');
   const marker=randomUUID();
   messages.push({role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:'read_marker',arguments:'{}'}}]},
     {role:'tool',tool_call_id:call.id,content:marker});
-  const answer=await request({});
-  if(answer?.role!=='assistant' || answer.refusal!=null ||
-     (answer.tool_calls!=null && !(Array.isArray(answer.tool_calls) && answer.tool_calls.length===0)) || typeof answer.content!=='string' || answer.content.trim()!==marker) {
-    throw Error('Kilo model did not return the tool marker');
+  const answer=await request('answer round',{});
+  if(answer.tool_calls!=null && !(Array.isArray(answer.tool_calls) && answer.tool_calls.length===0)) {
+    throw Error('Kilo answer round must finish without another tool call');
   }
+  if(typeof answer.content!=='string' || answer.content.trim()!==marker) throw Error('Kilo answer did not return the tool marker');
   return {provider:'kilo',requestedModel:model,verified:true,tool:'read_marker',requests:usage.length,usage};
 }
 

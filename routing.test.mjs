@@ -49,6 +49,13 @@ test('Kilo probe gates each run on metadata and a fresh synthetic tool result',a
     const call={id:'one',type:'function',function:{name:'read_marker',arguments:'{}'}};
     const message=body.tools ? {role:'assistant',tool_calls:mode==='wrongTool'?[]:[call]} :
       {role:'assistant',content:mode==='wrongAnswer'?'other':body.messages.at(-1).content};
+    if(mode==='wrongId') call.id=' ';
+    if(mode==='wrongType') call.type='private-sentinel';
+    if(mode==='wrongName') call.function.name='private-sentinel';
+    if(mode==='brokenJSON') call.function.arguments='private-sentinel';
+    if(mode==='extraArg') call.function.arguments='{"private-sentinel":1}';
+    if(mode==='wrongRole') message.role='private-sentinel';
+    if(mode==='firstRefusal' && body.tools) message.refusal='private-sentinel';
     if(mode==='invalidArgs') call.function.arguments=['{}'];
     if(!body.tools && mode==='invalidCalls') message.tool_calls={};
     if(!body.tools && mode==='refused') message.refusal='refused';
@@ -61,12 +68,19 @@ test('Kilo probe gates each run on metadata and a fresh synthetic tool result',a
   await assert.rejects(probeKilo(model),/eligible Kilo catalog/);
   assert.equal(posts,2);
   accept=true; mode='wrongTool';
-  await assert.rejects(probeKilo(model),/did not request/);
+  await assert.rejects(probeKilo(model),/exactly one tool call/);
   assert.equal(posts,3);
   mode='wrongAnswer';
   await assert.rejects(probeKilo(model),/did not return/);
   assert.equal(posts,5);
-  for(mode of ['invalidArgs','invalidCalls','refused','wrongModel']) await assert.rejects(probeKilo(model));
+  const diagnostics={wrongId:'nonblank ID',wrongType:'function type',wrongName:'read_marker function',
+    brokenJSON:'invalid JSON',extraArg:'empty object',invalidArgs:'JSON string',wrongRole:'tool round response requires an assistant',
+    firstRefusal:'tool round response contains a refusal',invalidCalls:'without another tool call',
+    refused:'answer round response contains a refusal',wrongModel:'did not identify the requested model'};
+  for(const [scenario,expected] of Object.entries(diagnostics)) {
+    mode=scenario;
+    await assert.rejects(probeKilo(model),error=>error.message.includes(expected) && !error.message.includes('private-sentinel'));
+  }
 });
 
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{
