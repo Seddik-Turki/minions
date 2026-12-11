@@ -950,6 +950,18 @@ test('installed host instructions match the skill on targeted search and the lea
   } finally {await rm(workspace, {recursive: true, force: true});}
 });
 
+test('project install checks all selected host destinations before writing',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-install-preflight-');
+  await mkdir(path.join(dir,'AGENTS.md'));
+  const install=host=>spawnSync(process.execPath,[bin,'install','--workspace',dir,'--host',host],{env,encoding:'utf8'});
+  const both=install('claude,codex');
+  assert.equal(both.status,1); assert.match(both.stderr,/Expected a regular file at project install path/);
+  assert.deepEqual(await readdir(dir),['AGENTS.md']);
+  const claude=install('claude');
+  assert.equal(claude.status,0,claude.stderr);
+  assert.ok(await readFile(path.join(dir,'.mcp.json'),'utf8'));
+});
+
 test('invalid install options fail before changing the workspace',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-invalid-install-'));
   try {

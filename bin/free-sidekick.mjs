@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -557,6 +557,10 @@ function codexConfigText(file, server) {
   return [...kept, ...(kept.length ? [''] : []), ...block, ''].join(current.includes('\r\n') ? '\r\n' : '\n');
 }
 
+const installedSkillFiles=['SKILL.md','MODELS.md','REFERENCE.md','plan-chart-growth-review.py'];
+const skillManifest='.minions-installed.json';
+const usageStamp='.minions-sidekick-usage.sha256';
+
 function installSkill(dir) {
   const target = path.join(dir, 'free-sidekick', 'SKILL.md');
   if (existsSync(target) && !/^---\s*\r?\nname:[ \t]*free-sidekick[ \t]*\r?\n/.test(readFileSync(target, 'utf8'))) {
@@ -564,14 +568,14 @@ function installSkill(dir) {
     return null;
   }
   const folder=path.dirname(target);
-  const manifest=path.join(folder,'.minions-installed.json');
+  const manifest=path.join(folder,skillManifest);
   let hashes={};
   if(existsSync(manifest)) {
     try { hashes=JSON.parse(readFileSync(manifest,'utf8')); } catch {}
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
   const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md','plan-chart-growth-review.py']) {
+  for(const file of installedSkillFiles) {
     const destination=path.join(folder,file);
     const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
     const nextHash=digest(next);
@@ -589,7 +593,7 @@ function installSkill(dir) {
 
 function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
   const destination = path.join(dir, filename);
-  const stamp = path.join(dir, '.minions-sidekick-usage.sha256');
+  const stamp = path.join(dir, usageStamp);
   const digest = text => createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
   const next = readFileSync(path.join(packageRoot,source,filename),'utf8');
   if (existsSync(destination)) {
@@ -613,6 +617,32 @@ function installOptions(options) {
   return {scope,hosts};
 }
 
+function checkProjectInstallPaths(workspace,hosts,fallback) {
+  const files=[];
+  for(const host of hosts) {
+    const claude=host==='claude';
+    const skills=claude ? '.claude/skills' : '.agents/skills';
+    const promptDir=claude ? '.claude/commands' : skills+'/sidekick-usage';
+    files.push(claude ? '.mcp.json' : '.codex/config.toml',claude ? 'CLAUDE.md' : 'AGENTS.md',
+      promptDir+'/'+(claude ? 'sidekick-usage.md' : 'SKILL.md'),promptDir+'/'+usageStamp);
+    for(const name of [...installedSkillFiles,skillManifest]) files.push(skills+'/free-sidekick/'+name);
+  }
+  if(fallback) files.push('.sidekick/fallback-policy');
+  for(const relative of files) {
+    let current=workspace;
+    const components=relative.split('/');
+    for(const [index,component] of components.entries()) {
+      current=path.join(current,component);
+      const entry=lstatSync(current,{throwIfNoEntry:false});
+      if(!entry) break;
+      if(entry.isSymbolicLink()) throw Error('Project install path is linked: '+current);
+      const directory=index<components.length-1;
+      if(directory ? !entry.isDirectory() : !entry.isFile())
+        throw Error('Expected a '+(directory?'directory':'regular file')+' at project install path: '+current);
+    }
+  }
+}
+
 async function install(options) {
   const {scope,hosts}=installOptions(options);
   const written = [];
@@ -622,6 +652,8 @@ async function install(options) {
   };
   if (scope === 'project') {
     const workspace = workspaceFrom(options);
+    try { checkProjectInstallPaths(workspace,hosts,options.fallback); }
+    catch(error) { fail(error.message); }
     const server = projectServer(workspace);
     const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
