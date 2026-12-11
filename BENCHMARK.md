@@ -98957,9 +98957,11 @@ totals = Counter()
 examples = {}
 repairs = []
 paper_repairs = []
+streams = []
 for paper_id, paper in papers.items():
     available = set()
     incomplete = []
+    stream = []
     cost = {}
     for section, sec in enumerate(paper["full_text"], 1):
         for paragraph, text in enumerate(sec["paragraphs"], 1):
@@ -98975,6 +98977,7 @@ for paper_id, paper in papers.items():
             continue
         counts = Counter(t for texts in annotations for t in texts)
         shared = {t for t, votes in counts.items() if votes >= 2}
+        stream.append((shared, annotations))
         available.update(shared)
         complete = sum(texts <= shared for texts in annotations)
         totals.update(questions=1, annotations=len(annotations), union=len(counts), retained=len(shared),
@@ -98991,6 +98994,8 @@ for paper_id, paper in papers.items():
         if shared and not complete:
             examples.setdefault("partial", (question["question_id"], [len(t) for t in annotations],
                                             len(counts), len(shared)))
+    if stream:
+        streams.append((cost, stream))
     if incomplete:
         paper_repairs.append((paper_id, cost, available, incomplete))
 print(totals, examples)
@@ -99080,4 +99085,43 @@ for paper_id, cost, available, questions in paper_repairs:
 print(pooled)
 assert pooled == dict(papers=169, questions=228, already_complete=51,
                       independent=103538, deduplicated=101579, optimal=100469, improved_papers=4)
+```
+### What does it cost to finish each review before the next question arrives?
+
+In archive order, a paper reviewer could finish each of the 1,002 eligible questions immediately with **681,157 bytes of passage rows**. A reviewer allowed to wait for all questions and choose repairs jointly used 673,156 bytes. The cost of the immediate policy was 8,001 additional bytes on this replay. Reversing the questions within each paper reduced that gap to 4,075 bytes.
+
+| Dispatch policy | Newly sent corroborated rows (bytes) | Newly sent repair rows (bytes) | Total bytes |
+| --- | ---: | ---: | ---: |
+| Immediate, archive order | 563,380 | 117,777 | 681,157 |
+| Immediate, reversed within paper | 567,911 | 109,320 | 677,231 |
+| Wait for all questions, choose joint repairs | 572,687 | 100,469 | 673,156 |
+
+Of the 228 questions incomplete on their own corroborated evidence, 34 needed no repair read when processed immediately in archive order. Prior questions had already supplied enough evidence. Counting both columns matters because a passage fetched as a repair can become a later question's corroborated evidence.
+
+All three policies retain passages until the paper is finished and require the same corroborated rows plus at least one complete annotation per question. The immediate reviewer knows the current question's alternatives, chooses the cheapest missing set, and breaks equal-cost ties by annotation order. It has no access to future questions. The joint policy knows every alternative in advance. The bytes cover passage rows only. This simulation measures the cost of the scheduling choices without measuring response time.
+
+```python
+def immediate(reverse=False):
+    first = retry = avoided = questions = 0
+    for cost, stream in streams:
+        held = set()
+        for shared, annotations in (reversed(stream) if reverse else stream):
+            first += sum(cost[t] for t in shared - held)
+            held.update(shared)
+            missing = min((a - held for a in annotations), key=lambda a: sum(cost[t] for t in a))
+            if not missing and not any(a <= shared for a in annotations):
+                avoided += 1
+            retry += sum(cost[t] for t in missing)
+            held.update(missing)
+            assert any(a <= held for a in annotations)
+            questions += 1
+    return questions, avoided, first, retry
+
+initial = sum(sum(cost[t] for t in set.union(*(shared for shared, _ in stream)))
+              for cost, stream in streams)
+print(initial, immediate(), immediate(True))
+assert initial == 572687
+assert immediate() == (1002, 34, 563380, 117777)
+assert immediate(True) == (1002, 35, 567911, 109320)
+assert initial + pooled["optimal"] == 673156
 ```
