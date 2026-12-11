@@ -92430,3 +92430,58 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(packets) == wanted
         print(workers, len(packets), len(owners))
 ```
+
+#### When four workers share two providers, can a worker-safe chart plan lose both copies?
+
+Use the 2,500 ChartQA questions and cap of three from the preceding replay. Enumerate all seven partitions of four numbered workers between two nonempty providers, counting a swap of provider names as the same partition. Remove all dispatches from each provider in turn and count questions with no surviving copy. These provider assignments are hypothetical. The experiment assumes workers on the surviving provider can all answer the assigned charts.
+
+| Workers on provider A (others on B) | Questions missing if A fails | Questions missing if B fails |
+| --- | ---: | ---: |
+| 1 and 2 | 580 | 587 |
+| 1 and 3 | 10 | 10 |
+| 1 and 4 | 648 | 665 |
+
+These are the three balanced partitions of the original 3,052-dispatch worker plan. Even the best split leaves ten questions uncovered under either outage. Across the four one-plus-three partitions, losing the three-worker provider leaves 1,238–1,262 questions uncovered.
+
+To protect against a whole provider loss, invoke the planner with two logical slots, one per provider. Within each slot send each dispatch to the eligible worker with the fewest dispatches assigned so far. Either provider must cover every chart on its own: with cap three each needs at least 1,536 packets. This placement attains the 3,072-packet lower bound, only 20 more than the four-worker plan, and preserves every answer in all 14 provider outages. With two workers per provider each handles 768 dispatches. With one worker on A and three on B, the sole A worker handles 1,536 and each B worker handles 512. These loads measure dispatch counts, without modeling latency, quotas or shared infrastructure between providers.
+
+Continue the preceding ChartQA replay with its `rows` roster.
+
+```python
+from itertools import combinations
+import runpy
+
+planner = runpy.run_path("bench/plan-shared-images.py")["single_loss_plan"]
+four = planner(rows, 3, 0, workers=4)
+two = planner(rows, 3, 0, workers=2)
+def missing_after_outages(packets, providers):
+    surviving = [set(), set()]
+    for p in packets:
+        group = providers[p["worker"]-1]
+        surviving[1-group].update((p["paper"], q) for q, _ in p["questions"])
+    all_ids = {(paper,q) for paper,q,_ in rows}
+    return tuple(len(all_ids-s) for s in surviving)
+
+assert len(four) == 3052 and len(two) == 3072
+outcomes = {}
+for size in (1,2):
+    for group in combinations(range(4), size):
+        if size == 2 and 0 not in group:
+            continue
+        providers = [0 if i in group else 1 for i in range(4)]
+        losses = missing_after_outages(four, providers)
+        loads = [0]*4
+        placed = []
+        for p in two:
+            host = p["worker"]-1
+            slot = min((i for i in range(4) if providers[i]==host), key=lambda i:(loads[i],i))
+            loads[slot] += 1
+            placed.append(dict(p,worker=slot+1))
+        assert missing_after_outages(placed, providers) == (0,0)
+        key = tuple(i+1 for i in group)
+        outcomes[key] = losses
+        assert max(loads) == (1536 if size == 1 else 768)
+        print(key, losses, loads)
+assert outcomes[1,3] == (10,10) and outcomes[1,4] == (648,665)
+assert min(max(loss) for group,loss in outcomes.items() if len(group)==2) == 10
+```
