@@ -88436,6 +88436,71 @@ assert counts == {"added": 311, "reusable": 7, "bytes": 4224, "empty": 5, "multi
 assert [m[3] for m in matches] == [4086, 138]
 ```
 
+#### Can a worker reuse a lint review when a moved module has the same syntax tree?
+
+Across the same 311 added paths, four nonempty Python module trees each matched exactly one earlier path. Six other added files parsed to an empty module. Comparing trees found two nonempty candidates beyond the two exact source copies. They call for different decisions.
+
+* In pip 21.1, `pip/_vendor/pep517/_in_process.py` moved under `pep517/in_process/`. Replacing CRLF with LF in the old bytes reconstructed the new file exactly. All 280 lines retained their numbering, so a line-based source finding can be reopened at the new path. Byte offsets can shift.
+* In pip 22.0, the earlier `urllib3/packages/ssl_match_hostname/_implementation.py` and the new `urllib3/util/ssl_match_hostname.py` had equal trees. The new file added a comment and a `# noqa: F821` directive on the line calling `unicode`. Reusing a lint result would miss the changed suppression. A worker checking lint findings should inspect directive comments even when the parsed code matches.
+
+The replay uses CPython 3.12's default AST and omits source positions. It checks the two raw-source differences directly. It measures candidate retrieval across adjacent wheels. It does not execute the modules or run a linter.
+
+```python
+import ast
+from collections import Counter, defaultdict
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys, zipfile
+
+@lru_cache(maxsize=None)
+def syntax(source):
+    tree = ast.parse(source)
+    return ast.dump(tree, include_attributes=False) if tree.body else ""
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+counts = Counter()
+examples = []
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        by_tree = defaultdict(list)
+        for path, source in previous.items():
+            by_tree[syntax(source)].append(path)
+        for path in sorted(current.keys() - previous.keys()):
+            counts["added"] += 1
+            key = syntax(current[path])
+            candidates = by_tree.get(key, [])
+            if not candidates:
+                continue
+            if not key:
+                counts["emptyTree"] += 1
+                continue
+            counts["nonemptyMatch"] += 1
+            counts["unique"] += len(candidates) == 1
+            if all(previous[p] != current[path] for p in candidates):
+                counts["newBeyondBytes"] += 1
+                if path.endswith("in_process/_in_process.py"):
+                    assert previous[candidates[0]].replace(b"\r\n", b"\n") == current[path]
+                if path.endswith("util/ssl_match_hostname.py"):
+                    assert b"# noqa: F821" in current[path] and b"# noqa: F821" not in previous[candidates[0]]
+                examples.append((name, path, sorted(candidates)))
+    previous = current
+print(dict(counts))
+for row in examples:
+    print(row)
+assert counts == {"added": 311, "nonemptyMatch": 4, "unique": 4, "emptyTree": 6, "newBeyondBytes": 2}
+assert [row[1] for row in examples] == [
+    "pip/_vendor/pep517/in_process/_in_process.py",
+    "pip/_vendor/urllib3/util/ssl_match_hostname.py",
+]
+```
+
 #### How should four workers with private caches divide a wheel review?
 
 Each worker starts empty, processes its assigned wheels in release order, and can reuse exact payload contents from the two wheels it most recently processed. Every release goes to exactly one worker. Round robin and four contiguous ranges of nearly equal length give each worker the same number of releases, but round robin makes each worker skip three intervening releases. On this sequence that raises total payload bytes fetched from 74.32 MB to 121.30 MB.
