@@ -89276,3 +89276,62 @@ print(dict(visits))
 assert visits == {"singleLookups": 4353, "batchLookups": 1451,
                   "singleVisits": 103086, "batchVisits": 52068}
 ```
+
+#### When should the coordinator reopen the first and third citations together?
+
+A reply cap can make adjacent passages a poor batch. In paper `1611.06322`, one question retrieves positions 18, 39 and 9 in that order. At a 2,048-byte cap, the two adjacent pairs require 2,544 and 2,365 bytes. Keeping the batches contiguous therefore takes three calls. With `--read-paper-positions`, positions 18 and 9 together return 1,344 bytes and position 39 alone returns 1,783. The coordinator can restore all three records to their retrieval order using the saved request positions.
+
+Across all 1,451 questions, enumerate the five partitions of each triple. Minimize calls first and source paragraph visits second under each policy. The table compares the best contiguous partition with the best unrestricted partition. Totals include only questions where each record fits in a singleton array. The other questions require a smaller reply representation or paging.
+
+| Reply cap (bytes) | Eligible questions | Outside cap as singletons (questions) | Contiguous calls | Unrestricted calls | Contiguous paragraph visits | Unrestricted visits |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 928 | 523 | 2,193 | 2,098 | 56,378 | 53,466 |
+| 2,048 | 1,409 | 42 | 2,055 | 2,023 | 60,521 | 58,168 |
+| 4,096 | 1,450 | 1 | 1,487 | 1,487 | 52,527 | 52,292 |
+
+At 2,048 bytes, regrouping saves one call on 32 questions. At 4,096 bytes the call counts agree, but eight questions can reduce scanning. The calculation assumes the coordinator already knows the serialized record sizes and scan depths for this snapshot. It excludes the cost of obtaining those sizes and measures no elapsed time or inference usage. Continue the question-pairing setup:
+
+```python
+caps = (1024, 2048, 4096)
+totals = {cap: Counter() for cap in caps}
+example = None
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    body = [(f"{paper}/S{s}P{p}", text) for s, section in enumerate(papers[paper]["full_text"], 1)
+            for p, text in enumerate(section["paragraphs"], 1)]
+    entries = [(i, {"id": key, "text": text}) for i, (key, text) in enumerate(body, 1) if text.strip()]
+    for question, positions in zip(questions, ranked, strict=True):
+        assert len(set(positions)) == len(positions) == 3
+        depth = {p: entries[p][0] for p in positions}
+        record = {p: entries[p][1] for p in positions}
+        a, b, c = positions
+        partitions = [((a,b,c),), ((a,), (b,c)), ((a,b), (c,)), ((a,), (b,), (c,)), ((a,c), (b,))]
+        options = []
+        for groups in partitions:
+            size = max(len(survey["passage_reply_bytes"]([record[p] for p in g])) for g in groups)
+            visits = sum(max(depth[p] for p in g) for g in groups)
+            options.append((size, visits, groups))
+        for cap in caps:
+            t = totals[cap]
+            feasible = [(len(key), visits, key) for size, visits, key in options if size <= cap]
+            if not feasible:
+                t["needsPaging"] += 1
+                continue
+            calls, scans, plan = min(feasible)
+            ordered_calls, ordered_scans, _ = min(row for row in feasible
+                if row[2] != partitions[-1])
+            t.update(eligible=1, orderedCalls=ordered_calls, calls=calls, orderedVisits=ordered_scans,
+                     visits=scans, fewerCalls=int(calls < ordered_calls), fewerVisits=int(scans < ordered_scans))
+            received = {}
+            for g in plan:
+                reply = survey["read_paper_positions"](papers, paper, list(map(str, g)))
+                wire = survey["passage_reply_bytes"](reply)
+                assert len(wire) <= cap
+                received.update(zip(g, json.loads(wire), strict=True))
+            assert [received[p] for p in positions] == [record[p] for p in positions]
+            if cap == 2048 and calls < ordered_calls and example is None:
+                example = (paper, question["question_id"], positions, plan, ordered_calls, calls)
+print(totals, example)
+assert [(t["eligible"], t["orderedCalls"], t["calls"], t["orderedVisits"], t["visits"])
+        for t in totals.values()] == [(928,2193,2098,56378,53466), (1409,2055,2023,60521,58168),
+                                      (1450,1487,1487,52527,52292)]
+```
