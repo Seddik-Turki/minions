@@ -3304,3 +3304,11 @@ test('ambiguous discovery flags fail before any catalog request', () => {
     assert.ok(!result.stderr.includes('NETWORK_SENTINEL'));
   }
 });
+
+test('misplaced Kilo probe selector cannot dispatch an OpenRouter probe',()=>{
+  const guard='data:text/javascript,'+encodeURIComponent("globalThis.fetch=()=>{throw Error('unexpected network access')}");
+  const result=spawnSync(process.execPath,['--import',guard,bin,'probe','--json','kilo','org/model:free'],{env,encoding:'utf8'});
+  assert.equal(result.status,1);
+  assert.equal(result.stdout,'');
+  assert.equal(result.stderr.trim(),'free-sidekick: Usage: free-sidekick probe kilo <publisher/model:free>');
+});

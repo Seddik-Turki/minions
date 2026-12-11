@@ -1795,8 +1795,8 @@ else switch (command) {
     break;
   }
   case 'probe': {
-    if (rest[0] === 'kilo') {
-      if (rest.length !== 2) fail('Usage: free-sidekick probe kilo <publisher/model:free>');
+    if (rest.includes('kilo')) {
+      if (rest[0] !== 'kilo' || rest.length !== 2) fail('Usage: free-sidekick probe kilo <publisher/model:free>');
       const {probeKilo} = await import('../discovery.mjs');
       try { console.log(JSON.stringify(await probeKilo(rest[1]), null, 2)); }
       catch (error) { console.error('Kilo verification failed: ' + error.message); process.exitCode = 1; }
