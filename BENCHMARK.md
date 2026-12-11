@@ -92782,3 +92782,57 @@ assert duration == {30:1, 60:113704}
 assert examples[30] == ("Australia/Lord_Howe", "2025-10-05T01:30:00")
 print(counts, duration)
 ```
+
+#### When do repeated clock times require a clarification before dispatch?
+
+If a job can start anywhere within a worker's offer, the coordinator can sometimes choose a safe UTC start even when the worker supplied an ambiguous endpoint. Enumerate all interpretations with end strictly after start. The intersection of their UTC intervals runs from the latest possible start to the earliest possible end. When that intersection fits the job, scheduling at its start works under every interpretation.
+
+| Job minutes | Common UTC slot fits | Always fits, timing clarification needed | Fit depends on interpretation | Always too short | No valid window |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 113,792 | 1 | 0 | 0 | 87 |
+| 60 | 113,791 | 1 | 0 | 1 | 87 |
+| 90 | 0 | 0 | 88 | 113,705 | 87 |
+| 120 | 0 | 0 | 87 | 113,706 | 87 |
+
+For a 60-minute job, 87 of the 88 offers with repeated times and valid endpoints have a common UTC slot. The exception is Antarctica/Troll on October 26. Both endpoints repeat two hours apart. The worker could mean either of two disjoint 60-minute windows or a 180-minute window spanning both. Every interpretation has enough time, yet choosing a start requires clarification. For a 90-minute job, the same worker's answer determines whether the job fits at all. This assumes a continuous availability interval and a job with a flexible start.
+
+Continue the previous pinned-wheel replay.
+
+```python
+from itertools import product
+limits = (30, 60, 90, 120)
+decisions = {limit: Counter() for limit in limits}
+witness = {}
+with ZipFile(wheel) as archive:
+    for name in zones:
+        with archive.open("tzdata/zoneinfo/" + name) as stream:
+            zone = ZoneInfo.from_file(stream)
+        for day in range(365):
+            local = datetime(2025, 1, 1, 1, 30) + timedelta(days=day)
+            starts = instants(local, zone)
+            ends = instants(local + timedelta(hours=1), zone)
+            windows = [(a,b) for a,b in product(starts, ends) if a < b]
+            lengths = [b-a for a,b in windows]
+            if windows:
+                common = min(b for a,b in windows) - max(a for a,b in windows)
+            for limit in limits:
+                need = timedelta(minutes=limit)
+                if not windows:
+                    verdict = "invalid"
+                elif common >= need:
+                    verdict = "fixed"
+                elif min(lengths) >= need:
+                    verdict = "start needed"
+                elif max(lengths) >= need:
+                    verdict = "depends"
+                else:
+                    verdict = "short"
+                decisions[limit][verdict] += 1
+                witness.setdefault((limit, verdict), (name, local.isoformat()))
+order = ("fixed", "start needed", "depends", "short", "invalid")
+rows = [tuple(decisions[limit][k] for k in order) for limit in limits]
+assert rows == [(113792,1,0,0,87), (113791,1,0,1,87),
+                (0,0,88,113705,87), (0,0,87,113706,87)]
+assert witness[60, "start needed"] == ("Antarctica/Troll", "2025-10-26T01:30:00")
+print(rows)
+```
