@@ -55465,6 +55465,55 @@ for missing in solution:
     assert set.union(*(targets[t] for t in solution if t != missing)) == set(universe)
 ```
 
+#### How many replacement targets are needed once the failed configuration is known?
+
+Start with eight distinct configurations covering all 2,255 locations. If one configuration becomes unavailable, keep the seven survivors and dispatch workers on previously unused configurations. Across all 810 minimum plans and eight possible single outages per plan, one replacement restored full coverage in **5,022 of 6,480 cases**. The remaining **1,458 required exactly two**. These are equally enumerated scenarios, not estimated failure probabilities. Recovery assumes the surviving reviews are available and replacement workers finish.
+
+The initial plan matters. In 162 plans only one of the eight outages required a second replacement. The other 648 plans had two such outages each. In the published eight-target example, losing Windows 3.8 leaves 35 missing locations, all covered by macOS 3.8. Losing Linux 3.14 leaves only ten, but no single unused configuration covers all ten. Linux 3.13 plus Windows 3.14 recovers them. Counting the gaps alone would favor the wrong recovery estimate.
+
+Continue the minimum-target replay using its `plans`, `targets`, `masks` and `universe`. The search checks replacements in increasing order of count and independently verifies coverage by taking the union of source locations.
+
+```python
+from collections import Counter
+
+def replacements(plan):
+    spare = [t for t in targets if t not in plan]
+    for failed in plan:
+        remaining = 0
+        for t in plan:
+            if t != failed:
+                remaining |= masks[t]
+        missing = ((1 << len(universe)) - 1) ^ remaining
+        for width in range(1, len(spare) + 1):
+            for choice in combinations(spare, width):
+                recovered = 0
+                for t in choice:
+                    recovered |= masks[t]
+                if recovered & missing == missing:
+                    yield failed, missing.bit_count(), choice
+                    break
+            else:
+                continue
+            break
+        else:
+            raise AssertionError(failed)
+
+cases, two_per_plan = Counter(), Counter()
+for plan in plans:
+    costs = []
+    for failed, _, choice in replacements(plan):
+        surviving = [targets[t] for t in plan if t != failed]
+        restored = set.union(*surviving, *(targets[t] for t in choice))
+        assert len(restored) == len(universe)
+        costs.append(len(choice))
+    cases.update(costs)
+    two_per_plan[costs.count(2)] += 1
+print(cases, two_per_plan)
+print(list(replacements(plans[0])))
+assert cases == {1: 5022, 2: 1458}
+assert two_per_plan == {1: 162, 2: 648}
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
