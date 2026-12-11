@@ -428,6 +428,20 @@ class CombinedHandoffTest(unittest.TestCase):
             self.single_question_cli(folder, " ")
             self.assertEqual(json.loads(subprocess.check_output(lookup))["replySizes"], [])
 
+    def test_section_or_sizes_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder, "evidence " * 30)
+            section = cli + ["--section-passages", "p", "S1"]
+            full = subprocess.check_output(section + ["--max-reply-bytes", "4096"])
+            inventory = subprocess.check_output(section + ["--max-reply-bytes", "4096", "--section-reply-sizes"])
+            bounded = section + ["--section-or-sizes", "--max-reply-bytes"]
+            for cap, expected in ((len(full), full), (len(full)-1, inventory), (len(inventory), inventory)):
+                self.assertEqual(subprocess.check_output(bounded + [str(cap)]), expected)
+            for cmd in (bounded + [str(len(inventory)-1)], section + ["--section-or-sizes"],
+                        bounded + ["4096", "--section-reply-sizes"], cli + ["--section-or-sizes", "--max-reply-bytes", "99"]):
+                result = subprocess.run(cmd, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+
     def test_passage_page_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             text = 'a"\n\U0001f600' * 11

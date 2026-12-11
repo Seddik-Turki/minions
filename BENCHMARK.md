@@ -87617,3 +87617,55 @@ for key in (widest, ("1901.05415","S1")):
 assert len(inventories) == 5663 and len(inventories[widest]) == 3033
 assert sum(map(len, inventories.values())) == 1104789
 ```
+
+#### Can a worker choose between returning the section and returning its inventory?
+
+With `--section-passages PAPER Sn --section-or-sizes --max-reply-bytes 4096`, the worker returns `paragraphs` if the complete section fits and `replySizes` otherwise. If both representations exceed the cap, the command exits 2 with empty stdout. Exact fits return the section.
+
+On the pinned archive, 5,178 first calls deliver the full section and the other 485 deliver the size inventory. Those inventories require 1,028 additional content calls, for 6,691 calls total. Trying every full section first and explicitly fetching an inventory after each rejection takes 7,176 calls including the 485 rejected attempts. Fetching every inventory first takes 11,862. All three comparisons assume the coordinator already knows the paper and section IDs. These are lookup counts under the 4 KiB reply limit.
+
+Continue the preceding inventory replay from the repository root:
+
+```python
+import runpy
+api = runpy.run_path("bench/survey-qasper.py")
+cap = 4096
+direct = fallback = followups = 0
+examples = {}
+for key, inventory in inventories.items():
+    section = api["section_passages"](papers, *key)
+    content = api["passage_reply_bytes"](section)
+    fits = len(content) <= cap
+    examples.setdefault(fits, (key, content if fits else inventory))
+    if fits:
+        direct += 1
+        continue
+    assert len(inventory) <= cap
+    fallback += 1
+    entries = json.loads(inventory)["replySizes"]
+    pos = 0
+    while pos < len(entries):
+        end = pos + 1
+        size = entries[pos][1]
+        if size > cap:
+            row = api["read_passage"](papers, entries[pos][0])
+            offset = 0
+            while offset < len(row["text"]):
+                page = api["passage_page"](row, offset, cap)
+                assert offset < page["end"] and len(api["passage_reply_bytes"](page)) <= cap
+                offset = page["end"]
+                followups += 1
+        else:
+            batch = size + 2
+            while end < len(entries) and batch + entries[end][1] + 1 <= cap:
+                batch += entries[end][1] + 1
+                end += 1
+            followups += 1
+        pos = end
+assert (direct, fallback, followups) == (5178, 485, 1028)
+for key, expected in examples.values():
+    cmd = [sys.executable, "bench/survey-qasper.py", str(archive), "--section-passages", *key,
+           "--section-or-sizes", "--max-reply-bytes", "4096"]
+    assert subprocess.check_output(cmd) == expected
+print(direct + fallback + followups, direct + 2*fallback + followups)
+```
