@@ -95540,6 +95540,42 @@ assert rows == [((4, 0), 1), ((6, 2), 1), ((7, 3), 5), ((8, 4), 9),
 assert sum(hosts == {"Nvidia"} for hosts in routes.values()) == 4
 ```
 
+#### Which two upstream outages leave the fewest image models?
+
+The [pinned cloud catalog](https://github.com/Seddik-Turki/minions/blob/82d605fa660821cda610ffd5e0e7053a19925bae/docs/free-provider-catalog.json) lists ten free tool models across seven upstream host labels. Five model IDs advertise image input. Removing each of the 21 possible host pairs from the inventory leaves at least four tool models and at least one image model. The unique worst pair for both tasks is Google AI Studio and Nvidia: four tool models survive, but only `meta/muse-ember-1.1:free` advertises image input among them. That model still has two listed hosts, Google and Meta. Losing Google and Meta instead removes that one image model while leaving the other four.
+
+| Image model IDs remaining | Host pairs |
+|---:|---:|
+| 5 | 9 |
+| 4 | 1 |
+| 3 | 10 |
+| 1 | 1 |
+
+A coordinator checking image fallback should count distinct model IDs with at least one surviving endpoint. This exercise treats the seven upstream names as separate labels on the same gateway. It measures catalog coverage. It assigns no probabilities to failures and makes no assumption about independent infrastructure, rate limits or successful inference.
+
+Run with Python from a checkout containing the pinned commit. The replay hashes the original Git blob and compares the actual surviving model IDs.
+
+```python
+import hashlib, itertools, json, subprocess
+from collections import Counter
+
+raw = subprocess.check_output(["git", "show", "82d605fa660821cda610ffd5e0e7053a19925bae:docs/free-provider-catalog.json"])
+assert hashlib.sha256(raw).hexdigest() == "fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23"
+rows = json.loads(raw)["openRouterFreeEndpoints"]
+hosts = sorted({name for r in rows for name in r["providers"]})
+images = {r["model"] for r in rows if "image" in r["inputModalities"]}
+assert (len(rows), len(hosts), len(images)) == (10, 7, 5)
+survivors = {pair: {r["model"] for r in rows if set(r["providers"]).difference(pair)}
+             for pair in itertools.combinations(hosts, 2)}
+image_counts = Counter(len(models & images) for models in survivors.values())
+worst = ("Google AI Studio", "Nvidia")
+assert image_counts == {5: 9, 4: 1, 3: 10, 1: 1}
+assert [p for p, models in survivors.items() if len(models) == min(map(len, survivors.values()))] == [worst]
+assert len(survivors[worst]) == 4
+assert survivors[worst] & images == {"meta/muse-ember-1.1:free"}
+print(sorted(image_counts.items()), sorted(survivors[worst]))
+```
+
 #### Should a disagreement send one answer or its whole chart back for review?
 
 Run `python bench/plan-shared-images.py ROSTER.json --compare-reviewers LEFT.json RIGHT.json --max-images 1` to generate the chart review queue from two saved replies. Each reply is a JSON array of `[paper ID, question ID, answer string]` rows. Compare against the roster assigned to both reviewers. Row order is immaterial. An omitted answer on either side, including an omission by both, reopens that question's images. The planner compares the exact decoded answer strings, including punctuation and spacing. It rejects duplicate or foreign question IDs and blank answer strings.
