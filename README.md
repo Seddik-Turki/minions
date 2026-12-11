@@ -31,6 +31,14 @@ Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo
 
 Run `free-sidekick capabilities show` from your project, or pass `--workspace DIR`. The JSON report groups configured models by provider. Each model lists its capabilities and availability. After attempts or reviews, its `performance` field shows the recorded results by task. Use those observations when choosing a worker for a similar job. A model can have a listed capability before its first recorded result. Minions reads the workspace history when present, otherwise your user history. An explicit `SIDEKICK_MEMORY` path takes precedence.
 
+Once you have checked a worker's answer against the source, use its delegation ID to record the outcome:
+
+```sh
+free-sidekick review-answer DELEGATION_ID 1 accepted
+```
+
+Use `incorrect` for a wrong answer. Turn 1 is the original answer; use the follow-up turn number when reviewing a revision. Recording a verdict again with a different outcome updates how that turn is scored. The command uses the same history as `capabilities show` and runs without a provider connection.
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:

@@ -354,6 +354,15 @@ test('CI triage requires a source-backed finding and prints the served model',as
   assert.equal(receipt.finding,answer.finding);
   assert.equal(receipt.quote,answer.quote);
   assert.equal(receipt.nextCheck,answer.nextCheck);
+  const review=(turn,verdict)=>spawnSync(process.execPath,[bin,'review-answer',receipt.delegationId,turn,verdict,'--workspace',dir],
+    {env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir},encoding:'utf8'});
+  for(const verdict of ['accepted','accepted','incorrect']) {
+    const checked=review('1',verdict);
+    assert.equal(checked.status,0,checked.stderr);
+    assert.equal(JSON.parse(checked.stdout).verdict,verdict);
+  }
+  const invalid=review('2','accepted');
+  assert.equal(invalid.status,1); assert.equal(invalid.stdout,''); assert.match(invalid.stderr,/No completed worker receipt/);
   for(const finding of ['see build.log:4','uncited diagnosis',...[
     {location:'line 3'},{quote:'expected 3'},{quote:' '},{nextCheck:''},{finding:''}
   ].map(change=>JSON.stringify({...answer,...change}))]) {

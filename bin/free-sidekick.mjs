@@ -878,6 +878,7 @@ Commands:
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
+  review-answer ID TURN accepted|incorrect [--workspace DIR]  Record an independently verified worker result
   capabilities show [--workspace DIR]           Show configured workers and observed performance by task
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
@@ -1124,6 +1125,20 @@ else switch (command) {
       const report = await usageSummary({workspace,memory:historyPath(workspace),since:options.since ?? '7d'});
       console.log(options.json ? JSON.stringify(report) : formatUsage(report));
     } catch (error) { fail(error.message); }
+    break;
+  }
+  case 'review-answer': {
+    const [delegationId,rawTurn,verdict,...tail]=rest;
+    const workspaceArg=tail.length===2 && tail[0]==='--workspace' && !tail[1].startsWith('--') ||
+      tail.length===1 && tail[0].startsWith('--workspace=');
+    if(!delegationId || delegationId.startsWith('-') || !/^[1-9]\d*$/.test(rawTurn) || !['accepted','incorrect'].includes(verdict) ||
+        (tail.length && (!workspaceArg || typeof options.workspace!=='string' || !options.workspace.trim())))
+      fail('Usage: free-sidekick review-answer ID TURN accepted|incorrect [--workspace DIR]');
+    const workspace=workspaceFrom(options);
+    if(!statSync(workspace).isDirectory()) fail('Expected a workspace directory.');
+    const {reviewRecordedAnswer}=await import('./history.mjs');
+    try { console.log(JSON.stringify(await reviewRecordedAnswer(historyPath(workspace),{delegationId,turn:Number(rawTurn),verdict}))); }
+    catch(error) { fail(error.message); }
     break;
   }
   case 'capabilities': {

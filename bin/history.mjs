@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {appendFile, readFile} from 'node:fs/promises';
 
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
@@ -29,4 +29,22 @@ export async function observations(memory, {strict=false}={}) {
     if (e.code !== 'ENOENT') process.stderr.write(`free-sidekick: routing history unreadable (${e.code ?? e.message}); continuing without it\n`);
     return [];
   }
+}
+
+
+export async function reviewRecordedAnswer(memory, {delegationId, turn, verdict}) {
+  if (typeof delegationId !== 'string' || !delegationId || !Number.isSafeInteger(turn) || turn < 1 ||
+      !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
+  const history = (await observations(memory,{strict:true})).filter(e => e.delegationId === delegationId && (e.turn ?? 1) === turn);
+  const receipt = history.findLast(e => !e.kind && !e.error && e.requests > 0 && e.taskKind &&
+    typeof e.route === 'string' && e.route && typeof e.model === 'string' && e.model);
+  if (!receipt) throw Error('No completed worker receipt for this delegation and turn');
+  const taskKind = receipt.tools?.includes('propose_line_edit') ? 'edit' : receipt.taskKind;
+  const previous = history.findLast(e => e.kind === 'answer_review');
+  if (previous?.verdict !== verdict) {
+    const event = {time:new Date().toISOString(),sessionId:currentSession(),route:receipt.route,model:receipt.model,
+      kind:'answer_review',delegationId,turn,taskKind,verdict};
+    await appendFile(memory,JSON.stringify(event)+'\n');
+  }
+  return {delegationId,turn,model:receipt.model,taskKind,verdict};
 }

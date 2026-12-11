@@ -1,4 +1,4 @@
-import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
+import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnswer} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -440,17 +440,8 @@ export async function modelRoster({compact=false}={}, snapshot) {
     return `${route.id} = ${card.name??route.model} (${route.cooldownUntil>now?'cooldown, ':''}${card.speed??'?'}${vision}${fit}): ${card.summary??''}`.trim();
   }).join(' | ');
 }
-export async function reviewAnswer({delegationId,turn,verdict}) {
-  if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
-  const history=(await observations(memory)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
-  const receipt=history.findLast(e=>!e.kind && !e.error && e.requests>0 && e.taskKind);
-  const route=receipt && (routes.find(r=>r.profile===receipt.route && r.model===receipt.model) ??
-    (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{profile:receipt.route,model:receipt.model}:null));
-  if(!route) throw Error('No completed worker receipt for this delegation and turn');
-  const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
-  const previous=history.findLast(e=>e.kind==='answer_review');
-  if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
-  return {delegationId,turn,model:route.model,taskKind,verdict};
+export function reviewAnswer(args) {
+  return reviewRecordedAnswer(memory,args);
 }
 export async function resetCooldown(routeId) {
   const route=routes.find(r=>r.id===routeId);
