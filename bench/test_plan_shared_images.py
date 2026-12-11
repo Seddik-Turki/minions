@@ -70,3 +70,22 @@ class SharedImageTests(unittest.TestCase):
                 result = subprocess.run(args, capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, b"")
+
+    def test_pending_after_cli(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            roster, done = (Path(tmp) / name for name in ("roster.json", "done.json"))
+            roster.write_text(json.dumps([["a", "q", ["x"]], ["b", "q", ["y"]]]), encoding="utf-8")
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(roster)]
+            digests = json.loads(subprocess.check_output(cmd + ["--list-packet-digests"]))
+            for entries, expected in [([], digests), (digests, []),
+                                      ([digests[1].upper(), "0"*64, digests[1]], digests[:1])]:
+                done.write_text(json.dumps(entries), encoding="utf-8")
+                self.assertEqual(json.loads(subprocess.check_output(cmd + ["--pending-after", str(done)])), expected)
+            for invalid in [None, {}, ["0"*63], [True]]:
+                done.write_text(json.dumps(invalid), encoding="utf-8")
+                result = subprocess.run(cmd + ["--pending-after", str(done)], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))

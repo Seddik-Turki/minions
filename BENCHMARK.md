@@ -91373,3 +91373,24 @@ with tempfile.TemporaryDirectory() as tmp:
             (1, 3): (289, 195, 72), (2, 3): (211, 195, 29), (3, 2): (195, 211, 45),
         }[old_limit, new_limit]
 ```
+
+#### How many visual assignments remain after an interrupted run changes workers?
+
+If every other packet in the old two-image plan was marked complete (starting at index zero), 106 completion records are available. After switching to the three-image plan, 84 match current assignments and **111 of 195 packets remain pending**. Comparing only the two full plans would queue 29 changed packets and miss 82 unchanged assignments that never finished.
+
+Use `--pending-after completed.json` with the current roster and current image limit. Supply a JSON array of digests from accepted completions for the same dataset and task. The response lists pending packet digests in current dispatch order. Duplicate completions count once, and obsolete digests do not suppress current work. The coordinator is responsible for recording a digest only after accepting its result. Continue from the CLI verification's `rows` roster.
+
+```python
+with tempfile.TemporaryDirectory() as tmp:
+    roster, log = [Path(tmp) / name for name in ("roster.json", "completed.json")]
+    roster.write_text(json.dumps(rows), encoding="utf-8")
+    cmd = [sys.executable, "bench/plan-shared-images.py", str(roster)]
+    old = json.loads(subprocess.check_output(cmd + ["--max-images", "2", "--list-packet-digests"]))
+    current = json.loads(subprocess.check_output(cmd + ["--list-packet-digests"]))
+    completed = old[::2]
+    log.write_text(json.dumps(completed[::-1] + completed[:1]), encoding="utf-8")
+    pending = json.loads(subprocess.check_output(cmd + ["--pending-after", str(log)]))
+    assert pending == [digest for digest in current if digest not in completed]
+    print(len(completed), len(current) - len(pending), len(pending))
+    assert (len(completed), len(current) - len(pending), len(pending)) == (106, 84, 111)
+```

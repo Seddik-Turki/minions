@@ -70,6 +70,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
+    mode.add_argument("--pending-after", type=Path, metavar="COMPLETED_JSON",
+                      help="List current packet digests absent from a JSON array of completed digests")
     mode.add_argument("--packet-sha256", metavar="HEX", help="Export the matching packet as compact JSON with LF")
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
@@ -83,7 +85,14 @@ if __name__ == "__main__":
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images
             print(json.dumps(changes(plan(previous_rows, previous_limit), packets), separators=(",", ":")))
-        elif args.list_packet_digests or args.packet_sha256 is not None:
+        elif args.list_packet_digests or args.packet_sha256 is not None or args.pending_after is not None:
+            completed = set()
+            if args.pending_after is not None:
+                entries = json.loads(args.pending_after.read_text(encoding="utf-8-sig"))
+                if not isinstance(entries, list) or not all(
+                        isinstance(entry, str) and re.fullmatch(r"[0-9a-fA-F]{64}", entry) for entry in entries):
+                    raise ValueError("Expected a JSON array of completed packet SHA-256 strings")
+                completed = {entry.lower() for entry in entries}
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
                 raise ValueError("Expected a 64-digit hexadecimal packet SHA-256")
@@ -94,7 +103,8 @@ if __name__ == "__main__":
                 if expected is not None and digest == expected.lower():
                     sys.stdout.buffer.write(body)
                     break
-                digests.append(digest)
+                if digest not in completed:
+                    digests.append(digest)
             else:
                 if expected is not None:
                     raise ValueError("Packet SHA-256 absent from this plan")
