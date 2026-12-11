@@ -1,12 +1,32 @@
 from itertools import combinations_with_replacement
 from pathlib import Path
+import hashlib
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 
 plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["plan"]
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_pinned_roster_rejects_reassigned_image(self):
+        script = Path(__file__).with_name("plan-shared-images.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "roster.json")
+            data = b'\xef\xbb\xbf[["p","q",["a.png"]]]\r\n'
+            path.write_bytes(data)
+            cmd = [sys.executable, script, path]
+            pinned = cmd + ["--expect-roster-sha256", hashlib.sha256(data).hexdigest().upper()]
+            original = subprocess.check_output(cmd)
+            self.assertEqual(subprocess.check_output(pinned), original)
+            path.write_bytes(data.replace(b"a.png", b"b.png"))
+            self.assertIn(b"b.png", subprocess.check_output(cmd))
+            rejected = subprocess.run(pinned, capture_output=True)
+            self.assertEqual((rejected.returncode, rejected.stdout), (1, b""))
+            self.assertIn(b"Visual roster SHA-256 differs", rejected.stderr)
+
     def test_audit_worker_preserves_exact_sample(self):
         select = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["audit_ids"]
         report = {"selectedIds": ["a", "b"], "assignments": [

@@ -93934,6 +93934,8 @@ assert survives(281,281,281) >= Fraction(95,100)
 
 #### How often do two audit providers need the same chart for different questions?
 
+On retries, add `--expect-roster-sha256 HEX` with the SHA-256 of the original visual roster file. A changed mapping such as the same question pointing to a different filename stops the planner before it emits a packet. The digest includes the roster's original encoding and line endings. To verify the image bytes themselves, compare each asset with its own saved digest.
+
 Use `python bench/plan-shared-images.py VISUAL_ROSTER.json --audit-worker AUDIT.json 1 --max-images 1 --max-questions 2` to package worker 1's saved share from the review sampler. Use the same globally unique question IDs in both rosters. The output retains all images for each assigned question and excludes unassigned questions sharing those images. Dispatch each worker's packets on the provider recorded in its audit assignment. The sampler digest identifies the source ID file; it does not pin the contents of the separate visual roster.
 
 Even the disjoint 682-review plan sends an expected **41.04 chart filenames to both providers**. Its 682 distinct question IDs sometimes point to different questions on the same chart. If each provider groups its assigned questions by chart, it needs 638.69 image attachments across the two providers on average. The host needs to retrieve only 597.65 distinct chart files on average if it caches each file once.

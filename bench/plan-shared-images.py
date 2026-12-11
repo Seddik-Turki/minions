@@ -333,6 +333,8 @@ def pending_order(packets, completed, prioritize, image_budget=None, *, exact=Fa
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
+    parser.add_argument("--expect-roster-sha256", metavar="HEX",
+                        help="verify the current visual roster's exact file bytes before planning")
     parser.add_argument("--max-images", type=int, default=3)
     parser.add_argument("--minimize-attachments", action="store_true",
                         help="Pack each single-image question roster using the fewest chart attachments")
@@ -389,7 +391,13 @@ if __name__ == "__main__":
     if args.previous_max_images is not None and args.changed_since is None:
         parser.error("--previous-max-images requires --changed-since")
     try:
-        rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
+        raw = args.roster.read_bytes()
+        if args.expect_roster_sha256 is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_roster_sha256):
+                raise ValueError("Expected a 64-digit hexadecimal roster SHA-256")
+            if hashlib.sha256(raw).hexdigest() != args.expect_roster_sha256.lower():
+                raise ValueError("Visual roster SHA-256 differs")
+        rows = json.loads(raw.decode("utf-8-sig"))
         if args.max_lost_questions is not None:
             if args.max_images != 1 or args.max_questions is None:
                 parser.error("--max-lost-questions requires --max-images 1 and --max-questions COUNT")
