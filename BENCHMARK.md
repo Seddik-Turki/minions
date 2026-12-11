@@ -88251,3 +88251,56 @@ assert (plan["peakWorkerFetchBytes"], plan["bytesFetched"]) == best
 assert [len(g["wheels"]) for g in plan["workers"]] == [6,5,8,8]
 assert [r["archiveSha256"] for g in plan["workers"] for r in g["wheels"]] == [pins[name] for name in ordered]
 ```
+
+#### How should a coordinator split wheel reviews if one worker cannot keep a cache?
+
+On the same 27 pinned wheels, let three workers retain two previous releases each. The fourth can deduplicate within a wheel but starts each new release empty. If the coordinator keeps its original 6/5/8/8 split, the heaviest fetch depends on which worker lacks the cache. Recomputing consecutive boundaries with the worker's capability known gives these results:
+
+| Worker without a persistent cache (release order) | Peak with original split (bytes) | New release counts | New peak (bytes) |
+|---:|---:|---|---:|
+| 1 | 29,711,519 | 4 / 6 / 8 / 9 | 20,336,081 |
+| 2 | 32,363,392 | 7 / 3 / 8 / 9 | 20,594,634 |
+| 3 | 52,985,788 | 7 / 7 / 3 / 10 | 22,360,973 |
+| 4 | 44,058,647 | 7 / 7 / 10 / 3 | 22,360,973 |
+
+If the workers can be reordered, give the first four releases to the worker without persistence. This minimizes the peak at 20,336,081 bytes, with 78,608,918 bytes fetched across all four. If the coordinator must commit the ranges **before** learning which worker loses its cache, 8/6/6/7 minimizes the worst-case peak at 41,885,775 bytes. For any fixed split, the worst case equals the largest range's fetch with zero history: any range can lose its cache, and using a cache can only reduce its reads. Thus the robust bound can also be verified by greedily packing the per-release cold byte counts against a candidate cap. All figures concern modeled uncompressed payload fetches.
+
+Continue the four-worker enumeration above:
+
+```python
+cold = [sum(size for _,size in blobs) for blobs in contents]
+def mixed_score(boundaries, slot):
+    groups = contiguous(boundaries)
+    loads = [sum(cold[i] for i in group) if j == slot else load_bytes(group)
+             for j, group in enumerate(groups)]
+    return max(loads), sum(loads)
+
+orig = (6,11,19)
+for slot in range(4):
+    result, boundaries = min((mixed_score(bounds,slot), bounds) for _,bounds in rankings)
+    print(slot+1, mixed_score(orig,slot), boundaries, result)
+joint = min((mixed_score(bounds,slot), bounds, slot) for _,bounds in rankings for slot in range(4))
+robust = min((max(mixed_score(bounds,s)[0] for s in range(4)), bounds) for _,bounds in rankings)
+print("known",joint,"unknown",robust,"original worst",max(mixed_score(orig,s)[0] for s in range(4)))
+assert joint == ((20336081,78608918),(4,10,18),0)
+assert robust == (41885775,(8,14,20))
+def needed_workers(cap):
+    workers, current = 1, 0
+    for weight in cold:
+        if weight > cap:
+            return float("inf")
+        if current + weight > cap:
+            workers += 1
+            current = 0
+        current += weight
+    return workers
+assert needed_workers(robust[0]) == 4 and needed_workers(robust[0]-1) == 5
+loads = []
+for slot, group in enumerate(contiguous(joint[1])):
+    cmd = [sys.executable, "bench/check-wheel-records.py", "--cache-history", "0" if slot == joint[2] else "2"]
+    for i in group:
+        name = ordered[i]
+        cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+    loads.append(json.loads(subprocess.check_output(cmd))["bytesFetched"])
+assert (max(loads),sum(loads)) == joint[0]
+```
