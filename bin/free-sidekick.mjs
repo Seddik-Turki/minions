@@ -920,7 +920,7 @@ First run:
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
-  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot] Print client-specific stdio settings
+  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -1081,7 +1081,7 @@ else switch (command) {
     break;
   }
   case 'mcp-config': {
-    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot'].includes(arg);
+    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot','--grok'].includes(arg);
     const clients = rest.filter(isClientFlag);
     const workspaceIndex = rest.indexOf('--workspace');
     const client = clients[0]?.slice(2);
@@ -1091,7 +1091,7 @@ else switch (command) {
       !rest[workspaceIndex + 1].startsWith('--');
     if (!valid || clients.length > 1 || typeof options.workspace !== 'string' ||
         !options.workspace.trim() || (client && options[client] !== true))
-      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot]');
+      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok]');
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
     const server = projectServer(workspace);
@@ -1109,6 +1109,11 @@ else switch (command) {
       console.log('mcp_servers:\n  free-sidekick: '+entry);
     } else if (client === 'opencode-v1') {
       console.log(JSON.stringify({mcp:{'free-sidekick':{type:'local',command:launch}}},null,2));
+    } else if (client === 'grok') {
+      // JSON string escapes are valid in TOML basic strings. DEL must also be escaped.
+      const tomlValue = value => JSON.stringify(value).replace(/\u007f/g, '\\u007f');
+      console.log(['[mcp_servers.free-sidekick]', 'command = ' + tomlValue(server.command),
+        'args = ' + tomlValue(server.args), 'enabled = true'].join('\n'));
     } else if (client === 'copilot') {
       const entry = {type:'local', ...server, tools:['delegate','wait_many','follow_up','review_answer']};
       console.log(JSON.stringify({mcpServers:{'free-sidekick':entry}}, null, 2));
