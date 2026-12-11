@@ -7,7 +7,13 @@ from pathlib import Path
 import sys
 
 
-def compare(site, report):
+def requirements(values, location):
+    if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+        raise ValueError(f"Expected a list of nonempty dependency declarations at {location}")
+    return sorted(" ".join(line.strip() for line in v.splitlines()) for v in values)
+
+
+def compare(site, report, *, requires_dist=False):
     site = site.resolve(strict=True)
     physical = {}
     for directory in site.iterdir():
@@ -21,6 +27,8 @@ def compare(site, report):
             if len(values) != 1 or not values[0].strip():
                 raise ValueError(f"{directory.name}/METADATA requires exactly one nonempty {key}")
             fields[key.lower()] = values[0]
+        if requires_dist:
+            fields["requires_dist"] = requirements(metadata.get_all("Requires-Dist", []), directory.name)
         physical[directory] = fields
 
     if not isinstance(report, dict) or not isinstance(report.get("installed"), list):
@@ -45,6 +53,9 @@ def compare(site, report):
             raise ValueError(f"Repeated report location: {directory.name}")
         observed[directory] = {k: metadata[k] for k in ("name", "version")}
 
+        if requires_dist:
+            observed[directory]["requires_dist"] = requirements(metadata.get("requires_dist", []), directory.name)
+
     missing = [{"directory": p.name, **physical[p]} for p in sorted(physical.keys() - observed.keys())]
     extra = [{"directory": p.name, **observed[p]} for p in sorted(observed.keys() - physical.keys())]
     changed = [{"directory": p.name, "physical": physical[p], "reported": observed[p]}
@@ -57,10 +68,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--requires-dist", action="store_true", help="also compare dependency declarations, keeping duplicates")
     args = parser.parse_args()
     try:
         with args.report.open(encoding="utf-8-sig") as stream:
-            result = compare(args.site, json.load(stream))
+            result = compare(args.site, json.load(stream), requires_dist=args.requires_dist)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))

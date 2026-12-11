@@ -19,10 +19,10 @@ class InspectCoverageTest(unittest.TestCase):
             def row(path, version):
                 return {"metadata_location": str(path), "metadata": {"name": "Demo", "version": version}}
 
-            def check(rows, status):
+            def check(rows, status, *options):
                 report = root / "report.json"
                 report.write_text(json.dumps({"installed": rows}), encoding="utf-8")
-                cmd = [sys.executable, str(Path(__file__).with_name("check-pip-inspect-site.py")), str(site), str(report)]
+                cmd = [sys.executable, str(Path(__file__).with_name("check-pip-inspect-site.py")), str(site), str(report), *options]
                 result = subprocess.run(cmd, capture_output=True)
                 self.assertEqual(result.returncode, status, result.stderr)
                 if status == 1:
@@ -37,6 +37,18 @@ class InspectCoverageTest(unittest.TestCase):
             self.assertEqual(result["missing"], [{"directory": dirs[1].name, "name": "Demo", "version": "2"}])
             self.assertEqual(result["changed"][0]["reported"]["version"], "0")
             self.assertEqual(result["extra"][0]["directory"], "extra.dist-info")
+            (dirs[0] / "METADATA").write_text("Name: Demo\nVersion: 1\nRequires-Dist: a\nRequires-Dist: a\n"
+                                             "Requires-Dist: b;\n python_version >= '3'\n", encoding="utf-8")
+            check(rows, 0)
+            changed = check(rows, 3, "--requires-dist")["changed"]
+            self.assertEqual(changed[0]["physical"]["requires_dist"], ["a", "a", "b; python_version >= '3'"])
+            rows[0]["metadata"]["requires_dist"] = ["   b;\npython_version >= '3'", "a", "a"]
+            check(rows, 0, "--requires-dist")
+            rows[0]["metadata"]["requires_dist"].pop()
+            check(rows, 3, "--requires-dist")
+            rows[0]["metadata"]["requires_dist"] = "a"
+            check(rows, 1, "--requires-dist")
+            del rows[0]["metadata"]["requires_dist"]
             check(rows + rows, 1)
             check([row("relative.dist-info", "1")], 1)
             (dirs[0] / "METADATA").write_bytes("Name: Caf\u00e9\r\nVersion: 1 \r\n".encode("utf-8"))

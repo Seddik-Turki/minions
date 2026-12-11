@@ -85646,6 +85646,8 @@ with Path("REPORT.json").open("wb") as output:
 
 Run `python bench/check-pip-inspect-site.py SITE REPORT.json` on the reporting machine to compare immediate dist-info directories by location and literal Name and Version. Exit 0 means the in-scope rows match, 3 returns the missing, extra or changed rows, and 1 indicates unreadable or invalid input. Other sites and non-dist-info locations are counted separately. Use the same site snapshot for both inputs.
 
+For dependency review, add `--requires-dist`. The checker compares the physical Requires-Dist headers with the report's requires_dist list, treating a missing list as empty. It ignores declaration order, trims each physical line and joins continuation lines with one space, and preserves duplicate declarations. It compares declaration text without resolving dependencies or evaluating environment markers. In a real pip inspect fixture with two `alpha>=1` entries and a folded `beta` marker, updating just one entry to `alpha>=2` leaves the default identity check at exit 0. The dependency check returns exit 3 with the old and new lists for that installation.
+
 Set `PIP_WHEEL_DIR` to the pinned wheel directory. The replay verifies the physical roster, reports the exact omitted record, and permits either duplicate to survive on other filesystems.
 
 ```python
