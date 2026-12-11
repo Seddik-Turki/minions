@@ -85238,3 +85238,62 @@ for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=Tr
 assert (cases, drops, substitutions) == (34, 236, 236)
 print(cases, drops, substitutions)
 ```
+
+#### After losing saved notice chunks, which offset should the coordinator request?
+
+Suppose a worker has already produced a sequence of replies and the coordinator later recovers only part of its saved transcript. Walk the surviving ranges from offset zero. At the first uncovered offset, request one chunk with the original release, digest and 2 KiB cap. Resume at the returned end. A surviving chunk supplies the total length even if the last chunk was lost. With no survivors, start at zero and learn the length from the first reply.
+
+| Lost chunks per assignment | Loss scenarios | Full restart replies | Selective retry replies | Full restart bytes | Selective retry bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 236 | 1,672 | 236 | 3,210,115 | 454,223 |
+| 2 | 718 | 5,219 | 1,436 | 9,991,673 | 2,755,892 |
+
+Each row exhausts all choices of the indicated number of missing chunks across the 34 chunked assignments. A full restart requests every chunk of the affected body again. Selective retry recovered the exact assigned body in all 954 scenarios, including adjacent gaps and missing final chunks. Losing all chunks gave exactly the full-restart cost in all 34 controls. These totals count additional compact reply bodies including LF. The original transfer and retry requests are outside the tally. This experiment assumes intact surviving chunks and a worker that reproduces the same boundaries on retry. The coordinator still verifies the assignment, ranges and final digest.
+
+Continue the preceding replay with:
+
+```python
+from collections import Counter
+from itertools import combinations
+
+traffic = {1: Counter(), 2: Counter(), "all": Counter()}
+for wheel, row in zip(wheels, survey["compare_license_files"](wheels), strict=True):
+    for digest in sorted({m["sha256"] for m in row["members"]}):
+        reply = survey["read_notice_body"](wheel, digest)
+        if len(survey["compact_json_line"](reply)) <= 2048:
+            continue
+        expected = (wheel.name, digest, reply["paths"])
+        packets = []
+        start = 0
+        while start < len(reply["text"]):
+            raw = survey["notice_chunk_body"](reply, start, 2048)
+            packets.append(raw)
+            start = json.loads(raw)["end"]
+        parsed = [json.loads(raw) for raw in packets]
+        for loss, counts in traffic.items():
+            width = len(parsed) if loss == "all" else loss
+            for absent in combinations(range(len(parsed)), width):
+                saved = {p["start"]: p for j, p in enumerate(parsed) if j not in absent}
+                observed_total = next((p["total"] for p in saved.values()), None)
+                counts["empty"] += not saved
+                counts["cases"] += 1
+                counts["restartBytes"] += sum(map(len, packets))
+                counts["restartReplies"] += len(packets)
+                offset = 0
+                while observed_total is None or offset < observed_total:
+                    if offset not in saved:
+                        raw = survey["notice_chunk_body"](reply, offset, 2048)
+                        p = json.loads(raw)
+                        assert p["start"] == offset < p["end"]
+                        saved[offset] = p
+                        observed_total = p["total"]
+                        counts["retryBytes"] += len(raw)
+                        counts["retryReplies"] += 1
+                    offset = saved[offset]["end"]
+                assert restore(expected, saved.values()) == reply["text"].encode()
+assert traffic[1] == dict(empty=0, cases=236, restartBytes=3210115, restartReplies=1672, retryBytes=454223, retryReplies=236)
+assert traffic[2] == dict(empty=0, cases=718, restartBytes=9991673, restartReplies=5219, retryBytes=2755892, retryReplies=1436)
+assert traffic["all"]["empty"] == 34 and traffic["all"]["retryBytes"] == traffic["all"]["restartBytes"]
+for loss, counts in traffic.items():
+    print(loss, dict(counts))
+```
