@@ -11,7 +11,31 @@ import sys
 from pathlib import Path
 
 
-def plan(rows, limit, max_questions=None):
+def pack_single_image_questions(paper, questions, limit, cap):
+    by_image = defaultdict(list)
+    for question, images in questions.items():
+        if len(images) != 1:
+            raise ValueError("--minimize-attachments requires one distinct image per question")
+        by_image[images[0]].append(question)
+    chunks = [(image, ids[i:i+cap]) for image, ids in by_image.items() for i in range(0, len(ids), cap)]
+    packets = []
+    open_packets = []
+    for image, ids in sorted(chunks, key=lambda chunk: -len(chunk[1])):
+        eligible = (p for p in open_packets if len(p["questions"]) + len(ids) <= cap)
+        packet = max(eligible, key=lambda p: len(p["questions"]), default=None)
+        if packet is None:
+            packet = {"paper": paper, "images": [], "questions": []}
+            packets.append(packet)
+            open_packets.append(packet)
+        slot = len(packet["images"])
+        packet["images"].append(image)
+        packet["questions"].extend([q, [slot]] for q in ids)
+        if slot + 1 == limit or len(packet["questions"]) == cap:
+            open_packets.remove(packet)
+    return packets
+
+
+def plan(rows, limit, max_questions=None, *, minimize_attachments=False):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -34,6 +58,9 @@ def plan(rows, limit, max_questions=None):
 
     packets = []
     for paper, questions in papers.items():
+        if minimize_attachments:
+            packets.extend(pack_single_image_questions(paper, questions, limit, max_questions or len(questions)))
+            continue
         order = sorted(questions.values(), key=len, reverse=True)
         roster = list(dict.fromkeys(image for images in order for image in images))
         batches = [{"paper": paper, "images": roster[i:i+limit], "questions": []}
@@ -234,6 +261,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
     parser.add_argument("--max-images", type=int, default=3)
+    parser.add_argument("--minimize-attachments", action="store_true",
+                        help="Pack each single-image question roster using the fewest chart attachments")
     parser.add_argument("--max-questions", type=int, metavar="COUNT",
                         help="Split packets after this many question IDs and attach only the images they use")
     parser.add_argument("--previous-max-questions", type=int, metavar="COUNT",
@@ -262,6 +291,8 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.minimize_attachments and args.max_lost_questions is not None:
+        parser.error("--minimize-attachments is incompatible with replicated dispatch planning")
     if args.worker_provider and args.max_lost_questions != 0:
         parser.error("--worker-provider requires --max-lost-questions 0")
     if args.workers is not None and (args.workers < 2 or args.max_lost_questions != 0):
@@ -288,11 +319,13 @@ if __name__ == "__main__":
             else:
                 packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions, args.workers)
         else:
-            packets = plan(rows, args.max_images, args.max_questions)
+            packets = plan(rows, args.max_images, args.max_questions, minimize_attachments=args.minimize_attachments)
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images
-            print(json.dumps(changes(plan(previous_rows, previous_limit, args.previous_max_questions), packets), separators=(",", ":")))
+            previous = plan(previous_rows, previous_limit, args.previous_max_questions,
+                            minimize_attachments=args.minimize_attachments)
+            print(json.dumps(changes(previous, packets), separators=(",", ":")))
         elif args.pending_after is not None:
             entries = json.loads(args.pending_after.read_text(encoding="utf-8-sig"))
             if not isinstance(entries, list) or not all(

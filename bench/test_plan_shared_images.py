@@ -7,6 +7,22 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_minimum_attachments_keeps_paper_local_question_slots(self):
+        rows = [[p, f"{image}/{i}", [image, image]] for p in ("a", "b")
+                for image, count in zip("xyz", (9, 3, 2)) for i in range(count)]
+        for cap in (1, 3, 5, None):
+            packets = plan(rows, 2, cap, minimize_attachments=True)
+            expected = sum((n + (cap or 14) - 1) // (cap or 14) for n in (9, 3, 2))
+            self.assertEqual(sum(len(p["images"]) for p in packets), 2 * expected)
+            restored = []
+            for p in packets:
+                self.assertLessEqual(len(p["images"]), 2)
+                self.assertLessEqual(len(p["questions"]), cap or 14)
+                restored.extend((p["paper"], q, p["images"][slot]) for q, (slot,) in p["questions"])
+            self.assertCountEqual(restored, [(p, q, images[0]) for p, q, images in rows])
+        with self.assertRaisesRegex(ValueError, "one distinct image"):
+            plan([["p", "q", ["a", "b"]]], 2, 5, minimize_attachments=True)
+
     def test_provider_outage_keeps_every_question_image_pair(self):
         planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["provider_loss_plan"]
         rows = [[paper, str(i), ["x", "y"]] for paper in ("one", "two") for i in range(7)]

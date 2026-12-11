@@ -93354,6 +93354,8 @@ Use all 290 missing-cell tickets on 71 images from the preceding audit. Keep eac
 
 At cap eight, changing the order saves seven dispatches and eleven image attachments. Each chart with n tickets needs to appear at least ceil(n/8) times, so 84 attachments is the minimum in this workload. The packet count is a feasible placement; a smaller packet count may be possible. The experiment models dispatch and attachment counts. It makes no inference calls or token-cost measurements.
 
+From the package root, use `python bench/plan-shared-images.py roster.json --max-images 3 --max-questions 8 --minimize-attachments` for this policy. Each roster row supplies a paper or collection ID, a unique ticket ID within it and one distinct chart filename. The planner keeps collections separate and emits the usual zero-based attachment slots. Use the same planning flags when reading a packet by digest or resuming from completed digests.
+
 Pass the preceding replay's revision-specific directory of 625 CSVs. The roster uses case-sensitive filename order on every OS; ties between equal-sized chunks keep that order.
 
 ```python
