@@ -79,3 +79,37 @@ class GrowthReviewTests(unittest.TestCase):
                 self.assertEqual(len(result["checks"]), minimum)
                 self.assertEqual(result["status"], "review" if minimum else "confirmed")
                 self.assertEqual(result["leaders"], expected)
+
+    def test_relative_against_every_completion(self):
+        from fractions import Fraction
+        for starts in itertools.product((1, 3), repeat=2):
+            for ends in itertools.product((0, 2, 4), repeat=2):
+                rows = [[name, x, y] for name, x, y in zip("AB", starts, ends)]
+                base = [n for _,x,y in rows for n in (x,y)]
+                cells = [(name,field) for name in "AB" for field in ("start","end")]
+                def winners(values):
+                    a,b,c,d = values
+                    if min(a,c) == 0:
+                        return []
+                    rates = [Fraction(b-a,a), Fraction(d-c,c)]
+                    return [k for k,v in zip("AB",rates) if v == max(rates)]
+                expected = winners(base)
+                bad = []
+                for vals in itertools.product(*(range(max(0,v-1),v+2) for v in base)):
+                    if winners(vals) != expected:
+                        bad.append(sum(1<<i for i,(x,y) in enumerate(zip(vals,base)) if x != y))
+                for fixed in range(16):
+                    known = [[*cell,base[i]] for i,cell in enumerate(cells) if fixed & (1<<i)]
+                    out = plan(rows,verified=known,relative=True,confirm_ties=True)
+                    self.assertEqual(out["leaders"], expected)
+                    mask = sum(1<<cells.index(tuple(cell)) for cell in out["checks"])
+                    self.assertTrue(all((fixed | mask) & delta for delta in bad))
+                    self.assertEqual(mask.bit_count(), min(m.bit_count() for m in range(16)
+                                     if all((fixed | m) & delta for delta in bad)))
+
+    def test_zero_and_corrected_relative_baseline(self):
+        rows = [["A",0,8],["B",4,8]]
+        self.assertEqual(plan(rows,relative=True)["checks"], [["A","start"]])
+        self.assertEqual(plan(rows,relative=True,verified=[["A","start",0]])["status"], "undefined")
+        self.assertEqual(plan(rows,relative=True,verified=[["A","start",1]])["leaders"], ["A"])
+        self.assertEqual(plan(rows,relative=True,error=0)["status"], "undefined")

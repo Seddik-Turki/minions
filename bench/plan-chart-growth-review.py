@@ -1,6 +1,7 @@
 """Choose a minimum set of percentage readings to confirm the observed growth leaders."""
 import argparse
 import json
+from fractions import Fraction
 from pathlib import Path
 
 FIELDS = ("start", "end")
@@ -10,7 +11,7 @@ def percentage(value):
     return type(value) is int and 0 <= value <= 100
 
 
-def plan(rows, error=1, verified=(), *, confirm_ties=False):
+def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False):
     if not percentage(error):
         raise ValueError("Error bound must be an integer from 0 to 100")
     if not isinstance(rows, list) or len(rows) < 2:
@@ -35,12 +36,24 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False):
         known[name].add(index)
         values[name][index] = exact
 
-    gains = {name: end-start for name, (start, end) in values.items()}
+    metric = {"metric": "relative"} if relative else {}
+    if relative:
+        zeros = [name for name, (start, _) in values.items() if start == 0]
+        if zeros:
+            fixed = [name for name in zeros if error == 0 or 0 in known[name]]
+            return {**metric, "status": "undefined" if fixed else "verify_baseline",
+                    "zeroBaselines": zeros, "leaders": [],
+                    "checks": [] if fixed else [[name, "start"] for name in zeros]}
+
+    def gain(start, end):
+        return Fraction(end-start, start) if relative else end-start
+
+    gains = {name: gain(start, end) for name, (start, end) in values.items()}
     best = max(gains.values())
     leaders = [name for name, gain in gains.items() if gain == best]
     tied = len(leaders) > 1
     if tied and not confirm_ties:
-        return {"status": "observed_tie", "leaders": leaders, "checks": []}
+        return {**metric, "status": "observed_tie", "leaders": leaders, "checks": []}
     leader = leaders[0]
 
     def options(name):
@@ -50,8 +63,11 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False):
             if known[name].intersection(cells):
                 continue
             ds, de = (0 if i in known[name] or i in cells else error for i in range(2))
-            low = max(0, end-de) - min(100, start+ds)
-            high = min(100, end+de) - max(0, start-ds)
+            start_low = max(0, start-ds)
+            if relative and start_low == 0:
+                continue  # Some allowed completion has no defined rate.
+            low = gain(min(100, start+ds), max(0, end-de))
+            high = gain(start_low, min(100, end+de))
             yield low, high, [[name, FIELDS[i]] for i in cells]
 
     plans = []
@@ -72,7 +88,7 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False):
         else:
             plans.append(checks)
     checks = min(plans, key=len)
-    return {"status": "review" if checks else "confirmed", "leaders": leaders, "checks": checks}
+    return {**metric, "status": "review" if checks else "confirmed", "leaders": leaders, "checks": checks}
 
 
 if __name__ == "__main__":
@@ -81,12 +97,13 @@ if __name__ == "__main__":
     parser.add_argument("--error", type=int, default=1, help="maximum absolute error per unverified cell")
     parser.add_argument("--verified", type=Path, help="JSON array of [series, start or end, exact %]")
     parser.add_argument("--confirm-ties", action="store_true", help="plan checks for every observed co-leader")
+    parser.add_argument("--relative", action="store_true", help="rank by (end minus start) / start")
     args = parser.parse_args()
     try:
         verified = json.loads(args.verified.read_text(encoding="utf-8-sig")) if args.verified else []
         if not isinstance(verified, list):
             raise ValueError("Expected an array of verified readings")
-        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties)
+        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties, relative=args.relative)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result))

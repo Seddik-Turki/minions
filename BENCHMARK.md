@@ -97754,3 +97754,32 @@ print(dict(robust))
 assert outcomes == {"same leaders":71, "partial overlap":7, "disjoint leaders":6}
 assert robust == {"separate even with error":1, "possible zero":1}
 ```
+
+### How many second readings confirm the relative-growth ranking?
+
+Run `python bench/plan-chart-growth-review.py rows.json --relative --confirm-ties` when the operator asks for growth relative to the starting value. The default command ranks percentage-point changes. For the 1992–2013 age-group example above, relative mode selects the 18–19 group. Inputs for the relative mode still use the original integer percentages.
+
+Across the same 84 generated year pairs, 35 relative-growth results were already confirmed with a one-point reading bound. Independent assignments requested 113 second readings in total. Every plan confirmed the original leader set when all rereadings agreed. Percentage-point ranking required 177 readings on the same pairs; the two rankings answer different questions and the lower cost does not justify substituting one for the other.
+
+The planner compares exact rational rates. A positive starting percentage whose uncertainty interval includes zero requires an exact start reading before a complete relative ranking can be certified. For an observed zero it returns `verify_baseline` with the series to reread. If any starting value is confirmed zero, the all-series relative ranking is `undefined`. The planner keeps the series in scope. As with point gains, ties require `--confirm-ties` to request a certificate.
+
+Continue the year-pair cache replay:
+
+```python
+from fractions import Fraction
+requested = confirmed = 0
+for name,digest,a,b,items in jobs:
+    rates = {label:Fraction(y-x,x) for label,x,y in items}
+    expected = [label for label in rates if rates[label] == max(rates.values())]
+    result = plan(items,relative=True,confirm_ties=True)
+    assert result["leaders"] == expected
+    checks = result["checks"]
+    requested += len(checks)
+    confirmed += not checks
+    exact = {(label,f):v for label,x,y in items for f,v in [("start",x),("end",y)]}
+    verified = [[*cell,exact[tuple(cell)]] for cell in checks]
+    reviewed = plan(items,relative=True,confirm_ties=True,verified=verified)
+    assert reviewed["status"] == "confirmed" and reviewed["leaders"] == expected
+print(confirmed,requested)
+assert (confirmed,requested) == (35,113)
+```
