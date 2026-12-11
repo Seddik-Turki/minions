@@ -628,7 +628,7 @@ async function addPublicDocuments(input,docs,signal) {
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
-function citedSourceLines(answer,{items,lineStarts}) {
+function citedSourceLines(answer,{items,lineStarts},singleFileLineReferences) {
   const files=[...items.keys()];
   const references=[];
   for(const file of files) {
@@ -639,7 +639,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
   }
-  if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
+  if(items.size===1 && (singleFileLineReferences || files[0]==='<terminal>' || isLog(files[0]))) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
       // A traceback can cite a source file's line number inside a log.
       const prefix=answer.slice(Math.max(0,m.index-128),m.index);
@@ -1106,7 +1106,7 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),singleFileLineReferences=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1385,7 +1385,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
       try {
-        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
+        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items,singleFileLineReferences);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};

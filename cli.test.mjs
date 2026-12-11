@@ -195,11 +195,11 @@ test('CI triage requires a source-backed finding and prints the served model',as
     const {model,messages}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool' ?
       {role:'assistant',content:process.env.TEST_FINDING} :
-      {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:'{"file":"build.log"}'}}]};
+      {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:process.env.TEST_LOG})}}]};
     return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
   };`);
   const run=(finding,...args)=>spawnSync(process.execPath,[bin,'triage',...args],{cwd:dir,
-    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_FINDING:finding,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_FINDING:finding,TEST_LOG:args[0],
       NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
   const answer={finding:'The counter exceeded its limit.',location:'line 2',quote:'expected 2, got 3',nextCheck:'Inspect the counter.'};
   const good=run(JSON.stringify(answer),'build.log');
@@ -216,6 +216,11 @@ test('CI triage requires a source-backed finding and prints the served model',as
     const bad=run(finding,'build.log');
     assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/no verifiable/);
   }
+  const textFile='build output.txt';
+  await writeFile(path.join(dir,textFile),'setup\nERROR expected 2, got 3\nexit 1\n');
+  const text=run(JSON.stringify(answer),textFile);
+  assert.equal(text.status,0,text.stderr);
+  assert.deepEqual(JSON.parse(text.stdout).sourceLines,[{file:textFile,line:2,text:'ERROR expected 2, got 3'}]);
   const local=run('','build.log','--local');
   assert.equal(local.status,1); assert.equal(local.stdout,''); assert.match(local.stderr,/local/i);
 });
