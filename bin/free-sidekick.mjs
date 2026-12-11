@@ -903,6 +903,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
+  free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
@@ -942,6 +943,41 @@ const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens
 const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'host-status': {
+    if (rest.length !== 1 || rest[0] !== 'codex' || process.stdin.isTTY)
+      fail('Usage: codex mcp list --json | free-sidekick host-status codex');
+    let rows;
+    try { rows = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, '')); }
+    catch { fail('Expected JSON from codex mcp list --json on stdin.'); }
+    if (!Array.isArray(rows) || rows.some(row => typeof row?.name !== 'string'))
+      fail('Expected a Codex MCP server list.');
+    const matches = rows.filter(row => row.name === 'free-sidekick');
+    if (matches.length > 1) fail('Duplicate free-sidekick entries in Codex MCP server list.');
+    const [entry] = matches;
+    let status = 'missing';
+    let nextCheck = 'Run doctor from this project. Check the active Codex profile and any project trust prompt.';
+    if (entry) {
+      if (typeof entry.enabled !== 'boolean') fail('Expected a boolean enabled field for free-sidekick.');
+      if (!entry.enabled) {
+        status = 'disabled';
+        nextCheck = 'Review the disabled free-sidekick entry in your active Codex configuration.';
+      } else {
+        const {command, args, type} = entry.transport ?? {};
+        const expected = projectServer(process.cwd());
+        const sameArgs = wanted => Array.isArray(args) && args.length === wanted.length &&
+          args.every((arg, index) => arg === wanted[index]);
+        if (type === 'stdio' && command === expected.command && sameArgs(expected.args)) status = 'project-launcher-listed';
+        else if (type === 'stdio' && command === expected.command && sameArgs([binPath, 'serve'])) status = 'unscoped-launcher-listed';
+        else status = 'different-launcher';
+        nextCheck = status === 'different-launcher'
+          ? 'Compare the listed command and arguments with mcp-config for this project and Minions installation.'
+          : 'Open Codex in this project. Ask Minions to delegate a read of a synthetic file and check the cited line and serving model.';
+      }
+    }
+    console.log(JSON.stringify({host:'codex', status, sessionDelegation:'unchecked', nextCheck}));
+    if (status !== 'project-launcher-listed' && status !== 'unscoped-launcher-listed') process.exitCode = 3;
+    break;
+  }
   case 'mcp-config': {
     const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode'].includes(arg);
     const clients = rest.filter(isClientFlag);

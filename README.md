@@ -31,6 +31,16 @@ You’ll need Node.js 22+ and access to a free worker. A working setup ends with
 
 </details>
 
+### Check what Codex can see
+
+After `connect` verifies a worker, run the following from the project directory, using the same Minions installation you used for setup:
+
+```sh
+codex mcp list --json | free-sidekick host-status codex
+```
+
+This local check reports whether Codex lists the exact project launcher, the launcher without a fixed workspace, a different launcher, a disabled entry, or no entry. Exit code 3 means the entry needs attention. The result includes a next step and leaves `sessionDelegation` unchecked. To finish setup, ask Minions in the active Codex chat to read a synthetic file through a worker and verify the line it returns.
+
 ### Terminal setup
 
 Run these commands in a terminal opened in a Minions checkout (clone it as shown in [Project install](#project-install-for-codex-or-claude-code)). Pass your project folder in quotes, for example `"/home/you/projects/my app"` or `"C:\Users\you\projects\my app"`.
