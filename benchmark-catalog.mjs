@@ -76,6 +76,8 @@ export function sectionSearchFields(title,markdown) {
 }
 const benchmarkPath=new URL('./BENCHMARK.md',import.meta.url);
 let benchmarkCache;
+// Cache word hits for each loaded snapshot. Custom section lists are scanned directly.
+const snapshotWordHits=new WeakMap();
 function catalogReadError(error) {
   if(error.code!=='ENOENT') throw error;
   throw Object.assign(new Error('BENCHMARK.md is missing. Restore it from this Minions version or reinstall the package.'),
@@ -139,6 +141,7 @@ async function loadBenchmarkSnapshot() {
     return {title,uri,text,overview,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
       replayCount:linkedUris(text,replayFiles).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
+  snapshotWordHits.set(sections,new Map());
   return {sections,fragments};
 }
 
@@ -225,21 +228,29 @@ export function suggestBenchmarks(sections,question,{requireReceipts=false,requi
   if(!terms || question.length>512) throw Error('Expected a question of up to 512 characters.');
   const words=[...new Set(terms)].filter(word=>!questionWords.has(word));
   const scores=new Map();
+  const wordHits=snapshotWordHits.get(sections);
   for(const word of words) {
-    const hits=sections.filter(section=>section.bodyWords.has(word));
+    let hits=wordHits?.get(word);
+    if(!hits) {
+      hits=sections.filter(section=>section.bodyWords.has(word));
+      if(hits.length) wordHits?.set(word,hits);
+    }
     const weight=Math.log((sections.length+1)/(hits.length+1));
     if(!weight) continue;
     for(const section of hits) {
-      const row=scores.get(section) ?? {uri:section.uri,title:section.title,overview:section.overview,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,replayCount:section.replayCount,matched:[],score:0};
+      if((requireReceipts && !section.receiptCount) || (requireReplays && !section.replayCount)) continue;
+      let row=scores.get(section);
+      if(!row) {
+        row={section,matched:[],score:0,exact:section.title.toLowerCase().normalize('NFC')===phrase};
+        scores.set(section,row);
+      }
       row.matched.push(word);
       row.score+=weight*(section.titleWords.has(word)?3:1);
-      scores.set(section,row);
     }
   }
-  return [...scores.values()].filter(row=>(!requireReceipts || row.receiptCount>0) && (!requireReplays || row.replayCount>0))
-    .sort((a,b)=>Number(b.title.toLowerCase().normalize('NFC')===phrase)-Number(a.title.toLowerCase().normalize('NFC')===phrase)
-      || b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
-    .map(({uri,title,matched,resourceBytes,receiptCount,replayCount,overview})=>({
+  return [...scores.values()]
+    .sort((a,b)=>Number(b.exact)-Number(a.exact) || b.score-a.score || a.section.uri.localeCompare(b.section.uri)).slice(0,5)
+    .map(({section:{uri,title,resourceBytes,receiptCount,replayCount,overview},matched})=>({
       uri,title,matched,resourceBytes,receiptCount,replayCount,...(overview ? {overview} : {})
     }));
 }
