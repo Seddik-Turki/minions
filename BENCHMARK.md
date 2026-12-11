@@ -103700,3 +103700,65 @@ assert.deepEqual(totals.map(t => [t.hits, t.empty, t.ids, t.positions, t.bitmap,
     [[6397,0,43034,13208,1733,1691,414], [1507,46,10452,3428,1733,1575,10194],
      [99,330,1071,612,1433,601,13010]]);
 ```
+
+## When should a coordinator reopen rounded magnitude readings?
+
+Suppose workers publish rounded magnitudes before an analyst chooses an inclusive cutoff. With a cutoff on the rounding grid, only readings displayed exactly at that cutoff can change sides when the source value is reopened. At a threshold of 4.6, **1,249 of 6,397** events in the pinned USGS extract displayed 4.6 to one decimal place. Accepting all of them introduced three false positives. If the original worker also recorded whether rounding changed each numeric value, only **five** readings needed reopening: three below the cutoff and two above. Both recovery procedures reproduced the complete set of 4,610 qualifying event IDs.
+
+| Display unit | Cutoff | Qualifying events | Reopen using display alone | Reopen with changed-value flag | False positives if every displayed tie passes |
+|---|---:|---:|---:|---:|---:|
+| Tenth | 4.6 | 4,610 | 1,249 | 5 | 3 |
+| Tenth | 4.8 | 2,678 | 573 | 2 | 1 |
+| Tenth | 5 | 1,507 | 433 | 0 | 0 |
+| Tenth | 6 | 99 | 17 | 0 | 0 |
+| Whole unit | 5 | 1,507 | 4,270 | 3,837 | 3,107 |
+| Whole unit | 6 | 99 | 321 | 304 | 245 |
+
+For example, event `hv74522742` has source magnitude 4.75 and displays as 4.8 under decimal round-half-even. It belongs outside the 4.8 shortlist. The flag must be calculated from the source reading before precision is discarded. Counts measure reopened readings and exclude the cost of transmitting flags. This is a replay over reported catalog numbers rather than a claim about measurement uncertainty.
+
+Pass the pinned USGS CSV as the first argument:
+
+```python
+import csv, hashlib, sys
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+with source.open(encoding="utf8", newline="") as stream:
+    values = [(row["id"], Decimal(row["mag"])) for row in csv.DictReader(stream)]
+assert len(values) == len(dict(values)) == 6397
+observed = []
+for unit in ("0.1", "1"):
+    rounded = [(event, value, value.quantize(Decimal(unit), rounding=ROUND_HALF_EVEN))
+               for event, value in values]
+    for cutoff in ([Decimal("4.6"), Decimal("4.8"), 5, 6] if unit == "0.1" else [5, 6]):
+        result = Counter()
+        accepted = set()
+        reports = [(event, display, value != display) for event, value, display in rounded]
+        exact = dict(values)
+        shortlist = {event for event, display, changed in reports
+                     if display > cutoff or (display == cutoff and (not changed or exact[event] >= cutoff))}
+        first = None
+        for event, value, display in rounded:
+            if display == cutoff:
+                result["followups"] += 1
+                if value != display:
+                    result["changedAtBoundary"] += 1
+                if value < cutoff:
+                    result["falsePositive"] += 1
+                    if first is None:
+                        first = (event, str(value))
+                include = value >= cutoff
+            else:
+                include = display > cutoff
+            if include:
+                accepted.add(event)
+        truth = {event for event, value in values if value >= cutoff}
+        assert accepted == shortlist == truth
+        observed.append((len(truth), result["followups"], result["changedAtBoundary"], result["falsePositive"]))
+        print(unit, cutoff, len(truth), result["followups"], result["changedAtBoundary"], result["falsePositive"], first)
+assert observed == [(4610,1249,5,3), (2678,573,2,1), (1507,433,0,0), (99,17,0,0),
+                    (1507,4270,3837,3107), (99,321,304,245)]
+```
