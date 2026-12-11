@@ -74,6 +74,7 @@ function saveSetting(name, value) {
   atomicWrite(settingsFile(), JSON.stringify(settings, null, 2) + '\n');
 }
 const isWindows = process.platform === 'win32';
+const windowsKeyTimeoutMs = 60000;
 const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 function parseArgs(argv,booleanFlags=[]) {
@@ -173,7 +174,7 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     }
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 60000, windowsHide: true});
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: windowsKeyTimeoutMs, windowsHide: true});
     if (result.status !== 0) {
       console.error(result.error?.code === 'ETIMEDOUT'
         ? 'free-sidekick: Windows PowerShell timed out while reading saved keys.'
@@ -265,12 +266,18 @@ async function setKey(id, options = {}, issuedKey) {
     const script = `$ErrorActionPreference='Stop'; $s=${readSecret};
       if(!$s.Length){ throw 'No key entered' };
       $s | ConvertFrom-SecureString | Set-Content -LiteralPath $env:SIDEKICK_KEY_FILE -NoNewline`;
-    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: windowsKeyEnvironment({SIDEKICK_KEY_FILE: staged})});
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {
+      stdio: issuedKey ? ['pipe', 'ignore', 'ignore'] : 'inherit',
+      input: issuedKey,
+      timeout: issuedKey ? windowsKeyTimeoutMs : undefined,
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILE: staged})
+    });
     try {
       if (result.status !== 0) throw Error('Encryption failed');
       renameSync(staged, file);
     } catch {
       if (existsSync(staged)) unlinkSync(staged);
+      if (result.error?.code === 'ETIMEDOUT') fail('Windows PowerShell timed out while saving the key. Retry browser authorization.');
       fail('Key was not saved. Check that the key store directory is writable and the destination is a file.');
     }
     console.log(`Saved ${providers[id]} key, encrypted for this Windows user.`);

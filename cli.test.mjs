@@ -2851,6 +2851,53 @@ test('doctor shows the last observed quota windows from local history, omitting 
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
 });
+test('Windows browser key save timeout preserves the previous credential', {skip:process.platform!=='win32'}, async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-key-timeout-');
+  const dir=path.join(home,'FreeSidekick','keys');
+  await mkdir(dir,{recursive:true});
+  const file=path.join(dir,'OpenRouter.dpapi');
+  await writeFile(file,'previous credential fixture');
+  const preload=path.join(home,'timeout-fixture.mjs');
+  await writeFile(preload,`
+    import assert from 'node:assert/strict';
+    import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {writeFileSync} from 'node:fs';
+    const localFetch=globalThis.fetch, log=console.log;
+    console.log=(...args)=>{
+      log(...args);
+      const link=String(args[0]).split('\\n').find(line=>line.startsWith('https://openrouter.ai/auth?'));
+      if (!link) return;
+      const auth=new URL(link), callback=new URL(auth.searchParams.get('callback_url'));
+      assert.equal(callback.hostname,'127.0.0.1');
+      callback.searchParams.set('state',auth.searchParams.get('state'));
+      callback.searchParams.set('code','approved-fixture');
+      void localFetch(callback);
+    };
+    globalThis.fetch=async url=>{
+      assert.equal(String(url),'https://openrouter.ai/api/v1/auth/keys');
+      return Response.json({key:'sk-or-timeout-fixture'});
+    };
+    const spawn=cp.spawnSync;
+    cp.spawnSync=(exe,args,options)=>{
+      if (!options?.env?.SIDEKICK_KEY_FILE) return spawn(exe,args,options);
+      assert.equal(options.timeout,60000);
+      assert.equal(options.input,'sk-or-timeout-fixture');
+      writeFileSync(options.env.SIDEKICK_KEY_FILE,'partial fixture');
+      return {status:null,error:Object.assign(new Error('fixture timeout'),{code:'ETIMEDOUT'})};
+    };
+    syncBuiltinESMExports();
+  `);
+  const result=spawnSync(process.execPath,[bin,'keys','login','openrouter'],{
+    cwd:home,env:{...env,LOCALAPPDATA:home,NODE_OPTIONS:'--import='+pathToFileURL(preload).href},
+    encoding:'utf8',timeout:15000});
+  assert.equal(result.status,1,result.error?.message ?? result.stderr);
+  assert.match(result.stderr,/timed out while saving the key/i);
+  assert.doesNotMatch(result.stdout+result.stderr,/sk-or-timeout-fixture/);
+  assert.equal(await readFile(file,'utf8'),'previous credential fixture');
+  assert.deepEqual(await readdir(dir),['OpenRouter.dpapi']);
+});
+
 test('Windows key save replaces a file and rejects a directory at the key path', {skip:process.platform!=='win32'}, async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-win-key-save-');
   const dir=path.join(home,'FreeSidekick','keys'), file=path.join(dir,'Groq.dpapi');
