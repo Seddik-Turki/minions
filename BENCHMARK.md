@@ -99929,7 +99929,7 @@ A limit of two omission checks per unresolved sensor window found **2,993 of the
 
 The jump from one check to two has a concrete cause: with one check, moving a successful omission to the front always leaves the queue unchanged. With two checks, a success in the second slot can influence later windows. Each run starts with fresh per-participant, per-predicted-activity queues. Only changes actually observed during the first pass update those queues.
 
-On deferral, save the remaining ordered omission IDs for that window. A later pass can then complete the review without repeating checks, even after other windows have reordered the live queue. At cap two this took 31,388 evaluations in total versus 29,886 for the uninterrupted run. The first pass provided early results, but delaying the remaining checks also delayed evidence that could have improved later ordering. The resume column uses the saved order without further adaptation and excludes storage and transport costs.
+One way to resume is to save the remaining ordered omission IDs for each deferred window. A later pass can then complete the review without repeating checks, even after other windows have reordered the live queue. At cap two this took 31,388 evaluations in total versus 29,886 for the uninterrupted run. The first pass provided early results, but delaying the remaining checks also delayed evidence that could have improved later ordering. The resume column uses the saved order without further adaptation and excludes storage and transport costs.
 
 ```python
 def capped_review(cap):
@@ -99971,4 +99971,62 @@ expected = {1: (4891,499,4392,3196,28860), 2: (6920,2993,1898,702,24468),
             16: (25352,3642,1249,53,4870), 20: (29886,3695,0,0,0)}
 for cap, result in expected.items():
     assert capped_review(cap) == result
+```
+### What must a replacement worker remember after a capped first pass?
+
+At two checks per window, the replacement worker recovered all 1,898 remaining check lists from an **8,968-byte checkpoint**. Writing each remaining list explicitly took 108,276 bytes. Both checkpoints used compact JSON with a final LF. Resuming from either found the same 702 additional changes in exactly 24,468 evaluations.
+
+The reason is specific to the update rule. Every queue starts from a known ranking. Moving an observed success from within the first k positions to the front only permutes that prefix. It leaves the entire ordered suffix untouched. A window deferred after k misses therefore always resumes at position k+1 of its **initial** ranking. Adaptation can reduce the first-pass cost (6,920 versus 9,283 evaluations at k=2), but at a fixed cap it cannot change which windows have a witness in that prefix.
+
+The compact checkpoint stores the cap and zero-based positions in the shared ordered roster of unresolved windows. The replacement must already have the same roster, participant identities and initial rankings. It can reconstruct the suffix without replaying the history of earlier successful checks. This format covers deferred windows after a completed pass with a fixed cap. Continuing the adaptive first pass after a mid-pass interruption would also require recovering the current prefix order.
+
+Run after the preceding replay. For all six tested caps, the decoder recreates the explicit checkpoint byte for byte and reproduces the resumed evaluation and change counts.
+
+```python
+def replay_checkpoint(cap):
+    queues = {}
+    pending = []
+    fixed_calls = adaptive_calls = 0
+    for index, (p, winner, witnesses) in enumerate(unresolved_windows):
+        key = p, winner
+        initial = orders[key][1]
+        if key not in queues:
+            queues[key] = initial.copy()
+        order = queues[key]
+        fixed_calls += next((i for i,a in enumerate(initial[:cap],1) if a in witnesses), cap)
+        for i, absent in enumerate(order[:cap]):
+            adaptive_calls += 1
+            if absent in witnesses:
+                order.insert(0, order.pop(i))
+                break
+        else:
+            if cap < len(order):
+                pending.append([index, order[cap:]])
+        assert set(order[:cap]) == set(initial[:cap]) and order[cap:] == initial[cap:]
+
+    def encode(value):
+        return (json.dumps(value, separators=(",", ":"))+"\n").encode()
+    explicit = encode([cap, pending])
+    compact = encode([cap, [index for index,_ in pending]])
+    saved_cap, ids = json.loads(compact)
+    reconstructed = []
+    extra = missed = 0
+    for index in ids:
+        p, winner, witnesses = unresolved_windows[index]
+        suffix = orders[p,winner][1][saved_cap:]
+        reconstructed.append([index, suffix])
+        for absent in suffix:
+            extra += 1
+            if absent in witnesses:
+                missed += 1
+                break
+    assert encode([saved_cap,reconstructed]) == explicit
+    calls, _, count, changes, remaining_calls = expected[cap]
+    assert (adaptive_calls,len(ids),missed,extra) == (calls,count,changes,remaining_calls)
+    return cap, fixed_calls, adaptive_calls, len(explicit), len(compact)
+
+assert [replay_checkpoint(cap) for cap in expected] == [
+    (1, 4891, 4891, 263711, 21030), (2, 9283, 6920, 108276, 8968),
+    (4, 12799, 9928, 76409, 7082), (8, 18539, 15379, 56648, 6387),
+    (16, 28881, 25352, 24822, 5928), (20, 33751, 29886, 8, 8)]
 ```
