@@ -61,7 +61,18 @@ def first_sufficient(limit, sufficient):
     return hi
 
 
-def draw_ids(raw, population, count, workers=None):
+def provider_slots(names):
+    slots = {}
+    for worker, name in enumerate(names, 1):
+        if not name or name != name.strip():
+            raise ValueError("Expected a provider name without leading or trailing whitespace")
+        slots.setdefault(name, []).append(worker)
+    if len(slots) < 2:
+        raise ValueError("One-provider loss requires at least two distinct providers")
+    return slots
+
+
+def draw_ids(raw, population, count, workers=None, *, slots=None):
     ids = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(ids, list) or len(ids) != population:
         raise ValueError("Expected one roster ID per population item")
@@ -71,7 +82,15 @@ def draw_ids(raw, population, count, workers=None):
         raise ValueError("Repeated roster ID")
     positions = SystemRandom().sample(range(population), count)
     report = dict(rosterSha256=sha256(raw).hexdigest(), selectedIds=[ids[i] for i in sorted(positions)])
-    if workers is not None:
+    if slots is not None:
+        assignments = []
+        for index, (provider, members) in enumerate(slots.items()):
+            share = positions[index::len(slots)]
+            for offset, worker in enumerate(members[:len(share)]):
+                assignments.append({"worker": worker, "provider": provider,
+                                    "ids": [ids[i] for i in share[offset::len(members)]]})
+        report["assignments"] = sorted(assignments, key=lambda row: row["worker"])
+    elif workers is not None:
         report["assignments"] = [
             {"worker": index + 1, "ids": [ids[i] for i in positions[index::workers]]}
             for index in range(min(workers, count))]
@@ -88,20 +107,26 @@ if __name__ == "__main__":
                         help="maximum sampled reviews that can be lost, including errors")
     loss.add_argument("--one-worker-loss", type=int, metavar="WORKERS",
                       help="protect against losing any one of this many balanced random worker assignments")
+    loss.add_argument("--worker-provider", action="append", metavar="NAME",
+                      help="protect against one provider loss; repeat once per worker in slot order")
     parser.add_argument("--draw-from", type=Path, metavar="IDS.json",
                         help="draw distinct IDs uniformly from an ordered JSON array of strings")
     args = parser.parse_args()
     try:
-        count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing,
-                               workers=args.one_worker_loss)
+        slots = provider_slots(args.worker_provider) if args.worker_provider else None
+        groups = len(slots) if slots else args.one_worker_loss
+        count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing, workers=groups)
         report = dict(population=args.population, minimumErrors=args.min_errors,
                       confidencePercent=args.confidence, sampleSize=count)
         if args.max_missing:
             report["maxMissing"] = args.max_missing
         if args.one_worker_loss is not None:
             report["oneWorkerLossOf"] = args.one_worker_loss
+        if slots:
+            report["workerProviders"] = args.worker_provider
         if args.draw_from is not None:
-            report.update(draw_ids(args.draw_from.read_bytes(), args.population, count, args.one_worker_loss))
+            report.update(draw_ids(args.draw_from.read_bytes(), args.population, count, args.one_worker_loss,
+                                   slots=slots))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(report))

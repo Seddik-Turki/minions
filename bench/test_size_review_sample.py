@@ -10,6 +10,22 @@ minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_provider_deal_keeps_original_worker_numbers(self):
+        slots = sampler["provider_slots"](["A", "B", "A", "C", "A"])
+        for count in range(1, 10):
+            report = sampler["draw_ids"](b'["0","1","2","3","4","5","6","7","8"]', 9, count, slots=slots)
+            shares = report["assignments"]
+            self.assertCountEqual([i for row in shares for i in row["ids"]], report["selectedIds"])
+            for index, (name, workers) in enumerate(slots.items()):
+                total = count // 3 + (index < count % 3)
+                for offset, worker in enumerate(workers):
+                    ids = [i for row in shares if (row["provider"], row["worker"]) == (name, worker)
+                           for i in row["ids"]]
+                    self.assertEqual(len(ids), total // len(workers) + (offset < total % len(workers)))
+        for bad in (["A", "A"], ["A", " A"], ["", "B"]):
+            with self.assertRaises(ValueError):
+                sampler["provider_slots"](bad)
+
     def test_worker_outage_thresholds_and_random_deal(self):
         for workers, expected in [(2, 682), (3, 555), (4, 515), (8, 471), (16, 453)]:
             self.assertEqual(minimum_checks(2500, 25, 95, workers=workers), expected)

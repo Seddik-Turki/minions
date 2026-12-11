@@ -93801,6 +93801,8 @@ for workers in (2, 3, 4, 8, 16):
 
 #### Does a four-worker audit still meet its target if workers share a provider?
 
+Generate the provider-balanced dispatch with `python bench/size-review-sample.py 2500 --min-errors 25 --confidence 95 --worker-provider A --worker-provider A --worker-provider A --worker-provider B --draw-from IDS.json`. Supply the actual upstream label for each worker slot in order, using the same spelling for every slot on that upstream. This example assigns 341 checks to each provider and divides A's share among workers 1–3. Save the returned assignments for retries.
+
 Keep the same 2,500 answers and 25 fixed errors. Shuffle question IDs uniformly before dispatch. Suppose three of four workers run on provider A and one on B. At 515 questions split evenly across workers, the chance of retaining a visible error after **any one provider** disappears is only **72.14%**. To reach 95% with this allocation takes 1,128 checks. Splitting the work evenly across the two providers first needs only 682 checks, but the single worker on B must take 341 instead of 282. This is a tradeoff between total checks and the busiest worker's load.
 
 | Workers per provider | Detection at 515 checks balanced by worker | Minimum checks balanced by worker (peak worker) | Minimum checks balanced by provider (peak worker) |
