@@ -22,6 +22,14 @@ def wheel(members):
 
 
 class WheelReviewTests(unittest.TestCase):
+    def test_added_path_sources_keep_all_old_matches(self):
+        old = wheel({"p/z.py": "", "p/a.py": "", "p/old.py": "unfinished(", "other/q.py": "x=2"})
+        new = wheel({"p/z.py": "", "p/a.py": "x=3", "p/new.py": "", "p/moved.py": "unfinished(", "p/only.py": "x=2"})
+        result = plan(old, new, "p", added_path_sources=True)
+        self.assertEqual(list(result), ["p/moved.py", "p/new.py", "p/only.py"])
+        self.assertEqual(result, {"p/moved.py": ["p/old.py"], "p/new.py": ["p/a.py", "p/z.py"], "p/only.py": []})
+        self.assertEqual(plan(new, new, "p", added_path_sources=True), {})
+
     def test_report_page_includes_header_and_whole_entries(self):
         page_for = runpy.run_path(str(Path(__file__).with_name("plan-wheel-import-reviews.py")))["report_page"]
         report = {"member": "p/a.py", "changes": [{"path": name} for name in ("one", "two", "three")]}

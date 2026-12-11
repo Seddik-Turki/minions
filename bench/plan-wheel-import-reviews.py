@@ -27,7 +27,7 @@ def import_specs(tree, named_submodules, absolute_imports):
     return specs
 
 
-def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=False, parent_initializers=False):
+def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=False, parent_initializers=False, *, content_only=False):
     inventory, reverse = {}, defaultdict(set)
     with ZipFile(wheel) as archive:
         for member in archive.infolist():
@@ -38,13 +38,17 @@ def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=Fa
                 raise ValueError(f"Repeated Python member: {path}")
             data = archive.read(member)
             digest = sha256(data).digest()
+            inventory[path] = digest
+            if content_only:
+                continue
             if (digest, named_submodules, absolute_imports) not in parsed:
                 try:
                     tree = ast.parse(data, filename=path)
                 except (ValueError, SyntaxError) as error:
                     raise ValueError(f"Cannot parse {path}: {error}") from error
                 parsed[digest, named_submodules, absolute_imports] = import_specs(tree, named_submodules, absolute_imports)
-            inventory[path] = digest
+    if content_only:
+        return inventory, reverse
     for path, digest in inventory.items():
         owner = ".".join(path.split("/")[:-1])
         for spec in parsed[digest, named_submodules, absolute_imports]:
@@ -135,7 +139,7 @@ def report_digest(report):
     return sha256(canonical).digest()
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False, group_reports=False):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False, group_reports=False, added_path_sources=False):
     if group_reports and not shared_deltas:
         raise ValueError("--group-reports requires --shared-deltas")
     if digest_encoding is not None:
@@ -157,10 +161,15 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         if len(set(requested_members)) != len(requested_members):
             raise ValueError("Repeated importer in request")
     parsed = {}
-    old, previous = snapshot(before, package, parsed, named_submodules, absolute_imports, parent_initializers)
-    new, current = snapshot(after, package, parsed, named_submodules, absolute_imports, parent_initializers)
+    old, previous = snapshot(before, package, parsed, named_submodules, absolute_imports, parent_initializers, content_only=added_path_sources)
+    new, current = snapshot(after, package, parsed, named_submodules, absolute_imports, parent_initializers, content_only=added_path_sources)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
+    if added_path_sources:
+        sources = defaultdict(list)
+        for path in sorted(old):
+            sources[old[path]].append(path)
+        return {path: sources.get(new[path], []) for path in sorted(new.keys() - old.keys())}
     if report_delta is not None or shared_deltas or report_digests:
         before_edges = forward_edges(previous)
         after_edges = forward_edges(current)
@@ -252,6 +261,8 @@ if __name__ == "__main__":
     parser.add_argument("--named-submodules", action="store_true",
                         help="Include wheel files matching names imported from a tracked base")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--added-path-sources", action="store_true",
+                      help="For each new Python path, list all previous package paths with the same member SHA-256")
     mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
     mode.add_argument("--report-digests", action="store_true",
                       help="Map each affected importer to the SHA-256 of its canonical report delta")
@@ -300,7 +311,8 @@ if __name__ == "__main__":
             before = verified_wheel(before, args.expect_wheel_sha256[0], "Before")
             after = verified_wheel(after, args.expect_wheel_sha256[1], "After")
         result = plan(before, after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports,
+                      added_path_sources=args.added_path_sources)
         if args.expect_report_sha256 is not None and report_digest(result).hex() != args.expect_report_sha256.lower():
             raise ValueError("Full report SHA-256 differs from the expected digest")
         if args.report_offset is not None:

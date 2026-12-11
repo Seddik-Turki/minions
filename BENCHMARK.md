@@ -104018,3 +104018,5 @@ assert counts == Counter({"new body":304, "several":5, "old path removed":2, "em
                           "sole new destination":2, "added bytes":3083594, "reusable bytes":4224,
                           "removed content survives":10, "removed content absent":268})
 ```
+
+To run the same lookup on another release pair, use `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --added-path-sources`. The JSON object maps every added Python path to the sorted list of previous package paths with matching member SHA-256. An empty list means no previous match. The mode reads member bytes without parsing or executing Python source. Use `--expect-wheel-sha256 BEFORE_DIGEST AFTER_DIGEST` when the assignment pins the archives.
