@@ -90520,3 +90520,62 @@ for slots, depth in ((128, 1), (64, 2)):
         2: (3328, 6363, 45563, 218858913, 9116215),
     }[depth]
 ```
+
+#### How many source bytes must be resent if backup storage has a byte limit?
+
+Consider workers caching the actual, uncompressed Python source bodies between pip releases. At 2 MiB of extra storage per release, one backup per selected file required 339,426,699 bytes of resends across all paired outages. Two backups per selected file required 414,421,777 bytes. Here the single-backup policy also had the smaller sum of worst outages at all three tested budgets.
+
+| Extra storage per release | Backups per selected file | Selected file occurrences | Backup bytes used across 26 releases | Resend bytes across all pairs | Sum of worst pair per upgrade (bytes) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB | 1 | 562 | 27,262,815 | 432,938,265 | 21,237,727 |
+| 1 MiB | 2 | 433 | 27,262,620 | 485,924,663 | 24,941,898 |
+| 2 MiB | 1 | 1,117 | 54,525,788 | 339,426,699 | 16,931,713 |
+| 2 MiB | 2 | 562 | 54,525,630 | 414,421,777 | 19,922,101 |
+| 4 MiB | 1 | 5,609 | 108,404,322 | 160,742,517 | 10,446,503 |
+| 4 MiB | 2 | 1,117 | 109,051,576 | 305,324,950 | 14,139,174 |
+
+Each policy considers files from the old release in descending size order, breaking ties by key. It skips a file when its extra copies exceed the remaining budget and continues through smaller files. Copies go to the next workers in rendezvous order. The table counts resends of unchanged path-and-digest pairs when all holders go offline, enumerating all 28 worker pairs per upgrade. New and changed source, primary storage and metadata are outside the accounting. The preceding slot-budget study used a different file-selection rule, so this comparison does not isolate the effect of switching budget units alone.
+
+Continue from the preceding inventory and `ranking` setup.
+
+```python
+from itertools import combinations
+
+pairs = list(combinations(range(8), 2))
+for mib in (1, 2, 4):
+    for depth in (1, 2):
+        used = total = peaks = count = 0
+        for old, target in zip(inventories, inventories[1:]):
+            left = mib * 2**20
+            saved = set()
+            for key in sorted(old, key=lambda k: (-old[k][2], k)):
+                cost = depth * old[key][2]
+                if cost <= left:
+                    saved.add(key)
+                    left -= cost
+            spent = depth * sum(old[key][2] for key in saved)
+            assert spent + left == mib * 2**20 and left >= 0
+            used += spent
+            count += len(saved)
+            losses = Counter()
+            for key in old.keys() & target.keys():
+                order = ranking(key.rsplit("@", 1)[0])
+                holders = set(order[:depth + 1] if key in saved else order[:1])
+                for pair in pairs:
+                    if holders.issubset(pair):
+                        losses[pair] += target[key][2]
+            # An unprotected primary is down in seven pairs. A single backup
+            # leaves just the pair containing both holders. Two backups survive all pairs.
+            shared = old.keys() & target.keys()
+            expected = sum(target[key][2] * (7 if key not in saved else int(depth == 1))
+                           for key in shared)
+            assert expected == sum(losses.values())
+            total += expected
+            peaks += max(losses.values(), default=0)
+        print(mib, depth, used, count, total, peaks)
+        assert (total, peaks) == {
+            (1, 1): (432938265, 21237727), (1, 2): (485924663, 24941898),
+            (2, 1): (339426699, 16931713), (2, 2): (414421777, 19922101),
+            (4, 1): (160742517, 10446503), (4, 2): (305324950, 14139174),
+        }[mib, depth]
+```
