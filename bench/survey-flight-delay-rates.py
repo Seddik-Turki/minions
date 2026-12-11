@@ -172,36 +172,44 @@ def departure_clock_minutes(raw):
     return hour * 60 + minute
 
 
-def clock_exception_ids(path, carrier, month):
-    found_group = False
-    exceptions = []
+def clock_exception_groups(path, selected=None):
+    exceptions = defaultdict(list)
     with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
-            if row["carrier"] != carrier or int(row["month"]) != month:
+            key = row["carrier"], int(row["month"])
+            if selected is not None and key != selected:
                 continue
-            found_group = True
+            ids = exceptions[key]
             if not row["dep_delay"]:
                 continue
             difference = departure_clock_minutes(row["dep_time"]) - departure_clock_minutes(row["sched_dep_time"])
             estimate = (difference + 720) % 1440 - 720
             correction = int(row["dep_delay"]) - estimate
             if correction == 1440:
-                exceptions.append(int(row["rownames"]))
+                ids.append(int(row["rownames"]))
             elif correction != 0:
                 raise ValueError(f"Unsupported clock correction for flight {row['rownames']}")
-    if not found_group:
+    return {key: sorted(ids) for key, ids in sorted(exceptions.items())}
+
+
+def clock_exception_ids(path, carrier, month):
+    groups = clock_exception_groups(path, (carrier, month))
+    if not groups:
         raise ValueError(f"No flights for {carrier} in month {month}")
-    return sorted(exceptions)
+    return groups[carrier, month]
 
 
-def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False, reversal_thresholds=None, clock_group=None):
+def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False, reversal_thresholds=None, clock_group=None, all_clock_groups=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
-    if clock_group:
-        carrier, month = clock_group
-        ids = clock_exception_ids(path, carrier, int(month))
-        sys.stdout.buffer.write(json.dumps(ids, separators=(",", ":")).encode("ascii") + b"\n")
+    if clock_group or all_clock_groups:
+        if all_clock_groups:
+            packet = [[carrier, month, ids] for (carrier, month), ids in clock_exception_groups(path).items()]
+        else:
+            carrier, month = clock_group
+            packet = clock_exception_ids(path, carrier, int(month))
+        sys.stdout.buffer.write(json.dumps(packet, separators=(",", ":")).encode("ascii") + b"\n")
         return
     if reversal_thresholds:
         reversal_packet(path, reversal_thresholds)
@@ -354,11 +362,13 @@ if __name__ == "__main__":
                       help="Print shared-route reversal pairs for each minimum scheduled flight count.")
     mode.add_argument("--clock-exception-ids", nargs=2, metavar=("CARRIER", "MONTH"),
                       help="Return departure IDs whose nearest clock estimate is one day low.")
+    mode.add_argument("--all-clock-exception-ids", action="store_true",
+                      help="Return [carrier,month,IDs] for every scheduled group in one CSV scan.")
     args = parser.parse_args()
     if args.reversal_packet and min(args.reversal_packet) < 1:
         parser.error("--reversal-packet requires positive minimum counts")
     try:
         replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids,
-               args.reversal_packet, args.clock_exception_ids)
+               args.reversal_packet, args.clock_exception_ids, args.all_clock_exception_ids)
     except ValueError as error:
         parser.exit(1, f"{error}\n")

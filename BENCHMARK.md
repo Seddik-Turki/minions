@@ -103217,3 +103217,5 @@ assert totals == {"ordinary": (470,10865,2228,13093,386899), "on demand": (249,5
 ```
 
 To reproduce one direct reply, run `python bench/survey-flight-delay-rates.py flights.csv --clock-exception-ids DL 7`. The packaged replay verifies the pinned snapshot and emits `[270988]` plus LF. For `DL 4` it emits three IDs; `UA 1` emits an empty list. An unknown airline-month exits nonzero with empty stdout. The command scans the CSV for each invocation. The one-scan cost in the table assumes the groups have already been partitioned or are processed together.
+
+For a worker holding the complete snapshot, `--all-clock-exception-ids` verifies the pin once and parses the CSV once. The single 2,440-byte JSON reply contains 185 ordered `[carrier,month,ids]` entries, including 166 explicit empty lists and all 29 exception IDs. This counts reply bytes only; the 4,704-byte figure above includes 185 separate requests and replies.
