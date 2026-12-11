@@ -722,14 +722,20 @@ export async function providerDossier(id,{offline=false}={}) {
   }:{available:false,reason:offline?'No saved catalog snapshot; offline, so no request was made.':'Public catalog unavailable: '+catalogError};
   const supported=Boolean((curated && !curated.researchOnly) || selectable.length);
   const status=curated?.researchOnly?'research_only':supported?'supported':rows.length?'catalog_only':inventory?'not_listed':'unknown';
+  const localCatalogOnly=status==='catalog_only' && rows.every(m=>m.loopbackApi===true);
   const research=[];
   if(!inventory) research.push(offline?'No saved catalog: run free-sidekick providers refresh when a public catalog request is acceptable.':'The public catalog could not be read; retry later.');
   else if(inventory.stale) research.push('The catalog snapshot is older than a day; run free-sidekick providers refresh for current listings.');
   if(status==='research_only') {
     research.push(curated.freeTier);
   } else if(status==='catalog_only') {
-    research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
-    research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
+    if(localCatalogOnly) {
+      research.push('Check the official setup guide for the local runtime or proxy on the machine that will run Minions.');
+      research.push('Determine whether the service runs inference locally or forwards requests upstream. For forwarded requests, verify account requirements, prices and data-use terms.');
+    } else {
+      research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
+      research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
+    }
     research.push('No selectable route exists: adding one needs a curated provider and route entry and a live probe with the user\'s consent.');
   } else if(status==='not_listed' || status==='unknown') {
     research.push('Not in the curated providers'+(inventory?' or the public catalog':'')+': find official docs, signup and free-tier terms from the provider itself.');
@@ -765,7 +771,8 @@ export async function providerDossier(id,{offline=false}={}) {
       note:'Candidates come from the public models.dev listing; inspection made no OpenRouter request and ran no inference.'}}:{}),
     ...(supported ? {} : {researchBrief: {
       queries: [
-        id+' official API pricing free evaluation key quota overage billing',
+        localCatalogOnly ? id+' official local runtime setup upstream proxy configuration' :
+          id+' official API pricing free evaluation key quota overage billing',
         id+' official model documentation tool calling API compatibility',
         id+' API data retention training evaluation terms'
       ],

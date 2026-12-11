@@ -3340,6 +3340,14 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.equal(free.inputModality,undefined);
   assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:7});
   assert.equal(free.providers.find(p=>p.provider==='loopproxy').loopbackApiCandidates,2);
+  const proxy=JSON.parse(execFileSync(process.execPath,[bin,'providers','inspect','loopproxy','--offline'],
+    {env:childEnv,encoding:'utf8'}));
+  assert.equal(proxy.status,'catalog_only');
+  assert.ok(proxy.researchNeeded.some(step=>step.includes('local runtime or proxy')));
+  assert.ok(proxy.researchNeeded.some(step=>step.includes('forwards requests upstream')));
+  assert.ok(!proxy.researchNeeded.some(step=>step.includes('signup page')));
+  assert.equal(proxy.activation,'none');
+  assert.equal(await catalogRequests(),1);
   assert.ok(free.providers.some(p=>p.provider==='textonly'));
   assert.deepEqual(free.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:2});
   assert.equal(free.stale,false);
