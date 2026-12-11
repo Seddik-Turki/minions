@@ -98,6 +98,8 @@ Catalog entries with `loopbackApi: true` advertise an HTTP API on the machine ma
 
 `providers refresh` counts these listings in `loopbackApiCandidates`. The MCP provider summary shows the count per provider when positive, and `providers inspect ID --offline` preserves the marker on each saved model. Snapshots created before the marker existed require a refresh to identify these listings.
 
+Successive catalog refreshes report changes to `loopbackApi` for the same provider and model ID. In a change row, `false` means the advertised HTTP hostname was non-loopback; `null` means no usable HTTP API URL was supplied. A legacy row without this field establishes its first baseline on refresh.
+
 The CLI and MCP summaries include `byAccess` counts for catalog entries. `free_variant` identifies an explicit OpenRouter free variant. `paid_subscription` marks products with documented subscription requirements, and `local_runtime` identifies local inference. Listings without reviewed access terms are `unverified`. A free variant still needs a working account, quota, and tool-use probe.
 
 Save a dated public observation with `free-sidekick providers note <id> --source <official-https-url> --checked-at YYYY-MM-DD --claim "finding"`. The provider dossier returns the ten newest local findings checked through the current UTC date and the total through that date. Saving a future check date returns a visibility note with the date the finding becomes eligible. Use `--scheduled-end` to record a future offer deadline observed today. These notes record what the researcher found and confer no permission to use an account.

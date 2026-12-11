@@ -218,8 +218,9 @@ export function accessCounts(models) {
 const contextLimit=value=>Number.isSafeInteger(value) && value>0 ? value : null;
 const modalityList=value=>Array.isArray(value) ? [...new Set(value.filter(m=>typeof m==='string' && m).map(m=>m.toLowerCase()))].sort() : [];
 // Fields whose change matters to someone choosing a model, besides it appearing or disappearing.
-const trackedFields=['contextLength','inputModalities','docs'];
-const normalized={contextLength:contextLimit,inputModalities:modalityList,docs:value=>typeof value==='string' ? value : null};
+const trackedFields=['contextLength','inputModalities','docs','loopbackApi'];
+const normalized={contextLength:contextLimit,inputModalities:modalityList,docs:value=>typeof value==='string' ? value : null,
+  loopbackApi:value=>typeof value==='boolean' ? value : null};
 // Rows whose tracked fields differ between two snapshots of the same provider/model. A field is compared only
 // when the earlier snapshot recorded it: a snapshot saved before a field was tracked yields no change for it.
 export function catalogChanges(previous,current) {
@@ -282,9 +283,9 @@ function zeroTier(entry) {
 }
 const zeroCost=cost=>zeroPrices(cost,true);
 function hasLoopbackApi(api) {
-  if (typeof api !== 'string' || !URL.canParse(api)) return false;
+  if (typeof api !== 'string' || !URL.canParse(api)) return null;
   const url = new URL(api);
-  if (!['http:', 'https:'].includes(url.protocol)) return false;
+  if (!['http:', 'https:'].includes(url.protocol)) return null;
   const host = url.hostname.replace(/\.$/, '');
   return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' ||
     (isIPv4(host) && host.startsWith('127.'));
@@ -307,7 +308,7 @@ export async function advertisedFreeModels() {
     for(const model of Object.values(p.models)) {
       if(model.tool_call!==true || !zeroCost(model.cost)) continue;
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
-        ...(loopbackApi ? {loopbackApi:true} : {}),
+        loopbackApi,
         contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }
   }

@@ -3905,7 +3905,7 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
 });
 
 test('catalog discovery labels loopback API addresses independently of access terms', async t => {
-  const {advertisedFreeModels} = await import('./discovery.mjs');
+  const {advertisedFreeModels,catalogChanges} = await import('./discovery.mjs');
   const urls = ['http://127.0.0.2/v1', 'http://[::1]:8080/v1', 'http://MODEL.localhost./v1',
     'https://127.example.com', 'https://localhost.example.com', 'invalid', null];
   const models = {m:{id:'m',tool_call:true,cost:{input:0,output:0}}};
@@ -3913,6 +3913,17 @@ test('catalog discovery labels loopback API addresses independently of access te
   t.mock.method(globalThis, 'fetch', async () => Response.json(catalog));
   const result = await advertisedFreeModels();
   assert.deepEqual(result.models.filter(m => m.loopbackApi).map(m => m.provider), ['0','1','2']);
+  assert.deepEqual(result.models.map(m => m.loopbackApi), [true,true,true,false,false,null,null]);
+  const old = result.models[3];
+  for (const [from,to] of [[false,true],[true,false],[true,null],[null,false]]) {
+    const before = {...old,loopbackApi:from}, after = {...old,loopbackApi:to};
+    assert.deepEqual(catalogChanges([before],[after]), [{
+      provider:old.provider, model:old.model, changes:{loopbackApi:{from,to}}
+    }]);
+  }
+  const legacy = {...old};
+  delete legacy.loopbackApi;
+  assert.deepEqual(catalogChanges([legacy],[old]), []);
   assert.ok(result.models.every(m => m.access === 'unverified'));
 });
 
