@@ -89685,3 +89685,88 @@ for paper, rows, questions, ranked, _ in dispatch_inputs:
 print(dict(stats))
 assert stats == {"requests": 1484, "lossPairs": 635, "rounds": 1420}
 ```
+
+#### When is it worth asking a remote worker which Python manual examples it has already reviewed?
+
+Consider a review whose result depends only on the exact decoded text of a parseable doctest block. The coordinator extracts the target manual locally, retains the list of page and block coordinates for every distinct body, and can send each body once. A remote worker may already hold reviews from the previous release. To discover which, send one raw SHA-256 per distinct target body in a known order; the worker replies with one packed hit bit per digest. Send the missing bodies in that order. Both alternatives use the same content-only review and local mapping back to citations.
+
+For Python 3.12.1 there are **2,333 occurrences and 2,320 distinct bodies**. Sending all distinct bodies costs 532,778 bytes. With a complete 3.12.0 review cache, the query costs 74,240 digest bytes and 290 bitmap bytes, leaving 16 new bodies totaling 12,818 bytes. The combined transfer is **87,348 bytes**, an 83.6% reduction. The calculation counts binary payloads. It excludes framing, result delivery, review computation and the extra round trip. An empty cache adds the entire 74,530-byte lookup overhead.
+
+For a partially retained cache, **65 hits can suffice** if they cover the largest reusable bodies. **921 hits guarantee a strict saving** even if they cover the smallest. Between those counts, hit rate alone cannot decide; the hit bodies must save more bytes than the lookup consumes. A cache hit establishes identical block text. Reviews that depend on surrounding instructions or interpreter behavior need additional context in the key.
+
+Replay with the two pinned HTML ZIPs in the temporary directory:
+
+```python
+from collections import defaultdict
+from doctest import DocTestParser
+from hashlib import sha256
+from html.parser import HTMLParser
+from itertools import accumulate
+from pathlib import Path
+from zipfile import ZipFile
+import os
+
+class Blocks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.blocks = []
+        self.parts = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self.parts is not None:
+            self.blocks.append("".join(self.parts))
+            self.parts = None
+
+def inventory(version, pin):
+    path = Path(os.environ["TEMP"]) / f"minions-python-{version}-docs-html.zip"
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    parser = DocTestParser()
+    texts, locations = {}, defaultdict(list)
+    with ZipFile(path) as archive:
+        for name in sorted(n for n in archive.namelist() if n.endswith(".html")):
+            html = Blocks()
+            html.feed(archive.read(name).decode())
+            html.close()
+            for i, text in enumerate(html.blocks, 1):
+                if ">>>" not in text:
+                    continue
+                try:
+                    if not parser.get_examples(text):
+                        continue
+                except ValueError:
+                    continue
+                body = text.encode()
+                key = sha256(body).digest()
+                assert texts.setdefault(key, body) == body
+                locations[key].append((name, i))
+    return texts, locations
+
+old, _ = inventory("3.12.0", "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new, owners = inventory("3.12.1", "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+keys = list(new)
+mask = bytearray((len(keys) + 7) // 8)
+for i, key in enumerate(keys):
+    if key in old:
+        assert old[key] == new[key]
+        mask[i // 8] |= 1 << (i % 8)
+baseline = sum(map(len, new.values()))
+setup = 32 * len(keys) + len(mask)
+misses = [key for i, key in enumerate(keys) if not mask[i // 8] & (1 << (i % 8))]
+traffic = setup + sum(len(new[k]) for k in misses)
+sizes = sorted(len(new[k]) for k in keys if k in old)
+def threshold(lengths):
+    return next(i for i, total in enumerate(accumulate(lengths), 1) if total > setup)
+best, guaranteed = threshold(reversed(sizes)), threshold(sizes)
+assert len({coord for group in owners.values() for coord in group}) == sum(map(len, owners.values()))
+print(len(keys), sum(map(len, owners.values())), len(misses), len(mask), baseline, setup, traffic, best, guaranteed)
+assert (len(keys), sum(map(len, owners.values())), len(misses), len(mask)) == (2320, 2333, 16, 290)
+assert (baseline, setup, traffic, best, guaranteed) == (532778, 74530, 87348, 65, 921)
+```
