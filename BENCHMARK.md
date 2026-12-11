@@ -85250,6 +85250,8 @@ Suppose a worker has already produced a sequence of replies and the coordinator 
 
 Each row exhausts all choices of the indicated number of missing chunks across the 34 chunked assignments. A full restart requests every chunk of the affected body again. Selective retry recovered the exact assigned body in all 954 scenarios, including adjacent gaps and missing final chunks. Losing all chunks gave exactly the full-restart cost in all 34 controls. These totals count additional compact reply bodies including LF. The original transfer and retry requests are outside the tally. This experiment assumes intact surviving chunks and a worker that reproduces the same boundaries on retry. The coordinator still verifies the assignment, ranges and final digest.
 
+Run `python bench/recover-notice-chunks.py ASSIGNMENT.json REPLIES.jsonl` with the trusted wheel name, lowercase sha256 and ordered paths in the assignment object. Save one complete chunk per JSONL line. A valid partial result returns `complete: false` and the next offset to request. A complete verified result includes the text. Conflicting deliveries exit nonzero.
+
 Continue the preceding replay with:
 
 ```python
