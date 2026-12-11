@@ -2,6 +2,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
+from hashlib import sha256
+import re
 import io
 import json
 from pathlib import Path
@@ -25,8 +27,16 @@ def check(condition, message):
 MISSING = {"", "nan", "n/a", "null"}
 
 
-def cell_review_queue(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+def open_table(path, expected_digest):
+    if expected_digest is None:
+        return path.open(encoding="utf-8-sig", newline="")
+    raw = path.read_bytes()
+    check(sha256(raw).hexdigest() == expected_digest.lower(), "Table SHA-256 differs")
+    return io.StringIO(raw.decode("utf-8-sig"), newline="")
+
+
+def cell_review_queue(path, expected_digest=None):
+    with open_table(path, expected_digest) as stream:
         rows = (row for row in csv.reader(stream, strict=True) if row)
         header = next(rows, [])
         check(len(header) >= 2, "Expected an entity column and at least one series")
@@ -43,8 +53,8 @@ def cell_review_queue(path):
     return dict(table=path.name, header=header, widthIssues=width_issues, cells=cells)
 
 
-def read_entity_row(path, entity, data_row=None):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+def read_entity_row(path, entity, data_row=None, expected_digest=None):
+    with open_table(path, expected_digest) as stream:
         rows = (row for row in csv.reader(stream, strict=True) if row)
         header = next(rows, [])
         check(len(header) >= 2, "Expected an entity column and at least one series")
@@ -77,16 +87,23 @@ scope.add_argument("--read-row", nargs=2, metavar=("TABLE.csv", "ENTITY"),
                    help="Return the unique exact entity row with ordered headers and original cell strings, offline.")
 parser.add_argument("--at-data-row", type=int, metavar="N",
                     help="Select the one-based nonempty data record and verify its first column matches ENTITY.")
+parser.add_argument("--expect-table-sha256", metavar="HEX",
+                    help="Verify the original CSV bytes before reading a row or listing cells for review.")
 args = parser.parse_args()
+if args.expect_table_sha256 is not None:
+    if not (args.read_row or args.cell_review_queue):
+        parser.error("--expect-table-sha256 requires --read-row or --cell-review-queue")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_table_sha256):
+        parser.error("Expected a 64-digit hexadecimal table SHA-256")
 if args.at_data_row is not None and (not args.read_row or args.at_data_row < 1):
     parser.error("--at-data-row requires --read-row and a positive row number")
 if args.cell_review_queue is not None or args.read_row:
     try:
         if args.read_row:
             filename, entity = args.read_row
-            report = read_entity_row(Path(filename), entity, args.at_data_row)
+            report = read_entity_row(Path(filename), entity, args.at_data_row, args.expect_table_sha256)
         else:
-            report = cell_review_queue(args.cell_review_queue)
+            report = cell_review_queue(args.cell_review_queue, args.expect_table_sha256)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, separators=(",", ":")))
