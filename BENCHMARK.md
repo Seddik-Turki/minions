@@ -91509,3 +91509,5 @@ for budget in (10, 25, 50, 100, sum(weights.values())):
         100: (195, 203, 218, 218), 178: (253, 253, 253, 253),
     }[budget]
 ```
+
+Export an attachment-limited queue with `python bench/plan-shared-images.py roster.json --pending-after completed.json --retry-image-budget 100`. The budget applies across all selected packets; `--max-images` still sets the individual packet limit. The budgeted queue ranks affordable packets by their immediate question completions per image and may leave unused capacity if no pending packet fits. Zero returns an empty list.

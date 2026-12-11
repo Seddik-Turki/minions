@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 import hashlib
 import heapq
+from fractions import Fraction
 import json
 import re
 import sys
@@ -63,15 +64,17 @@ def changes(previous, current):
     return result
 
 
-def pending_order(packets, completed, prioritize):
+def pending_order(packets, completed, prioritize, image_budget=None):
     digests = []
     questions = []
+    costs = []
     for packet in packets:
         digest = hashlib.sha256(packet_body(packet)).hexdigest()
         if digest not in completed:
             digests.append(digest)
+            costs.append(len(packet["images"]))
             questions.append([(packet["paper"], q) for q, _ in packet["questions"]])
-    if not prioritize:
+    if not prioritize and image_budget is None:
         return digests
 
     needed = defaultdict(set)
@@ -79,13 +82,20 @@ def pending_order(packets, completed, prioritize):
         for key in keys:
             needed[key].add(i)
     gains = [sum(len(needed[key]) == 1 for key in keys) for keys in questions]
-    queue = [(-gain, i) for i, gain in enumerate(gains)]
+    def priority(i):
+        return -gains[i] if image_budget is None else Fraction(-gains[i], costs[i])
+
+    queue = [(priority(i), i) for i in range(len(gains))]
     heapq.heapify(queue)
     ordered = []
     while queue:
-        negative_gain, i = heapq.heappop(queue)
-        if -negative_gain != gains[i]:
+        score, i = heapq.heappop(queue)
+        if score != priority(i):
             continue
+        if image_budget is not None:
+            if costs[i] > image_budget:
+                continue
+            image_budget -= costs[i]
         ordered.append(digests[i])
         for key in questions[i]:
             remaining = needed[key]
@@ -93,7 +103,7 @@ def pending_order(packets, completed, prioritize):
             if len(remaining) == 1:
                 last = next(iter(remaining))
                 gains[last] += 1
-                heapq.heappush(queue, (-gains[last], last))
+                heapq.heappush(queue, (priority(last), last))
     return ordered
 
 
@@ -105,6 +115,8 @@ if __name__ == "__main__":
                         help="Image limit used for the previous roster (defaults to --max-images)")
     parser.add_argument("--finish-questions-first", action="store_true",
                         help="With --pending-after, prioritize packets completing the most questions")
+    parser.add_argument("--retry-image-budget", type=int, metavar="COUNT",
+                        help="With --pending-after, maximize immediate question completions per image within this allowance")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
@@ -114,6 +126,8 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.retry_image_budget is not None and (args.retry_image_budget < 0 or args.pending_after is None):
+        parser.error("--retry-image-budget requires --pending-after and a nonnegative count")
     if args.finish_questions_first and args.pending_after is None:
         parser.error("--finish-questions-first requires --pending-after")
     if args.previous_max_images is not None and args.changed_since is None:
@@ -131,7 +145,7 @@ if __name__ == "__main__":
                     isinstance(entry, str) and re.fullmatch(r"[0-9a-fA-F]{64}", entry) for entry in entries):
                 raise ValueError("Expected a JSON array of completed packet SHA-256 strings")
             completed = {entry.lower() for entry in entries}
-            print(json.dumps(pending_order(packets, completed, args.finish_questions_first), separators=(",", ":")))
+            print(json.dumps(pending_order(packets, completed, args.finish_questions_first, args.retry_image_budget), separators=(",", ":")))
         elif args.list_packet_digests or args.packet_sha256 is not None:
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):

@@ -101,3 +101,14 @@ class SharedImageTests(unittest.TestCase):
         self.assertEqual(order(packets, {ids[1]}, True), [ids[2], ids[0]])
         self.assertEqual(order(packets, {ids[1], ids[2]}, True), ids[:1])
         self.assertEqual(order(packets, set(), False), ids)
+
+    def test_image_budget_skips_oversize_and_prioritizes_by_cost(self):
+        import hashlib
+        module = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))
+        packets = plan([["A", "big", ["x", "y", "z"]], ["B", "small", ["x"]]], 3)
+        ids = [hashlib.sha256(module["packet_body"](p)).hexdigest() for p in packets]
+        order = module["pending_order"]
+        self.assertEqual(order(packets, set(), False, 0), [])
+        self.assertEqual(order(packets, set(), False, 3), [ids[1]])
+        self.assertEqual(order(packets, set(), False, 4), ids[::-1])
+        self.assertEqual(order(packets, {ids[1]}, False, 3), ids[:1])
