@@ -92493,3 +92493,55 @@ python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 3 
 ```
 
 Each dispatch includes its one-based worker number and provider name. Use the same name for workers that share a provider. The guarantee covers the loss of any one declared provider and assumes the remaining workers complete their assignments.
+
+#### How many chart dispatches can wait until a provider actually fails?
+
+A coordinator can send each ChartQA packet once, retain the roster and retry a missing packet on the surviving provider. With one chart per packet and at most three questions per chart, the 2,500 questions require 1,536 initial dispatches. The table counts every initial dispatch, including calls that return nothing. The outage removes every reply from the failed provider. The survivor completes both its original assignments and the retries.
+
+| Policy | Healthy dispatches | Dispatches with one provider down | Most questions waiting for retry |
+| --- | ---: | ---: | ---: |
+| Send every packet to both providers immediately | 3,072 | 3,072 | 0 |
+| Alternate primary providers in roster order | 1,536 | 2,304 | 1,258 |
+| Balance packet and question counts before dispatch | 1,536 | 2,304 | 1,250 |
+
+With two providers, one must own at least 768 of the 1,536 primary packets and one must own at least 1,250 of the 2,500 questions. The balanced assignment attains both lower bounds in the same run. It saves 768 dispatches even under a full outage, at the cost of a second request round for half the questions. This replay measures dispatches and coverage. Choosing a policy for a live service also depends on timeout latency, survivor capacity and whether a late reply can be matched to its original assignment.
+
+Continue the pinned ChartQA replay above with its `rows` roster. The coverage check compares paper, question and chart filename after each simulated outage.
+
+```python
+import runpy
+pack = runpy.run_path("bench/plan-shared-images.py")["plan"]
+jobs = pack(rows, 1, 3)
+truth = {(p, q, imgs[0]) for p, q, imgs in rows}
+def members(packet):
+    return {(packet["paper"], q, packet["images"][0]) for q, _ in packet["questions"]}
+def recover(owners):
+    stats = []
+    for failed in (0, 1):
+        done = set()
+        pending = []
+        for packet, owner in zip(jobs, owners, strict=True):
+            if owner == failed:
+                pending.append(packet)
+            else:
+                done.update(members(packet))
+        assert len(done) + sum(len(p["questions"]) for p in pending) == len(truth)
+        lost = len(truth - done)
+        for packet in pending:
+            done.update(members(packet))
+        assert done == truth
+        stats.append((len(pending), lost, len(jobs) + len(pending)))
+    return stats
+owners = [i % 2 for i in range(len(jobs))]
+assert recover(owners) == [(768, 1258, 2304), (768, 1242, 2304)]
+# Pair equal-count slots, then give the larger job to the lighter provider.
+order = sorted(range(len(jobs)), key=lambda i: -len(jobs[i]["questions"]))
+loads = [0, 0]
+for start in range(0, len(order), 2):
+    first = min(range(2), key=loads.__getitem__)
+    for offset, i in enumerate(order[start:start + 2]):
+        owner = (first + offset) % 2
+        owners[i] = owner
+        loads[owner] += len(jobs[i]["questions"])
+assert recover(owners) == [(768, 1250, 2304)] * 2
+```
