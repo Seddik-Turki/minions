@@ -98493,3 +98493,57 @@ assert repair == dict(boundaries=1035,repairs=987,missing=3264,full=871348,warm=
 Two fresh Cerebras GPT-OSS-120B delegations read a synthetic migration note with the same two questions. In both notes line 3 explicitly renames a configuration key and line 6 permits mixed worker versions during rollout. The first note ends without describing what a single loader does with both keys. The worker cited line 3 for the rename and answered that coexistence was unknown. For the second trial we appended one sentence saying the loader rejects both keys together. The worker kept the rename answer and cited line 8 for the rejection.
 
 Both answers passed manual comparison with the complete notes. The first answer's “insufficient evidence” marker supplies no source coordinate; the absence judgment required inspecting all seven lines. The first attempt used 544 input and 272 output tokens; the second used 568 and 365. Each used two requests and called read_file. These two synthetic cases exercise the guide's grouped-question example. They establish neither a general accuracy rate nor token savings. The tasks, source text, exact answers, and usage are in `bench/receipts/migration-key-coexistence.json`.
+
+### Can a low passage-retrieval score justify marking a question unanswerable?
+
+The only question with a zero top passage score in the 1,451-question QASPER test split was unanimously marked answerable. In paper `1810.12897`, the question asks “What were the baselines?” The word `the` occurs in all 25 nonblank body paragraphs and has zero weight. The other three query words occur in none. Both annotators supplied an answer, including a GloVe-based baseline. A literal retrieval score can miss terminology the source expresses differently.
+
+| Question group | All annotations answerable | Mixed | All annotations unanswerable |
+|---|---:|---:|---:|
+| All questions | 1,208 | 164 | 79 |
+| Top two passage scores tied | 258 | 35 | 18 |
+| Lowest 100 top scores | 69 | 19 | 12 |
+| Highest 100 top scores | 85 | 11 | 4 |
+
+Automatically abstaining on the lowest 100 scores would agree with unanimous unanswerability in 12 cases and contradict unanimous answerability in 69. Conversely, four of the highest-scoring questions were unanimously unanswerable. Use weak or tied retrieval as a reason to try another search or request a review. Even strong overlap requires checking that the passage supports the specific answer.
+
+Run with the pinned archive. The group labels count questions; a question with one annotation takes that annotation's label. The score uses the same per-paper inverse paragraph frequency as the ranked packet. The lowest-100 ordering uses top score, then the top-two gap and source IDs; the highest-100 ordering uses descending top score and source IDs. These are descriptive comparisons on the test split.
+
+```python
+import hashlib, json, re, sys, tarfile
+from collections import Counter
+from math import log
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
+def terms(text):
+    return set(re.findall(r"[a-z0-9]+",text.lower()))
+rows = []
+for pid,paper in papers.items():
+    vocab = [terms(t) for s in paper["full_text"] for t in s["paragraphs"] if t.strip()]
+    df = Counter(w for group in vocab for w in group)
+    for q in paper["qas"]:
+        query = sorted(terms(q["question"]))
+        weights = {w:log((len(vocab)+1)/(df[w]+1)) for w in query}
+        scores = sorted((sum(weights[w] for w in query if w in group) for group in vocab),reverse=True)
+        top,second = (scores+[0,0])[:2]
+        flags = {a["answer"]["unanswerable"] for a in q["answers"]}
+        state = {(False,):"answerable",(True,):"unanswerable",(False,True):"mixed"}[tuple(sorted(flags))]
+        rows.append((top,top-second,pid,q["question_id"],state))
+def tally(rows):
+    return dict(Counter(r[-1] for r in rows))
+print("all",tally(rows))
+print("zero",tally([r for r in rows if r[0]==0]))
+print("tied",tally([r for r in rows if r[1]==0]))
+for group in (sorted(rows)[:100],sorted(rows, key=lambda r:(-r[0],r[2],r[3]))[:100]):
+    print("hundred",tally(group))
+
+assert len(rows)==1451
+assert tally([r for r in rows if r[0]==0]) == {"answerable":1}
+assert tally([r for r in rows if r[1]==0]) == dict(answerable=258,mixed=35,unanswerable=18)
+assert tally(sorted(rows)[:100]) == dict(answerable=69,mixed=19,unanswerable=12)
+assert tally(sorted(rows,key=lambda r:(-r[0],r[2],r[3]))[:100]) == dict(answerable=85,mixed=11,unanswerable=4)
+```
