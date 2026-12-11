@@ -92033,3 +92033,68 @@ assert b.isoformat(timespec="milliseconds") == "2024-11-03T01:23:05.669-05:00"
 assert a.replace(tzinfo=None).isoformat() == b.replace(tzinfo=None).isoformat()
 assert not any(datetime.fromisoformat(row["time"].replace("Z", "+00:00")) == late for row in rows)
 ```
+
+#### Can a weekly worker learn a longer lookback from its own replies?
+
+Start the USGS weekly refresh with a 90-day occurrence-date window. After each week, increase the next window to the greatest inclusive age of any event the workers found, keeping the previous window as a floor. With ordinary replies alone the window stays at 90 days by construction: every returned event already passed that cutoff. The coordinator missed 264 of 6,397 saved updates without receiving a signal to expand.
+
+A periodic audit contacts every eligible occurrence-date worker for that week's updates. An audit can reveal older events and change future searches. It does not revisit earlier missed weeks. The table schedules audits from the first update Sunday, counts calendar weeks even across gaps, and charges reads only for the 115 weeks with saved updates, as in the fixed-window replay. A read is one contacted date worker, including empty replies.
+
+| Audit interval | Audited weeks | Worker reads | Saved updates missed | Complete weeks | Final lookback days |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No audits | 0 | 3,856 | 264 | 21 | 90 |
+| Every 13 weeks | 8 | 19,549 | 103 | 56 | 722 |
+| Every 8 weeks | 14 | 24,231 | 126 | 67 | 1,001 |
+| Every 4 weeks | 27 | 28,769 | 56 | 83 | 1,001 |
+| Every 2 weeks | 57 | 31,827 | 21 | 96 | 1,001 |
+| Every week | 115 | 36,486 | 0 | 115 | 1,057 |
+
+The eight-week schedule missed more records than the 13-week schedule at this starting point. Moving the audit across all possible starting weeks gives 46–126 misses for eight-week intervals and 65–172 for 13-week intervals. Even an idealized coordinator told the true maximum age after *every* week still missed 31 records in its forward searches. Only use that last comparison when historical complete feedback is actually available. The snapshot contains one saved version per ID and cannot establish when intervening revisions first became visible.
+
+Pass the pinned USGS CSV path as the first argument.
+
+```python
+import csv, hashlib, io, sys
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+def day(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc).date()
+
+weeks = defaultdict(list)
+dates = set()
+for row in csv.DictReader(io.StringIO(raw.decode())):
+    event, update = day(row["time"]), day(row["updated"])
+    end = update + timedelta(days=6-update.weekday())
+    weeks[end].append((event, row["id"]))
+    dates.add(event)
+assert len({i for rows in weeks.values() for _, i in rows}) == 6397
+first = min(weeks)
+def replay(period=None, phase=0, *, full_feedback=False):
+    window = 90
+    reads = found = complete = audits = 0
+    for end, rows in sorted(weeks.items()):
+        week = (end-first).days // 7
+        audit = period is not None and week % period == phase
+        chosen = {d for d in dates if d <= end and (audit or (end-d).days < window)}
+        hits = [(d,i) for d,i in rows if d in chosen]
+        reads += len(chosen)
+        found += len(hits)
+        complete += len(hits) == len(rows)
+        audits += audit
+        feedback = rows if full_feedback else hits
+        window = max([window] + [(end-d).days+1 for d,_ in feedback])
+    return reads, found, 6397-found, complete, audits, window
+for label, result in [("observed", replay()), ("full feedback", replay(full_feedback=True))] + [
+        (str(n), replay(n)) for n in (13, 8, 4, 2, 1)]:
+    print(label, result)
+for n in (13, 8, 4, 2):
+    misses = [replay(n, phase)[2] for phase in range(n)]
+    print("phase range", n, min(misses), max(misses))
+assert replay() == (3856, 6133, 264, 21, 0, 90)
+assert replay(4) == (28769, 6341, 56, 83, 27, 1001)
+assert replay(1)[:4] == (36486, 6397, 0, 115)
+```
