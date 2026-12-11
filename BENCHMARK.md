@@ -93893,6 +93893,8 @@ assert budget(334)[0] == 683 and budget(335)[0] == 682
 
 #### When does asking two providers to check the same question reduce the outage budget?
 
+Run `python bench/size-review-sample.py 2500 --min-errors 25 --confidence 95 --worker-provider A --worker-provider B --total-reviews 600 --draw-from IDS.json`. The exact budget counts both copies of a replicated review. The report gives the distinct sample size, shared ID count, provider loads and randomized assignments. Add `--worker-cap` to enforce the same per-worker limit used in the preceding audit.
+
 The previous audit assigns each sampled question once. If reviews may be replicated across two providers, the minimum for the same 95% outage target falls from 682 review assignments to **562**. Draw 281 questions uniformly and give all 281 to both providers. With at least 25 fixed errors among 2,500 questions, either provider alone then has the original 95% detection probability. With 561 assignments at least one provider receives at most 280 questions, which cannot reach 95% even as a standalone sample. This lower bound assumes the same uniform design and accurate recognition on every returned review. It applies even if a provider is chosen for removal after seeing the findings.
 
 A coordinator wanting more distinct coverage can vary how much the two samples overlap. Shuffle the roster once and assign positions to three sets of predetermined sizes: shared, A only and B only. The table maximizes distinct questions at each exact review budget while retaining the outage target.

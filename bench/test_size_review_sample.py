@@ -10,6 +10,23 @@ minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_two_provider_overlap_and_unique_ids_within_each_provider(self):
+        plan = sampler["two_provider_overlap"]
+        for total, shared in [(562, 281), (600, 276), (681, 26), (682, 0)]:
+            shares, overlap = plan(2500, 25, 95, total, [2500, 2500])
+            self.assertEqual((sum(shares), overlap), (total, shared))
+        with self.assertRaises(ValueError):
+            plan(2500, 25, 95, 561, [2500, 2500])
+        shares, overlap = plan(5, 1, 100, 10, [5, 5])
+        self.assertEqual((shares, overlap), ([5, 5], 5))
+        result = sampler["draw_ids"](b'["a","b","c","d","e"]', 5, 5,
+                                     slots={"A":[1,3], "B":[2]}, shares=[4,3], overlap=2)
+        pools = [[i for row in result["assignments"] if row["provider"] == p for i in row["ids"]]
+                 for p in ("A", "B")]
+        self.assertEqual([len(set(p)) for p in pools], [4, 3])
+        self.assertEqual(len(set(pools[0]).intersection(pools[1])), 2)
+        self.assertCountEqual(set(pools[0]).union(pools[1]), result["selectedIds"])
+
     def test_capped_provider_optima(self):
         for cap, want in [(282, 922), (300, 720), (334, 683), (335, 682), (341, 682)]:
             self.assertEqual(minimum_checks(2500, 25, 95, workers=2, caps=[3*cap, cap]), want)

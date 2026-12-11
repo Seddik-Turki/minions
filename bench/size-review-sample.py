@@ -29,11 +29,40 @@ def capped_shares(draws, caps):
     return shares
 
 
-def minimum_checks(population, errors, confidence, max_missing=0, workers=None, *, caps=None):
+def validate_target(population, errors, confidence):
     if not 1 <= errors <= population:
         raise ValueError("Expected 1 <= minimum errors <= population")
     if not 1 <= confidence <= 100:
         raise ValueError("Confidence must be an integer percentage from 1 to 100")
+
+
+def two_provider_overlap(population, errors, confidence, total, caps):
+    validate_target(population, errors, confidence)
+    if total < 1 or len(caps) != 2:
+        raise ValueError("A positive review budget and two providers are required")
+    shares = capped_shares(total, [min(population, cap) for cap in caps])
+    a, b = shares
+    placements = comb(population, errors)
+    miss_a_or_b = comb(population-a, errors) + comb(population-b, errors)
+
+    def sufficient(overlap):
+        missed = miss_a_or_b - comb(population-total+overlap, errors)
+        return 100 * missed <= (100-confidence) * placements
+
+    lo, hi = max(0, total-population), min(a, b)
+    if not sufficient(hi):
+        raise ValueError("Review budget cannot meet the target after one provider loss")
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if sufficient(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return shares, lo
+
+
+def minimum_checks(population, errors, confidence, max_missing=0, workers=None, *, caps=None):
+    validate_target(population, errors, confidence)
     if not 0 <= max_missing < errors:
         raise ValueError("Maximum missing reviews must be nonnegative and below the minimum error count")
     if workers is not None:
@@ -98,7 +127,7 @@ def provider_slots(names):
     return slots
 
 
-def draw_ids(raw, population, count, workers=None, *, slots=None, shares=None):
+def draw_ids(raw, population, count, workers=None, *, slots=None, shares=None, overlap=0):
     ids = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(ids, list) or len(ids) != population:
         raise ValueError("Expected one roster ID per population item")
@@ -115,6 +144,8 @@ def draw_ids(raw, population, count, workers=None, *, slots=None, shares=None):
             if shares is None:
                 share = positions[index::len(slots)]
             else:
+                if index == 1:
+                    start -= overlap
                 share = positions[start:start + shares[index]]
                 start += shares[index]
             for offset, worker in enumerate(members[:len(share)]):
@@ -144,6 +175,8 @@ if __name__ == "__main__":
                         help="draw distinct IDs uniformly from an ordered JSON array of strings")
     parser.add_argument("--worker-cap", type=int, metavar="ROWS",
                         help="maximum reviews per worker in a --worker-provider dispatch")
+    parser.add_argument("--total-reviews", type=int, metavar="COUNT",
+                        help="use exactly this many reviews across two providers, maximizing distinct IDs")
     args = parser.parse_args()
     try:
         slots = provider_slots(args.worker_provider) if args.worker_provider else None
@@ -153,8 +186,17 @@ if __name__ == "__main__":
             if not slots or args.worker_cap < 1:
                 raise ValueError("--worker-cap requires --worker-provider and a positive row limit")
             caps = [len(members) * args.worker_cap for members in slots.values()]
-        count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing,
-                               workers=groups, caps=caps)
+        shares = None
+        overlap = 0
+        if args.total_reviews is not None:
+            if not slots or len(slots) != 2:
+                raise ValueError("--total-reviews requires exactly two distinct --worker-provider names")
+            shares, overlap = two_provider_overlap(args.population, args.min_errors, args.confidence,
+                                                   args.total_reviews, caps or [args.population]*2)
+            count = args.total_reviews - overlap
+        else:
+            count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing,
+                                   workers=groups, caps=caps)
         report = dict(population=args.population, minimumErrors=args.min_errors,
                       confidencePercent=args.confidence, sampleSize=count)
         if args.max_missing:
@@ -163,13 +205,17 @@ if __name__ == "__main__":
             report["oneWorkerLossOf"] = args.one_worker_loss
         if slots:
             report["workerProviders"] = args.worker_provider
-        shares = None
         if caps is not None:
-            shares = capped_shares(count, caps)
-            report.update(workerCap=args.worker_cap, providerReviews=dict(zip(slots, shares)))
+            report["workerCap"] = args.worker_cap
+            if shares is None:
+                shares = capped_shares(count, caps)
+        if shares is not None:
+            report["providerReviews"] = dict(zip(slots, shares))
+        if args.total_reviews is not None:
+            report.update(totalReviews=args.total_reviews, sharedIdsCount=overlap)
         if args.draw_from is not None:
             report.update(draw_ids(args.draw_from.read_bytes(), args.population, count, args.one_worker_loss,
-                                   slots=slots, shares=shares))
+                                   slots=slots, shares=shares, overlap=overlap))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(report))
