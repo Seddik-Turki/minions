@@ -63,7 +63,7 @@ export async function discoverKilo(vision=false) {
   const excluded=new Set();
   for(const model of inventory) {
     if(!plainObject(model) || typeof model.id!=='string' || !openRouterFreeModelId.test(model.id)) continue;
-    if(!supportsTools(model) || !freeInference(model.pricing) ||
+    if(model.isFree!==true || !supportsTools(model) || !freeInference(model.pricing) ||
        Object.entries(model.pricing).some(([key,value])=>key!=='discount' && value==null) ||
        (vision && !modalityList(model.architecture?.input_modalities).includes('image'))) {
       excluded.add(model.id);
