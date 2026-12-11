@@ -7,6 +7,17 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_show_source_preserves_decorators_encoding_and_line_endings(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        excerpt = "@(\r\n    overload\r\n)\r\n@extra(a @ b)\r\ndef f(x: int) -> str: ...  # caf\xe9"
+        with TemporaryDirectory() as directory:
+            stub = Path(directory) / "demo.pyi"
+            stub.write_bytes(("# coding: latin-1\r\n" + excerpt).encode("latin-1"))
+            cmd = [sys.executable, str(tool), str(stub), str(stub), "f", "1", "--show-source"]
+            result = json.loads(subprocess.check_output(cmd))
+            expected = {"ordinal": 1, "line": 6, "startLine": 2, "endLine": 6, "source": excerpt}
+            self.assertEqual(result, {"name": "f", "before": expected, "matches": [expected]})
+
     def test_conditional_class_and_opposite_branches(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         decl = "        @overload\n        def f(self) -> str: ...\n"

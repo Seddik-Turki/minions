@@ -2,11 +2,35 @@
 import argparse
 import ast
 import json
+import io
+import re
+import tokenize
+from bisect import bisect_left
 from pathlib import Path
 
 
-def overloads(path, name, match_declaration=False, include_conditions=False):
-    tree = ast.parse(path.read_bytes(), filename=str(path))
+def source_lines_and_decorators(raw):
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+    text = raw.decode(encoding)
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text)
+    reader = io.StringIO(text, newline=None)
+    starts = []
+    at_start = True
+    for token in tokenize.generate_tokens(reader.readline):
+        if token.type == tokenize.NEWLINE:
+            at_start = True
+        elif token.type not in (tokenize.COMMENT, tokenize.NL, tokenize.INDENT, tokenize.DEDENT):
+            if at_start and token.string == "@":
+                starts.append(token.start[0])
+            at_start = False
+    return lines, starts
+
+
+def overloads(path, name, match_declaration=False, include_conditions=False, show_source=False):
+    raw = path.read_bytes()
+    tree = ast.parse(raw, filename=str(path))
+    if show_source:
+        lines, starts = source_lines_and_decorators(raw)
     parts = name.split(".")
     result = []
 
@@ -26,25 +50,30 @@ def overloads(path, name, match_declaration=False, include_conditions=False):
                     if match_declaration:
                         key += (type(node).__name__, tuple(map(ast.dump, node.decorator_list)),
                                 tuple(map(ast.dump, getattr(node, "type_params", ()))))
-                    result.append((key, node.lineno, guards))
+                    evidence = {"line": node.lineno}
+                    if show_source:
+                        first = starts[bisect_left(starts, node.lineno) - len(node.decorator_list)]
+                        evidence.update(startLine=first, endLine=node.end_lineno,
+                                        source="".join(lines[first - 1:node.end_lineno]))
+                    result.append((key, evidence, guards))
 
     walk(tree.body, parts, ())
     return result
 
 
-def locate(before, after, name, ordinal, match_declaration=False, include_conditions=False):
+def locate(before, after, name, ordinal, match_declaration=False, include_conditions=False, show_source=False):
     if not all(part.isidentifier() for part in name.split(".")):
         raise ValueError("Expected a dot-separated function or class method name")
-    old = overloads(before, name, match_declaration, include_conditions)
+    old = overloads(before, name, match_declaration, include_conditions, show_source)
     if not 1 <= ordinal <= len(old):
         raise ValueError(f"Earlier stub has {len(old)} overloads for {name}, requested {ordinal}")
-    key, line, conditions = old[ordinal - 1]
-    citation = {"ordinal": ordinal, "line": line}
+    key, evidence, conditions = old[ordinal - 1]
+    citation = {"ordinal": ordinal, **evidence}
     if include_conditions:
         citation["conditions"] = [{"test": test, "taken": taken} for test, taken in conditions]
-    current = overloads(after, name, match_declaration, include_conditions)
-    matches = [{"ordinal": i, "line": current_line}
-               for i, (current_key, current_line, guards) in enumerate(current, 1)
+    current = overloads(after, name, match_declaration, include_conditions, show_source)
+    matches = [{"ordinal": i, **current_evidence}
+               for i, (current_key, current_evidence, guards) in enumerate(current, 1)
                if current_key == key and guards == conditions]
     return {"name": name, "before": citation, "matches": matches}
 
@@ -59,9 +88,12 @@ def main():
                         help="also compare def/async def, ordered decorators and inline type parameters")
     parser.add_argument("--include-conditions", action="store_true",
                         help="count overloads across if/else branches in source order and require the same guards")
+    parser.add_argument("--show-source", action="store_true",
+                        help="include the original physical lines from the first decorator through the body")
     args = parser.parse_args()
     try:
-        result = locate(args.before, args.after, args.name, args.ordinal, args.match_declaration, args.include_conditions)
+        result = locate(args.before, args.after, args.name, args.ordinal, args.match_declaration,
+                        args.include_conditions, args.show_source)
     except (OSError, ValueError, SyntaxError) as error:
         parser.error(str(error))
     print(json.dumps(result))
