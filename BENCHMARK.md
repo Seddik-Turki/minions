@@ -55366,6 +55366,51 @@ assert [len(targets[12, p]) for p in ("win32", "darwin", "linux")] == [1956, 196
 assert (("_ctypes.pyi", "CFuncPtr", "__new__"), 181) in win ^ linux
 ```
 
+#### How many review targets cover every reachable overload location?
+
+A coordinator assigning one version/platform configuration per worker can cover all 2,255 source locations with **eight of the 21 targets**. Exhaustive enumeration gives a ceiling of 2,253 for seven targets. The best single target, Python 3.13 on macOS, leaves 267 locations unseen, including the older-Python branch of `_CField.__get__`. Pairing it with Python 3.8 on Windows covers 2,172.
+
+| Target budget | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Maximum distinct overload locations | 1,988 | 2,172 | 2,215 | 2,235 | 2,245 | 2,250 | 2,253 | 2,255 |
+
+There are 810 minimum-size plans. One uses Windows for Python 3.8 through 3.13, macOS for 3.13 and Linux for 3.14. Repeatedly selecting the target that adds the most uncovered locations also finishes in eight on this corpus, breaking ties in the preceding replay's target order. Coverage here means each declaration passes its written guards on at least one selected configuration. It does not establish equivalent behavior under all 21 environments.
+
+Continue the preceding target-selection replay:
+
+```python
+from itertools import combinations
+
+universe = sorted(set.union(*targets.values()))
+indices = {row: i for i, row in enumerate(universe)}
+masks = {t: sum(1 << indices[row] for row in rows) for t, rows in targets.items()}
+best = []
+for width in range(1, len(targets) + 1):
+    peak, plans = 0, []
+    for plan in combinations(targets, width):
+        covered = 0
+        for target in plan:
+            covered |= masks[target]
+        size = covered.bit_count()
+        if size > peak:
+            peak, plans = size, []
+        if size == peak:
+            plans.append(plan)
+    best.append(peak)
+    print(width, peak, len(plans), plans[0])
+    if peak == len(universe):
+        break
+covered, greedy = set(), []
+while covered != set(universe):
+    target = max(targets, key=lambda t: len(targets[t] - covered))
+    covered.update(targets[target])
+    greedy.append(target)
+print(greedy)
+assert best == [1988, 2172, 2215, 2235, 2245, 2250, 2253, 2255]
+assert len(plans) == 810 and len(greedy) == 8
+assert (("_ctypes.pyi", "_CField", "__get__"), 203) not in targets[13, "darwin"]
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
