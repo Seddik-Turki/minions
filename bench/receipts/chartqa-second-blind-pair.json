@@ -1,0 +1,102 @@
+{
+  "revision": "044eabfc306abfe9340c5741f0093aefc5973d06",
+  "source": "ChartQA Dataset/test/test_human.json",
+  "rows": [
+    350,
+    351,
+    12,
+    13,
+    22,
+    23
+  ],
+  "images": [
+    {
+      "filename": "04960398003706.png",
+      "sha256": "b073eb95ec30db62761c2907942fdc2cd95699bd80bf017665bb01d1c6241bf3"
+    },
+    {
+      "filename": "1366.png",
+      "sha256": "15408e7bd7e229e5d2db7f420b088bdc2e0ecea8b3bc41752e8eb64477316328"
+    },
+    {
+      "filename": "1392.png",
+      "sha256": "1eb228063631199e7d69a3a19423267dda2a94a0d84636e0d9c6c10d59f1fcff"
+    }
+  ],
+  "task": "Use the three numbered attachments in order. Return [question ID, answer string] pairs in one JSON array. Use numeric magnitudes alone in the displayed units. Attachment 1: Q350 Which country data is shown in the red line? Q351 Which country data is consistently above 1.5 kg? Attachment 2: Q12 What's the lefmost value of bar in China? Q13 What's the average of all the values in the green bars (round to one decimal)? Attachment 3: Q22 Find missing data of the sequence 24, _ ,32, 33, 42? Q23 What's the ratio of the lowest value of green bars and blue bars?",
+  "workers": [
+    {
+      "delegationId": "0c462fe4-ea04-455c-af9b-ddbee685fb55",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n[\n  [\"Q350\", \"Georgia\"],\n  [\"Q351\", \"Spain\"],\n  [\"Q12\", \"17%\"],\n  [\"Q13\", \"21.7\"],\n  [\"Q22\", \"71\"],\n  [\"Q23\", \"0.8\"]\n]\n```",
+      "attempts": [
+        {
+          "delegationId": "0c462fe4-ea04-455c-af9b-ddbee685fb55",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 1,
+          "inputTokens": 3468,
+          "outputTokens": 78,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "elapsedMs": 5280
+        }
+      ],
+      "turn": 1
+    },
+    {
+      "delegationId": "47aef7d1-8901-4202-a633-27d533455912",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "switched": false,
+      "answer": "[\n [\"Q350\", \"Georgia\"],\n [\"Q351\", \"Spain\"],\n [\"Q12\", \"17\"],\n [\"Q13\", \"21.7\"],\n [\"Q22\", \"25\"],\n [\"Q23\", \"0.8\"]\n]",
+      "attempts": [
+        {
+          "delegationId": "47aef7d1-8901-4202-a633-27d533455912",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "groq",
+          "route": "groq-vision",
+          "model": "qwen/qwen3.8-27b",
+          "requests": 1,
+          "inputTokens": 5102,
+          "outputTokens": 67,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "rateLimits": {
+            "observedAt": "2026-12-11T06:57:41.638Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 998,
+              "resetAt": "2026-12-11T07:00:34.438Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 1385,
+              "resetAt": "2026-12-11T06:58:31.250Z"
+            }
+          },
+          "elapsedMs": 2762
+        }
+      ],
+      "turn": 1
+    }
+  ]
+}

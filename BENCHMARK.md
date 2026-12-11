@@ -93077,3 +93077,44 @@ with tempfile.TemporaryDirectory() as tmp:
         assert attempt["usageComplete"] and attempt["requests"] == 1 and not worker["switched"]
         print(worker["served"]["model"], result["exact"], attempt["inputTokens"], attempt["outputTokens"])
 ```
+
+#### When two chart workers agree, which answers still need a source check?
+
+Use the three other public chart fixtures already staged in the project, with the two original human test questions on each. The host verified each PNG against the pinned upstream bytes and sent both routes the same images and prompt. This convenience sample is separate from the first six-question pilot. Gemini Flash Lite returned 2/6 exact strings (3,468 input and 78 output tokens). Groq Qwen 3.8 27B returned 3/6 (5,102 input and 67 output tokens). Each completed in one request. [Prompt, row IDs, image digests and live receipts](bench/receipts/chartqa-second-blind-pair.json)
+
+| Human test row | Gemini | Groq | Reference string | Source check |
+| --- | --- | --- | --- | --- |
+| 350 and 351 | Georgia, Spain | Georgia, Spain | Georgia, Spain | Both match |
+| 12 | 17% | 17 | 17 | Both report the displayed magnitude. The prompt requires a bare number. |
+| 13 | 21.7 | 21.7 | 21.6 | Green bars read 29, 19 and 17. Their mean is 65/3, which rounds to 21.7. |
+| 22 | 71 | 25 | 29 | The blue series in display order is 24, 29, 32, 33, 42. Both miss the requested entry. |
+| 23 | 0.8 | 0.8 | 1.216666667 | Taking minimum green divided by minimum blue gives 58/24, approximately 2.417. Neither submitted value nor the reference matches this reading. |
+
+The workers agreed exactly on four answers. Two matched the reference, one correctly computed the displayed mean despite disagreeing with the reference, and one gave a ratio unsupported by the displayed minima. A coordinator reviewing only disagreements would miss the ratio. For arithmetic tasks, ask workers for the operands and their series, then calculate locally. Preserve the exact-label score separately from the source-based judgment. [Mean chart](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/1366.png) · [Ratio chart](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/1392.png)
+
+```python
+import hashlib, json, re
+from pathlib import Path
+from urllib.request import urlopen
+
+study = json.loads(Path("bench/receipts/chartqa-second-blind-pair.json").read_text("utf-8"))
+base = f"https://raw.githubusercontent.com/vis-nlp/ChartQA/{study['revision']}/ChartQA%20Dataset/test/"
+with urlopen(base + "test_human.json", timeout=60) as response:
+    rows = json.load(response)
+for image in study["images"]:
+    with urlopen(base + "png/" + image["filename"], timeout=60) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == image["sha256"]
+ids = study["rows"]
+truth = {"Q"+str(i):rows[i]["label"] for i in ids}
+assert [rows[i]["imgname"] for i in ids] == [img["filename"] for img in study["images"] for _ in range(2)]
+answers = []
+for worker in study["workers"]:
+    text = worker["answer"].strip()
+    fence = re.fullmatch(r"```json\s*([\s\S]*?)\s*```", text)
+    pairs = json.loads(fence[1] if fence else text)
+    answer = dict(pairs)
+    assert len(pairs) == len(answer) and answer.keys() == truth.keys()
+    answers.append(answer)
+assert [sum(a[k] == v for k,v in truth.items()) for a in answers] == [2,3]
+assert {k for k in truth if answers[0][k] == answers[1][k]} == {"Q350","Q351","Q13","Q23"}
+```
