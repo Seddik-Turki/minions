@@ -103081,3 +103081,69 @@ print(len(recovered), cost)
 assert len(recovered) == 29 and cost == {"sum replies":470, "row visits":386899,
                                         "sum reply bytes":2228, "max split depth":12}
 ```
+
+## Is it cheaper to send a position-weighted sum immediately or wait for a singleton?
+
+When a range contains exactly one one-day clock error, its position can be recovered without another binary search. Multiply each delay by its one-based position in the airline-month roster, ordered by source ID. Subtract the coordinator's weighted clock estimate from the worker's weighted sum and divide by 1,440. The result is the position of the exceptional flight. With several exceptions the result is the sum of their positions, so the replay splits those ranges further.
+
+| Worker reply policy | Replies | Reply bytes | Source row visits |
+| --- | ---: | ---: | ---: |
+| Ordinary sums, split until positions are known | 470 | 2,228 | 386,899 |
+| Request the weighted sum only for unresolved singleton ranges | 249 | 1,407 | 386,978 |
+| Send ordinary and weighted sums together on every request | 220 | 3,344 | 350,818 |
+
+All three policies located the same 29 exceptions among 328,521 recorded departures. Waiting for a singleton saved **821 reply bytes** versus ordinary sums and cost 79 additional source row visits. Sending both sums together required 29 fewer replies than waiting, but more than doubled reply bytes. The coordinator infers the right half's sums by subtraction, so workers must keep the original roster positions when answering a subrange. Costs assume one pass per requested range, a final LF per compact JSON body, and an independently trusted correction of either zero or one day. They exclude requests and transport framing.
+
+Continue the departure-clock replay with its `groups` roster.
+
+```python
+import json
+
+def locate_errors(roster, paired, costs):
+    def query(lo, hi, powers):
+        actual = [0] * len(powers)
+        expected = actual.copy()
+        for j in range(lo, hi):
+            _, delay, clock = roster[j]
+            for index, power in enumerate(powers):
+                weight = (j+1)**power
+                actual[index] += weight*delay
+                expected[index] += weight*clock
+        body = actual if len(actual) > 1 else actual[0]
+        costs["bytes"] += len(json.dumps(body, separators=(",", ":")).encode("ascii")) + 1
+        costs["visits"] += hi-lo
+        costs["replies"] += 1
+        assert all((a-e) % 1440 == 0 for a,e in zip(actual, expected))
+        return [(a-e)//1440 for a,e in zip(actual, expected)]
+
+    def inspect(lo, hi, count, position_sum=None):
+        if count == 0:
+            return set()
+        if count == hi-lo:
+            return set(range(lo, hi))
+        if count == 1:
+            if position_sum is None:
+                position_sum, = query(lo, hi, (1,))
+            assert lo < position_sum <= hi
+            return {position_sum-1}
+        mid = (lo+hi)//2
+        if paired:
+            left, positions = query(lo, mid, (0,1))
+            return inspect(lo, mid, left, positions) | inspect(mid, hi, count-left, position_sum-positions)
+        left, = query(lo, mid, (0,))
+        return inspect(lo, mid, left) | inspect(mid, hi, count-left)
+
+    root = query(0, len(roster), (0,1) if paired else (0,))
+    return inspect(0, len(roster), *root)
+
+for paired in (False, True):
+    costs = Counter()
+    for group in groups.values():
+        roster = sorted(group)
+        assert all(delay-clock in (0,1440) for _,delay,clock in roster)
+        found = locate_errors(roster, paired, costs)
+        assert found == {j for j, (_,delay,clock) in enumerate(roster) if delay != clock}
+    print(paired, costs)
+    expected_cost = (220, 3344, 350818) if paired else (249, 1407, 386978)
+    assert (costs["replies"], costs["bytes"], costs["visits"]) == expected_cost
+```
