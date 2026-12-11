@@ -987,7 +987,8 @@ def corroborated_review_packet(paper_id, paper, question_ids=None):
     return encode_review_rows(paper_id, corroborated_review_rows(paper_id, paper, question_ids))
 
 
-def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None, include_digest=False):
+def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None, include_digest=False,
+                       include_question_digests=False):
     """Minimize packet count, then aggregate measured size, preserving question order."""
     if byte_limit is not None and not tokens:
         raise ValueError("A secondary byte limit requires token planning")
@@ -1039,6 +1040,11 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None, in
             plan[-1]["bytes"] = byte_sizes[start, end]
         if include_digest:
             plan[-1]["packetSha256"] = hashlib.sha256(encode_review_rows(paper_id, rows[start:end])).hexdigest()
+        if include_question_digests:
+            plan[-1]["questionSha256"] = {
+                row[0]: hashlib.sha256(encode_review_rows(paper_id, [row])).hexdigest()
+                for row in rows[start:end]
+            }
         end = start
     return plan[::-1]
 
@@ -2466,6 +2472,8 @@ if __name__ == "__main__":
                         help="classify a citation within the selected --batch-packet; repeat for an ordered list of results")
     parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
     parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
+    parser.add_argument("--question-sha256", action="store_true",
+                        help="include each question's single-question export digest in a review split plan")
     parser.add_argument("--packet-sha256", action="store_true",
                         help="include SHA-256 of each assigned batch's exported JSON bytes including the final LF")
     parser.add_argument("--previous-batch-json-byte-limit", type=int, metavar="BYTES",
@@ -2713,6 +2721,8 @@ if __name__ == "__main__":
             parser.error("--previous-batch-json-byte-limit must be nonnegative")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
+    if args.question_sha256 and split_cap is None:
+        parser.error("--question-sha256 requires a review split plan")
     if args.packet_sha256 and args.batch_json_byte_limit is None and split_cap is None:
         parser.error("--packet-sha256 requires --batch-json-byte-limit or a review split plan")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
@@ -2791,7 +2801,8 @@ if __name__ == "__main__":
             if split_cap is not None:
                 rows = corroborated_review_rows(pid, papers[pid], args.review_question)
                 print(json.dumps(plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None,
-                                                   byte_limit=args.max_reply_bytes, include_digest=args.packet_sha256)))
+                                                   byte_limit=args.max_reply_bytes, include_digest=args.packet_sha256,
+                                                   include_question_digests=args.question_sha256)))
                 sys.exit(0)
             packet = corroborated_review_packet(pid, papers[pid], args.review_question)
         except (OSError, subprocess.CalledProcessError) as error:

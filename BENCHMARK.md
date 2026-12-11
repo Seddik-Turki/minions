@@ -100525,3 +100525,5 @@ for cap in (2048, 4096, 8192):
                 8192: (1002, 18, 16, 18953, 50232)}
     assert tuple(totals[k] for k in ("questions", "changed", "requests", "rowBytes", "wholeBytes")) == expected[cap]
 ```
+
+Add `--question-sha256` to a byte- or token-limited review split plan to get a `questionSha256` mapping in each group. Each value hashes the exact single-question export including the paper ID and final LF. To verify a saved assignment, export with `--review-question ID --expected-packet-sha256 HEX`. For paper `2003.07459`, the 4,096-byte plan uses two groups and the 8,192-byte plan uses one. Both plans give the same seven single-question digests. Include the review instructions and grading criteria in the coordinator's result-cache key when they can change.

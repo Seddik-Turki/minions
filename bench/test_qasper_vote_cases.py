@@ -64,6 +64,14 @@ class RankedHandoffTest(unittest.TestCase):
         self.assertEqual([g["packetSha256"] for g in pinned],
                          [hashlib.sha256(encode("p", group)).hexdigest() for group in (rows[:1], rows[1:])])
         self.assertEqual(plan("p", [], cap), [])
+        def question_digests(items, limit):
+            return {q: digest for g in plan("p", items, limit, include_question_digests=True)
+                    for q, digest in g["questionSha256"].items()}
+        singles = {row[0]: hashlib.sha256(encode("p", [row])).hexdigest() for row in rows}
+        self.assertEqual(question_digests(rows, cap), singles)
+        self.assertEqual(question_digests(rows, 10000), singles)
+        changed = question_digests([rows[0], ["2", "?", [a]], rows[2]], 10000)
+        self.assertEqual([q for q in singles if changed[q] != singles[q]], ["2"])
         with self.assertRaisesRegex(ValueError, "Question 1 requires"):
             plan("p", rows, expected[0]["bytes"] - 1)
 
