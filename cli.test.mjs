@@ -2515,6 +2515,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['groq','gemini']);
     for (const provider of onboarding.keyProviders) {
       assert.ok(provider.signup.startsWith('https://'));
+      assert.deepEqual(provider.resume,{command:process.execPath,cwd:home,
+        args:[bin,'connect',provider.id,'--workspace',home,'--host','codex','--fallback','FreeOnly']});
       assert.deepEqual(provider.privateEntry,{command:process.execPath,cwd:home,args:[bin,'keys','set',provider.id]});
     }
     for (const mode of ['opencode','openrouter','local']) {
@@ -2525,7 +2527,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(Object.keys(commands(off)), ['openrouter','local']);
     const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
     assert.ok(missing.stderr.includes(groqSignup));
-    assert.match(missing.stderr,/enter the key privately.*keys set groq.*repeat your original connect command/s);
+    assert.match(missing.stderr,/enter the key privately.*keys set groq.*resume command/s);
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
       await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
     const doctorMissing=cli(base,'doctor');
@@ -3471,4 +3473,42 @@ test('misplaced Kilo probe selector cannot dispatch an OpenRouter probe',()=>{
   assert.match(result.stderr,/Usage: free-sidekick probe/);
   const workspace=spawnSync(process.execPath,['--import',guard,bin,'probe','unconfigured-test-route','--workspace','kilo'],{env,encoding:'utf8'});
   assert.doesNotMatch(workspace.stderr,/Usage: free-sidekick probe/);
+});
+
+test('guided key-provider connect reads the marker only through the chosen provider', async t => {
+  const root=await mkdtemp(path.join(tmpdir(),'minions-keyed-connect-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const stub=path.join(root,'fetch.mjs');
+  const log=path.join(root,'requests.jsonl');
+  await writeFile(stub,`import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async(url,options)=>{
+      appendFileSync(process.env.REQUEST_LOG,JSON.stringify(String(url))+'\\n');
+      if(process.env.REJECT_PROBE) return new Response('{}',{status:401});
+      const body=JSON.parse(options.body);
+      const read=body.messages.find(m=>m.role==='tool');
+      const marker=read?.content.match(/Worker verification code: ([a-f0-9-]+)/)?.[1];
+      const message=read ? {role:'assistant',content:marker}
+        : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+      return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}]});
+    };`);
+  const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+  for(const [provider,reject] of [['groq',false],['gemini',false],['gemini',true]]) {
+    const project=await mkdtemp(path.join(root,'project-'));
+    await writeFile(log,'');
+    const run=spawnSync(process.execPath,[bin,'connect',provider,'--workspace',project,'--host','claude','--fallback','FreeOnly'],{
+      cwd:project,encoding:'utf8',timeout:20000,env:{...env,HOME:project,USERPROFILE:project,
+        APPDATA:project,LOCALAPPDATA:project,XDG_CONFIG_HOME:project,SIDEKICK_MEMORY:path.join(project,'history'),
+        SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
+        NODE_OPTIONS:'--import='+pathToFileURL(stub).href}});
+    assert.equal(run.status,reject?1:0,run.stderr);
+    const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>JSON.parse(s));
+    assert.ok(urls.length>=2);
+    assert.deepEqual([...new Set(urls)],[providers.find(p=>p.id===provider).url]);
+    assert.equal(existsSync(path.join(project,'.mcp.json')),!reject);
+    if(!reject){
+      const receipt=JSON.parse(run.stdout.slice(run.stdout.indexOf('{\n  "verified"')));
+      assert.equal(receipt.worker.provider,provider);
+      assert.deepEqual(receipt.registeredHosts,['claude']);
+    }
+  }
 });

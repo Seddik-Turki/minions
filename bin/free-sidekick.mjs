@@ -349,10 +349,10 @@ function loadWorkspaceEnvironment(options) {
   return workspace;
 }
 
-async function prepareEnvironment(options, {openCodeOnly = false, keyIds} = {}) {
+async function prepareEnvironment(options, {openCodeOnly = false, directKeyOnly = false, keyIds} = {}) {
   const workspace = loadWorkspaceEnvironment(options);
-  if (openCodeOnly) {
-    // A pinned OpenCode CLI probe uses neither Ollama nor the gateway. Clear both after
+  if (openCodeOnly || directKeyOnly) {
+    // Pinned CLI and direct API probes use neither local runtimes nor the gateway. Clear both after
     // settings load so the worker module and gateway discovery make no network calls.
     for (const id of localRuntimeIds) process.env[localRuntimes[id].modelEnv] = '';
     delete process.env.FREELLMAPI_URL;
@@ -962,7 +962,7 @@ First run:
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode|groq|gemini] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1652,22 +1652,24 @@ else switch (command) {
   case 'connect': {
     installOptions(options);
     const mode=options._[0]??'auto';
-    if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
+    const keyed = mode==='groq' || mode==='gemini';
+    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|groq|gemini] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     loadEnvFile();loadSettings();
     const openRouterKeyFromConfig=Boolean(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
     // OpenCode's free routes need no saved provider keys.
-    const keyProblems=opencode ? {} : loadSavedKeys(mode==='openrouter'?['openrouter']:undefined,foregroundKeyReadMs);
+    const keyProblems=opencode ? {} : loadSavedKeys(mode==='openrouter' || keyed ? [mode] : undefined,foregroundKeyReadMs);
     if(mode==='openrouter' && keyProblems.openrouter)
       fail('Saved OpenRouter key could not be read ('+keyProblems.openrouter+'). Check the credential store and retry.');
+    if (keyed && keyProblems[mode]) fail('The saved '+mode+' key could not be read. Check the credential store and retry.');
     let openCodeBin;
     if((opencode || mode==='auto') && process.env.SIDEKICK_OPENCODE_CLI!=='0') {
       const {findOpenCode}=await import('../cli-worker.mjs');
       const found=findOpenCode();
       if(found) openCodeBin=path.resolve(found);
     }
-    let openCodeRoutes=[];
+    let namedRoutes=[];
     if(opencode) {
       if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
       if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
@@ -1675,10 +1677,12 @@ else switch (command) {
       const {openCodePreflight}=await import('../cli-worker.mjs');
       const preflight=await openCodePreflight(openCodeBin);
       if(!preflight.ok) fail(preflight.reason+' Nothing was registered.');
-      // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
-      openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
-        .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
-      if(!openCodeRoutes.length) fail(options.model?`No OpenCode route matches ${options.model}.`:'No OpenCode routes are configured.');
+    }
+    if(opencode || keyed) {
+      namedRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
+        .filter(r=>r.platform===mode && (!opencode || r.transport==='cli') &&
+          (!options.model || options.model===r.id || options.model===r.model));
+      if(!namedRoutes.length) fail('No '+(opencode?'OpenCode':mode)+' route matches '+(options.model ?? 'the selected provider')+'.');
     }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
@@ -1738,7 +1742,7 @@ else switch (command) {
     let routes=[null];
     if(mode==='local') routes=[local.id];
     // Each pinned probe clears local-runtime and gateway settings itself (prepareEnvironment).
-    if(opencode) routes=openCodeRoutes.map(r=>r.id);
+    if(opencode || keyed) routes=namedRoutes.map(r=>r.id);
     const hosted=mode==='openrouter';
     const deadline=Date.now()+90000;
     let cap=3;
@@ -1770,15 +1774,16 @@ else switch (command) {
         {env,encoding:'utf8',windowsHide:true,timeout,maxBuffer:4*1024*1024});
       let result;
       try {result=JSON.parse(run.stdout?.trim().split(/\r?\n/).at(-1));} catch {}
-      const expected=opencode?openCodeRoutes.find(r=>r.id===route):null;
+      const expected=(opencode || keyed)?namedRoutes.find(r=>r.id===route):null;
       const servedMatches=!result?.served ? false
         : hosted ? result.served.model===route && result.served.provider==='openrouter'
-        : opencode ? result.served.model===expected.model && result.served.provider==='opencode'
+        : expected ? result.served.model===expected.model && result.served.provider===mode
         : true;
       if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider && servedMatches) {receipt=result;break;}
       tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
         result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
     }
+    if(!receipt && keyed) fail('No '+mode+' route passed the read test. '+JSON.stringify({tried}));
     if(!receipt && opencode) fail('No OpenCode route passed the read test. '+JSON.stringify({tried})+
       ' Run doctor for details, or use connect without opencode to try other configured workers.');
     if(!receipt && hosted) {
@@ -1802,6 +1807,7 @@ else switch (command) {
       setupCommands.local = connectCommand(['local'], options, workspace);
       const keyProviders = ['groq', 'gemini'].map(id => ({
         id, name:providerById[id].label, signup:providerById[id].signup,
+        resume:connectCommand([id], options, workspace),
         privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()}
       }));
       const onboarding = {
@@ -1810,7 +1816,7 @@ else switch (command) {
       };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
-        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
+        ' Then use that provider\'s resume command to verify it with the same host and workspace options.'+
         '\nAfter choosing a provider and completing its prerequisites, use the matching command: '+JSON.stringify({setupCommands,onboarding}));
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
@@ -1832,7 +1838,7 @@ else switch (command) {
     }
     for (const host of registeredHosts) console.error(hostRegistrationHint[host === 'codex' && options.scope === 'user' ? 'codexUser' : host]);
     // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
-    const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
+    const previousAttempts=(opencode || hosted || keyed) ? tried.map(({route,reason})=>({route,
       reason:typeof reason==='string' && /^[a-z_]{1,40}$/.test(reason)?reason:'unknown'})) : [];
     console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:registeredHosts.length>0,registeredHosts,
       ...(previousAttempts.length?{previousAttempts}:{})},null,2));
@@ -1908,8 +1914,9 @@ else switch (command) {
     const target=options._[0];
     const route=target && JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8')).find(r=>r.id===target);
     const openRouterOnly=route?.platform==='openrouter' || target?.endsWith(':free');
-    await prepareEnvironment(options,{openCodeOnly:route?.platform==='opencode' && route.transport==='cli',
-      keyIds:openRouterOnly?['openrouter']:undefined});
+    const directKeyOnly=['groq','gemini'].includes(route?.platform);
+    await prepareEnvironment(options,{directKeyOnly,openCodeOnly:route?.platform==='opencode' && route.transport==='cli',
+      keyIds:openRouterOnly?['openrouter']:directKeyOnly?[route.platform]:undefined});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
