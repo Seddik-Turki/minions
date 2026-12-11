@@ -488,6 +488,7 @@
     "bench/score-ragtruth-quotes.py",
     "bench/survey-chartqa-tables.py",
     "bench/score-chartqa.mjs",
+    "bench/audit-chartqa-labels.py",
     "bench/replay-chartqa-images.py",
     "bench/receipts/chartqa-pilot.json",
     "bench/receipts/chartqa-three-image-reply.json",

@@ -94035,6 +94035,8 @@ for include_chart in (False, True):
 
 #### Do exact chart-and-question keys still agree outside the ChartQA test split?
 
+Generate the review queue locally with `python bench/audit-chartqa-labels.py train_human.json train_augmented.json`. Run once per split with files that use the same image directory. Each conflict contains every contributing annotation, including repeated occurrences of the same label. Its zero-based source and row indices point into the listed files, whose SHA-256 digests identify their original bytes. A successful run with no conflicts returns an empty `conflicts` array.
+
 The test split's ten matching reuses do not generalize to the full release. Across all **32,719 rows** of the pinned training, validation and test files, exact wording and the same split-local chart filename produce 253 opportunities to reuse an earlier reference answer. **74 would disagree with the later reference** when processing human rows first, augmented rows second, and resetting the cache at each split boundary.
 
 | Split | Rows | Repeated chart/question keys | Later rows with a cached key | Keys with conflicting labels | Later rows differing from the first label |
