@@ -2174,6 +2174,8 @@ if __name__ == "__main__":
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
     source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
                                help="Read source paragraphs in request order as one JSON array")
+    parser.add_argument("--section-reply-sizes", action="store_true",
+                        help="with --section-passages, return nonblank paragraph IDs and bounded single-reply byte lengths")
     source_lookup.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
                         help="Read a section by one-based ID, with original paper-qualified paragraph IDs")
     evidence_lookup = parser.add_mutually_exclusive_group()
@@ -2299,6 +2301,8 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.section_reply_sizes and not args.section_passages:
+        parser.error("--section-reply-sizes requires --section-passages")
     if args.passage_offset is not None and (args.read_passage is None or args.max_reply_bytes is None):
         parser.error("--passage-offset requires --read-passage and --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -2485,6 +2489,9 @@ if __name__ == "__main__":
                 result = [read_passage(papers, citation) for citation in args.read_passages]
             elif args.section_passages:
                 result = section_passages(papers, *args.section_passages)
+                if args.section_reply_sizes:
+                    result["replySizes"] = [[row["id"], len(passage_reply_bytes(row))]
+                                            for row in result.pop("paragraphs")]
             else:
                 result = read_passage(papers, args.read_passage)
                 if args.passage_offset is not None:

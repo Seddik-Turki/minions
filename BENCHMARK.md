@@ -87589,3 +87589,31 @@ for pid, paper in papers.items():
 print(counts)
 assert counts == {"individual":19822, "batched":6199, "sections":5663, "whole fits":5178, "empty":7}
 ```
+
+#### What does it cost to obtain the paragraph sizes before dispatch?
+
+A coordinator with the paper and section IDs can request `--section-passages PAPER Sn --section-reply-sizes --max-reply-bytes 4096`. The reply carries the section heading and ordered pairs of original paragraph ID and byte length for each nonblank paragraph. Each length includes the final LF of the bounded single-paragraph JSON reply. For a nonempty array of k paragraphs, the bounded batch costs the sum of those lengths plus k + 1 bytes (brackets, comma-space separators and one final LF).
+
+One inventory per section costs 5,663 replies and 1,104,789 serialized bytes on the pinned corpus. Every inventory fits the 4 KiB cap. The largest is 3,033 bytes for `1906.06349/S3`. Including these inventories brings the preceding retrieval plan to 11,862 replies (5,663 inventories plus 6,199 content replies). That total assumes the coordinator already knows the section IDs. Continue the individual-citation budget replay from above:
+
+```python
+inventories = {}
+for pid, paper in papers.items():
+    for s, section in enumerate(paper["full_text"], 1):
+        entries = []
+        for p, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                key = f"{pid}/S{s}P{p}"
+                entries.append([key, sizes[key]])
+        data = {"paper": pid, "section": f"S{s}", "heading": section["section_name"], "replySizes": entries}
+        inventories[pid, f"S{s}"] = (json.dumps(data) + "\n").encode()
+widest = max(inventories, key=lambda key: len(inventories[key]))
+print(widest, len(inventories[widest]), sum(map(len, inventories.values())), sum(len(v) > 4096 for v in inventories.values()))
+import subprocess, sys
+for key in (widest, ("1901.05415","S1")):
+    cmd = [sys.executable, "bench/survey-qasper.py", str(archive), "--section-passages", *key,
+           "--section-reply-sizes", "--max-reply-bytes", str(len(inventories[key]))]
+    assert subprocess.check_output(cmd) == inventories[key]
+assert len(inventories) == 5663 and len(inventories[widest]) == 3033
+assert sum(map(len, inventories.values())) == 1104789
+```

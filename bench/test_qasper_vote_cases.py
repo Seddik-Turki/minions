@@ -414,6 +414,20 @@ class CombinedHandoffTest(unittest.TestCase):
                 result = subprocess.run(cli + args, capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
 
+    def test_section_reply_sizes_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder, 'a"\n\U0001f600')
+            lookup = cli + ["--section-passages", "p", "S1", "--section-reply-sizes"]
+            row = subprocess.check_output(cli + ["--read-passage", "p/S1P1", "--max-reply-bytes", "4096"])
+            result = {"paper": "p", "section": "S1", "heading": "Intro", "replySizes": [["p/S1P1", len(row)]]}
+            expected = (json.dumps(result) + "\n").encode()
+            self.assertEqual(subprocess.check_output(lookup + ["--max-reply-bytes", str(len(expected))]), expected)
+            for cmd in (lookup + ["--max-reply-bytes", str(len(expected)-1)], cli + ["--section-reply-sizes"]):
+                bad = subprocess.run(cmd, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+            self.single_question_cli(folder, " ")
+            self.assertEqual(json.loads(subprocess.check_output(lookup))["replySizes"], [])
+
     def test_passage_page_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             text = 'a"\n\U0001f600' * 11
