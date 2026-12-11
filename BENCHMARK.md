@@ -101868,3 +101868,69 @@ assert len(series)*359 == 12565
 Run `python bench/plan-csv-date-reads.py flights.csv --daily-sizes --start-date 2013-01-01 --end-date 2013-12-31`. The output is a JSON array of original data-record byte counts, one entry per calendar date in the inclusive interval. Index zero corresponds to the start date. Both bounds are required so a leading or trailing empty day has an unambiguous position. The scanner sums disjoint records for the same date, counts quoted newlines and original record terminators, and excludes the header. Zero means no matching records in this source. Check source completeness separately.
 
 Save that array as UTF-8 sizes.json and run `python bench/plan-rolling-exports.py sizes.json --window 7 --workers 8`. On the pinned flights file, every element matched a separate raw-byte tally. The 365 entries sum to 33,206,829 data bytes. Passing the scanner output directly as the planner input reproduced 359 weekly exports, a peak of 4,686,297 source bytes per worker and 37,040,951 total.
+
+## Which cached weekly exports survive a new CSV snapshot?
+
+A coordinator with all 359 weekly exports cached can compare the ordered data bytes for each calendar day across snapshots. Mark a window for rebuild if it includes a day with a changed SHA-256 digest. With the same header, date grid, and export settings, windows outside that set reuse their previous bodies. Preserve source order within a day when computing its digest.
+
+Two controlled changes to the pinned flights file illustrate the distinction. First, reversing the order of whole date blocks changed the file digest and left every weekly export byte-identical. Second, increasing one recorded arrival delay from 1 to 2 on March 1, March 3, and December 31 preserved all 365 daily byte counts. It changed **10 of 359 exports**. Nine started between February 23 and March 3 inclusive, and one started December 25. Comparing daily digests identified exactly those ten in a full rebuild, leaving 349 reusable. Computing the new digests still requires reading the revised snapshot or receiving trusted digests from its producer. A changed file digest also invalidates old byte offsets even when the rendered exports survive, so regenerate the read plan before using offsets on a new snapshot.
+
+Run this standalone replay with the pinned flights CSV. The two revisions exist only in memory. Export bodies here consist of data records in stable date order and exclude the header.
+
+```python
+import csv
+import sys
+from collections import defaultdict
+from datetime import date, timedelta
+from hashlib import sha256
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert sha256(raw).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+assert b'"' not in raw  # The pinned CSV permits the byte-level field edit below.
+lines = raw.splitlines(keepends=True)
+header = lines[0]
+fields = next(csv.reader([header.decode()]))
+delay = fields.index("arr_delay")
+dates = [date(2013,1,1) + timedelta(days=i) for i in range(365)]
+
+def daily_bodies(records):
+    bodies = defaultdict(bytearray)
+    for row in records:
+        y, m, d = map(int, row.split(b",", 4)[1:4])
+        bodies[date(y,m,d)].extend(row)
+    return [bytes(bodies[d]) for d in dates]
+
+def weekly_digests(bodies):
+    return [sha256(b"".join(bodies[i:i+7])).digest() for i in range(359)]
+
+base = daily_bodies(lines[1:])
+expected = weekly_digests(base)
+def check(bodies):
+    changed = {i for i,(a,b) in enumerate(zip(base,bodies)) if sha256(a).digest() != sha256(b).digest()}
+    retry = {start for i in changed for start in range(max(0,i-6), min(i,358)+1)}
+    actual = {i for i, (a,b) in enumerate(zip(expected,weekly_digests(bodies))) if a != b}
+    assert retry == actual
+    return sorted(changed), sorted(retry)
+
+reordered = header + b"".join(reversed(base))
+assert sha256(reordered).digest() != sha256(raw).digest()
+assert check(daily_bodies(reordered.splitlines(keepends=True)[1:])) == ([], [])
+
+changed_days = {date(2013,3,1), date(2013,3,3), date(2013,12,31)}
+edited = set()
+for i, row in enumerate(lines[1:],1):
+    parts = row.split(b",")
+    d = date(*map(int,parts[1:4]))
+    if d in changed_days and d not in edited and parts[delay] == b"1":
+        parts[delay] = b"2"
+        lines[i] = b",".join(parts)
+        edited.add(d)
+assert edited == changed_days
+updated = daily_bodies(lines[1:])
+assert list(map(len,updated)) == list(map(len,base))
+changed, retry = check(updated)
+assert {dates[i] for i in changed} == changed_days
+print(len(retry), [str(dates[i]) for i in retry])
+assert retry == [*range(53,62),358]
+```
