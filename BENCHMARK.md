@@ -93976,6 +93976,57 @@ surviving = [(p, m, h) for p, m, h in rows if h and h != lost_host]
 assert sum(p != q and m != n and h != j for (p,m,h), (q,n,j) in combinations(surviving, 2)) == 24430
 ```
 
+#### Can a probe panel visit every published API host without repeating a model key?
+
+Yes for this shortlist. Its 54 published API hostnames offer 180 distinct exact model keys. A coordinator can select one listed model at each of the 54 hosts without repeating any key. If the goal shifts to surveying more models, allowing at most two probes per host yields **88 distinct keys**. Counting each host's choices separately would predict 95 slots. With a cap of three, 111 of 124 slots can be filled with distinct keys.
+
+Continue the pinned shortlist replay above. The assignment gives a feasible panel. The replay also constructs a set of slots and model keys touching every candidate edge. Each probe in a feasible panel must consume a different member of that set, so its size certifies the maximum. The panel excludes unpublished hostnames and measures potential coverage before credentials, quota and tool-call checks.
+
+```python
+from collections import defaultdict
+
+choices = defaultdict(set)
+for provider, model, host in rows:
+    if host:
+        choices[host].add(model)
+
+def assign(limit):
+    # A slot can receive one model. Each model may appear in only one slot.
+    assigned = {}
+    def place(slot, seen):
+        host, _ = slot
+        for model in sorted(choices[host]):
+            if model in seen:
+                continue
+            seen.add(model)
+            if model not in assigned or place(assigned[model], seen):
+                assigned[model] = slot
+                return True
+        return False
+    slots = [(host, i) for host in sorted(choices) for i in range(min(limit, len(choices[host])))]
+    for slot in slots:
+        place(slot, set())
+    assert len(set(assigned.values())) == len(assigned)
+    assert all(model in choices[host] for model, (host, i) in assigned.items())
+    # Every candidate edge touches a selected slot or model in this cover.
+    reached = set(slots) - set(assigned.values())
+    queue = list(reached)
+    models = set()
+    while queue:
+        host, _ = queue.pop()
+        for model in choices[host] - models:
+            models.add(model)
+            if model in assigned and assigned[model] not in reached:
+                reached.add(assigned[model])
+                queue.append(assigned[model])
+    covered_slots = set(slots) - reached
+    assert all(slot in covered_slots or model in models for slot in slots for model in choices[slot[0]])
+    assert len(covered_slots) + len(models) == len(assigned)
+    return len(slots), len(assigned)
+
+assert [assign(k) for k in (1, 2, 3)] == [(54, 54), (95, 88), (124, 111)]
+```
+
 #### Which missing endpoint limits would establish a fallback reviewer pair?
 
 When a worker reopens an endpoint by row number, include `--expect-catalog-sha256 fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23` for the exact catalog bytes at commit `82d605fa`. A reordered endpoint list or any other byte change makes the command exit 2 before emitting a report.
