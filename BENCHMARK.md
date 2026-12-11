@@ -86936,3 +86936,59 @@ for extra in ("", "and-cuda"):
         assert targets["tensorflow-2.15.0-cp310-cp310-win_amd64.whl"] == {"tensorflow-intel==2.15.0": 1}
         assert targets["tensorflow-2.15.0-cp310-cp310-macosx_12_0_arm64.whl"] == {"tensorflow-macos==2.15.0": 1}
 ```
+
+#### Does fixing a passage's byte count also enforce its JSON reply budget?
+
+A worker returns one QASPER paragraph as a compact JSON array containing the paper ID and decoded passage text, with a final LF. At a 512-byte cap, measuring only the passage's UTF-8 bytes would admit **364 oversized replies** across 20,221 paragraph occurrences. The demo's original code-point check admits another 16 whose passage alone already exceeds the cap. The coordinator can avoid both errors by measuring the actual serialized reply. These counts exclude transport envelopes and cover this specific two-field reply format.
+
+| Byte cap | Serialized replies that fit | Extra admissions from counting characters instead of passage bytes | Extra admissions from budgeting passage bytes alone |
+| ---: | ---: | ---: | ---: |
+| 256 | 6,494 | 13 | 464 |
+| 512 | 12,649 | 16 | 364 |
+| 1,024 | 18,768 | 10 | 116 |
+| 2,048 | 20,171 | 0 | 5 |
+
+For the fork exercise, test both layers: the quota helper receives a string and counts its bytes; the caller passes the complete serialized reply when the limit is on the wire body. Run from the repository root with the pinned QASPER test archive as the argument. Python computes the reference counts and Node checks them with the existing demo and its own JSON serializer.
+
+```python
+import hashlib, io, json, sys, tarfile
+from pathlib import Path
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+rows = []
+messages = []
+for paper, record in papers.items():
+    for section in record["full_text"]:
+        for passage in section["paragraphs"]:
+            packet = (json.dumps([paper, passage], ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+            messages.append([paper, passage])
+            rows.append((len(passage), len(passage.encode()), len(packet)))
+expected = []
+for limit in (256, 512, 1024, 2048):
+    expected.append([sum(z <= limit for x,y,z in rows), sum(x <= limit < y for x,y,z in rows),
+                     sum(y <= limit < z for x,y,z in rows)])
+assert len(rows) == 20221 and expected == [[6494,13,464],[12649,16,364],[18768,10,116],[20171,0,5]]
+
+import subprocess
+js = r"""
+const {fitsMessage} = require('./demo/quota.cjs');
+const pairs = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const result = [256,512,1024,2048].map(limit => {
+  const counts = [0,0,0];
+  for (const pair of pairs) {
+    const textFits = Buffer.byteLength(pair[1]) <= limit;
+    const packetFits = Buffer.byteLength(JSON.stringify(pair) + '\n') <= limit;
+    counts[0] += packetFits;
+    counts[1] += fitsMessage(pair[1], limit) && !textFits;
+    counts[2] += textFits && !packetFits;
+  }
+  return counts;
+});
+console.log(JSON.stringify(result));
+"""
+actual = json.loads(subprocess.check_output(["node", "-e", js], input=json.dumps(messages).encode()))
+print(actual)
+assert actual == expected
+```
