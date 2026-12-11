@@ -29,7 +29,7 @@ Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo
 
 ### See what Minions knows about your workers
 
-Run `free-sidekick capabilities show` from your project, or pass `--workspace DIR`. The JSON report groups configured models by provider. Each model lists its capabilities and availability. After attempts or reviews, its `performance` field shows the recorded results by task. Use those observations when choosing a worker for a similar job. A new model can have a capability listed before your project has any results for it.
+Run `free-sidekick capabilities show` from your project, or pass `--workspace DIR`. The JSON report groups configured models by provider. Each model lists its capabilities and availability. After attempts or reviews, its `performance` field shows the recorded results by task. Use those observations when choosing a worker for a similar job. A model can have a listed capability before its first recorded result. Minions reads the workspace history when present, otherwise your user history. An explicit `SIDEKICK_MEMORY` path takes precedence.
 
 ### Check a file before an upgrade
 
