@@ -93465,3 +93465,5 @@ with ZipFile(path) as wheel:
 print(len(names), len(names)*len(slots), affected, extra_runs, most)
 assert (len(names), affected, extra_runs, most) == (312, 107, 215, 4)
 ```
+
+To generate a key, run `python bench/survey-tzdata.py WHEEL --retry-key catalog-refresh Europe/Berlin 2025-10-26T02:30+02:00` with the pinned 2025.2 wheel. This returns `["catalog-refresh", "2025-10-26T00:30:00+00:00"]`. The second occurrence carries offset `+01:00` and resolves to 01:30 UTC. An ambiguous time without an offset, a nonexistent wall time, or an offset inconsistent with the zone produces an error. Reuse the original scheduled timestamp for every delivery of that job.

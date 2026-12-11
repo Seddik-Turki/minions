@@ -39,6 +39,27 @@ def local_clock(value):
     return time.fromisoformat(value)
 
 
+def retry_key(job, zone, stamp):
+    """Resolve the original scheduled wall time to one job occurrence."""
+    if not job.strip():
+        raise ValueError("Expected a nonempty job ID")
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?", stamp):
+        raise ValueError("Expected YYYY-MM-DDTHH:MM with an optional UTC offset")
+    local = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    candidates = utc_candidates(local.replace(tzinfo=None), zone)
+    if not candidates:
+        raise ValueError("Local time does not exist in this zone")
+    if local.tzinfo is not None:
+        instant = local.astimezone(timezone.utc)
+        if instant not in candidates:
+            raise ValueError("UTC offset does not match this zone at the supplied time")
+    elif len(candidates) == 1:
+        instant, = candidates
+    else:
+        raise ValueError("Local time occurs twice. Include the original scheduled UTC offset")
+    return [job, instant.isoformat()]
+
+
 def availability(zone, start, end, minutes):
     if start.tzinfo is not None or end.tzinfo is not None:
         raise ValueError("Supply local timestamps without UTC offsets")
@@ -159,6 +180,8 @@ if __name__ == "__main__":
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path, nargs="?")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--retry-key", nargs=3, metavar=("JOB", "ZONE", "SCHEDULED_LOCAL"),
+                      help="resolve the original local schedule time to a job ID and UTC instant")
     mode.add_argument("--availability", nargs=4, metavar=("ZONE", "LOCAL_START", "LOCAL_END", "MINUTES"),
                       help="use a single pinned 2025.2 wheel to find a common UTC job start")
     mode.add_argument("--compare-schedule", nargs=2, metavar=("OLD_ZONE", "NEW_ZONE"),
@@ -173,19 +196,25 @@ if __name__ == "__main__":
         parser.error("--slot-date requires --compare-schedule and a date in 2025")
     if args.local_time is not None and not args.compare_schedule:
         parser.error("--local-time requires --compare-schedule")
-    if args.availability:
+    if args.availability or args.retry_key:
         if args.new is not None:
-            parser.error("--availability takes one wheel (tzdata 2025.2)")
-        name, start, end, minutes = args.availability
+            option = "--availability" if args.availability else "--retry-key"
+            parser.error(f"{option} takes one wheel (tzdata 2025.2)")
+        name = args.availability[0] if args.availability else args.retry_key[1]
         try:
             files = zone_files(args.old, DIGESTS[1])
             if name not in files:
                 raise ValueError(f"Unknown zone ID {name!r}")
-            for stamp in (start, end):
-                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", stamp):
-                    raise ValueError("Expected local time in YYYY-MM-DDTHH:MM format")
             zone = ZoneInfo.from_file(BytesIO(files[name]), key=name)
-            report = availability(zone, datetime.fromisoformat(start), datetime.fromisoformat(end), int(minutes))
+            if args.retry_key:
+                job, _, stamp = args.retry_key
+                report = retry_key(job, zone, stamp)
+            else:
+                _, start, end, minutes = args.availability
+                for stamp in (start, end):
+                    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", stamp):
+                        raise ValueError("Expected local time in YYYY-MM-DDTHH:MM format")
+                report = availability(zone, datetime.fromisoformat(start), datetime.fromisoformat(end), int(minutes))
         except (ValueError, OSError, OverflowError) as exc:
             parser.error(str(exc))
         print(json.dumps(report))

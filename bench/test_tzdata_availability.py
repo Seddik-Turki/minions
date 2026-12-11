@@ -7,7 +7,8 @@ import unittest
 from zoneinfo import ZoneInfo
 
 
-availability = runpy.run_path(str(Path(__file__).with_name("survey-tzdata.py")))["availability"]
+survey = runpy.run_path(str(Path(__file__).with_name("survey-tzdata.py")))
+availability = survey["availability"]
 
 
 def transition(before, after):
@@ -23,6 +24,22 @@ def check(zone, start, end, minutes):
 
 
 class AvailabilityTests(unittest.TestCase):
+    def test_retry_key_requires_evidence_for_a_fold(self):
+        zone = transition(7200, 3600)
+        resolve = survey["retry_key"]
+        local = "2025-10-26T02:30"
+        with self.assertRaisesRegex(ValueError, "occurs twice"):
+            resolve("weekly", zone, local)
+        for suffix, utc in [("+02:00", "00:30"), ("+01:00", "01:30")]:
+            self.assertEqual(resolve("weekly", zone, local + suffix),
+                             ["weekly", f"2025-10-26T{utc}:00+00:00"])
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            resolve("weekly", zone, local + "Z")
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            resolve("weekly", transition(0, 1800), "2025-10-26T01:15")
+        self.assertEqual(resolve("weekly", zone, "2025-10-26T05:00"),
+                         resolve("weekly", zone, "2025-10-26T05:00+01:00"))
+
     def test_reversed_clock_across_folds(self):
         zone = transition(7200, 3600)
         report = check(zone, "02:45", "02:15", 30)
