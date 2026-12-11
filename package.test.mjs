@@ -111,16 +111,20 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const launch=openCodeConfig.mcp['free-sidekick'].command;
     assert.deepEqual(openCodeConfig,{mcp:{'free-sidekick':{type:'local',command:[exported.command,...exported.args]}}});
+    const copilotConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--copilot','--workspace',dir],
+      {env:isolated,cwd:installed,encoding:'utf8'}));
+    const copilotEntry=copilotConfig.mcpServers['free-sidekick'];
+    assert.deepEqual(copilotEntry,{type:'local',...exported,tools:['delegate','wait_many','follow_up','review_answer']});
     const vscodeConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--vscode'],
       {env:isolated,cwd:installed,encoding:'utf8'}));
     assert.deepEqual(vscodeConfig,{servers:{'free-sidekick':{type:'stdio',...exported}}});
     assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--vscode'],
       {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /VS Code expands/.test(error.stderr));
-    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes']]) {
+    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes'],['--copilot','--vscode']]) {
       assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,...flags],
         {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0);
     }
-    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
+    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,copilotEntry,openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});
