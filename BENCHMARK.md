@@ -93939,6 +93939,8 @@ for modality in ("image", "video"):
 
 #### Does the daily free-provider catalog show a fallback for a large chart request?
 
+Use `--list-reviewer-pairs` in place of `--reviewer-pairs` to export every model and upstream combination under the requested budget. At 868,928 prompt and 131,072 completion tokens, the pinned image catalog has two possible reviewer pairs. Adding one prompt token leaves zero pairs, even though two individual endpoints remain possible. Neither budget has a fully documented pair.
+
 To plan a second review, add `--reviewer-pairs` to the capacity check below. It counts unordered pairs that use different model IDs and different upstream provider labels, and returns one example per capacity category. With 32,768 prompt and 4,096 completion tokens the snapshot gives 12 possible image-review pairs. Requiring audio as well leaves two. Both use Nvidia for one reviewer, so `--offline Nvidia` leaves zero mixed-input pairs even though Muse Ember still has two upstreams. Across both tasks, zero pairs have fully documented capacity. Distinct catalog labels alone cannot establish independent infrastructure, independent judgments, or answer quality.
 
 For a worker reading a chart and listening to its recorded commentary in the same request, pass both `--input-modality image` and `--input-modality audio`. The model must advertise every requested input type. At 32,768 prompt and 4,096 completion tokens, the pinned snapshot yields two model IDs with possible capacity: Muse Ember via Google or Meta, and Nemotron Nano Omni via Nvidia. None of these three upstream listings discloses all the limits needed to confirm that budget. The catalog describes model input types; a live mixed-input request would be needed to verify a specific upstream.

@@ -45,20 +45,27 @@ def check(catalog, modality, prompt, completion, offline):
     return result
 
 
-def reviewer_pairs(report):
+def reviewer_pairs(report, list_all=False):
     """Count unordered route pairs with different model IDs and upstream labels."""
     result = {}
     for tier in ("documented", "possible"):
         routes = sorted((model, host) for model, limits in report.items() for host in limits[tier])
         count = 0
         example = None
+        pairs = []
         for left, right in combinations(routes, 2):
             if left[0] == right[0] or left[1] == right[1]:
                 continue
             count += 1
-            if example is None:
-                example = [{"model": model, "provider": host} for model, host in (left, right)]
+            if example is None or list_all:
+                pair = [{"model": model, "provider": host} for model, host in (left, right)]
+                if example is None:
+                    example = pair
+                if list_all:
+                    pairs.append(pair)
         result[tier] = {"pairCount": count, "example": example}
+        if list_all:
+            result[tier]["pairs"] = pairs
     return result
 
 
@@ -70,15 +77,18 @@ if __name__ == "__main__":
     parser.add_argument("--prompt-tokens", type=int, required=True)
     parser.add_argument("--completion-tokens", type=int, required=True)
     parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER")
-    parser.add_argument("--reviewer-pairs", action="store_true",
+    pair_mode = parser.add_mutually_exclusive_group()
+    pair_mode.add_argument("--reviewer-pairs", action="store_true",
                         help="count pairs of distinct model IDs on distinct upstream providers and show one example")
+    pair_mode.add_argument("--list-reviewer-pairs", action="store_true",
+                          help="include every eligible pair in each capacity category")
     args = parser.parse_args()
     try:
         data = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
         report = check(data, args.input_modality, args.prompt_tokens, args.completion_tokens,
                        set(args.offline))
-        if args.reviewer_pairs:
-            report = reviewer_pairs(report)
+        if args.reviewer_pairs or args.list_reviewer_pairs:
+            report = reviewer_pairs(report, list_all=args.list_reviewer_pairs)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))
