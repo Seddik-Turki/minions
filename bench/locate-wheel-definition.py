@@ -28,7 +28,7 @@ def definitions(archive, member, expected_sha256=None):
                     yield node.name, child
 
 
-def locate(before, after, path, line, expected_source_sha256=None):
+def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False):
     if not path.endswith(".py") or "/" not in path:
         raise ValueError("Expected a Python member inside a package directory")
     with ZipFile(before) as archive:
@@ -47,6 +47,8 @@ def locate(before, after, path, line, expected_source_sha256=None):
     with ZipFile(after) as archive:
         for item in sorted(archive.infolist(), key=lambda item: item.filename):
             name = item.filename
+            if same_file and name != path:
+                continue
             if not name.startswith(prefix) or not name.endswith(".py"):
                 continue
             if name in seen:
@@ -68,9 +70,12 @@ if __name__ == "__main__":
     parser.add_argument("line", type=int, help="one-based line of def or async def")
     parser.add_argument("--expect-source-sha256", metavar="HEX",
                         help="verify the old Python member's exact bytes before resolving its line")
+    parser.add_argument("--same-file", action="store_true",
+                        help="search only the original member path in the destination wheel")
     args = parser.parse_args()
     try:
-        report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256)
+        report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256,
+                        same_file=args.same_file)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))

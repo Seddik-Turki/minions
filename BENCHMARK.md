@@ -102818,3 +102818,42 @@ assert stats == {"no definition":29533, "different qualified name":1504,
 ```
 
 A coordinator can pin the old member with `--expect-source-sha256 HEX` on `bench/locate-wheel-definition.py`. For the pip 20.0 citation above, the SHA-256 of the uncompressed `base_command.py` bytes is `bfaca5e57351ab27bc053f5ea7cc2fa4cbba97294ffc7bba0fde6bfc7a9ba5b4`. The pinned lookup from 20.0 to 20.1 finds `Command.main` at line 110. Passing 20.1 as the source with the same pin exits 1 with empty stdout before searching the destination. This pin covers the source member only.
+
+## How often can a worker recover a stale definition inside the original file?
+
+Of 32,482 old definition coordinates that failed the preceding line check, **23,798** had one exact match elsewhere in the same file at its new revision. The search required the same enclosing class (or top-level scope), function name and syntax tree. In 124 of those cases another file also held a match. A single local result therefore answers a same-file citation question, but does not establish uniqueness across the wheel.
+
+Of the 8,684 coordinates with no same-file match, only 21 had a match elsewhere under `pip/`; 8,663 had none. These figures apply to changed files whose paths survived the upgrade. They exclude removed paths and class renames.
+
+Use `--same-file` on `bench/locate-wheel-definition.py` when the worker needs to search only the original member path. The locator returns enclosing class names so the coordinator can apply the same class condition used here. Omitting the flag searches other package files too. Continue the preceding pinned replay.
+
+```python
+from collections import defaultdict
+
+older = {}
+outcomes = Counter()
+for filename in pins:
+    newer = {}
+    with ZipFile(Path(sys.argv[1]) / filename) as wheel:
+        for member in wheel.infolist():
+            if member.filename.startswith("pip/") and member.filename.endswith(".py"):
+                newer[member.filename] = sha256(wheel.read(member)).digest()
+    destinations = defaultdict(Counter)
+    for name, digest in newer.items():
+        for signature in cached[digest].values():
+            destinations[signature][name] += 1
+    for name in older.keys() & newer.keys():
+        if older[name] == newer[name]:
+            continue
+        current = cached[newer[name]]
+        for line, signature in cached[older[name]].items():
+            if current.get(line) == signature:
+                continue
+            places = destinations[signature]
+            local = places[name]
+            elsewhere = len(places) > int(local > 0)
+            outcomes[min(local, 2), elsewhere] += 1
+    older = newer
+print(sorted(outcomes.items()))
+assert outcomes == {(0,False):8663, (0,True):21, (1,False):23674, (1,True):124}
+```

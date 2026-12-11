@@ -40,3 +40,18 @@ class WheelDefinitionTest(unittest.TestCase):
                 locate(wheel, Path(root)/"absent.whl", "p/a.py", 1, pin)
             with self.assertRaisesRegex(ValueError, "64-digit"):
                 locate(wheel, wheel, "p/a.py", 1, "abcd")
+
+    def test_same_file_excludes_other_members(self):
+        with tempfile.TemporaryDirectory() as root:
+            before, after = Path(root)/"old.whl", Path(root)/"new.whl"
+            body = "def f(): return 1\n"
+            with ZipFile(before, "w") as archive:
+                archive.writestr("p/a.py", body)
+            with ZipFile(after, "w") as archive:
+                archive.writestr("p/b.py", body)
+            self.assertEqual(locate(before, after, "p/a.py", 1, same_file=True)["matches"], [])
+            with ZipFile(after, "a") as archive:
+                archive.writestr("p/a.py", "\n" + body)
+            local = locate(before, after, "p/a.py", 1, same_file=True)
+            self.assertEqual(local["matches"], [{"path":"p/a.py", "line":2, "class":None}])
+            self.assertEqual(len(locate(before, after, "p/a.py", 1)["matches"]), 2)
