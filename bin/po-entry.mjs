@@ -54,6 +54,11 @@ export function poEntry(file, id, context) {
       const [,name,literal] = field;
       if ((name === 'msgid' && fields.has('msgid')) || (name === 'msgctxt' && fields.size)) finish();
       if (fields.has(name)) throw Error('Duplicate PO field at line '+line);
+      if (name !== 'msgctxt' && name !== 'msgid' && !fields.has('msgid'))
+        throw Error('PO field precedes its message ID at line '+line);
+      if ((name === 'msgid_plural' && fields.has('msgstr')) ||
+          (name.startsWith('msgstr') && fields.has('msgid_plural') !== name.startsWith('msgstr[')))
+        throw Error('Inconsistent singular and plural PO fields at line '+line);
       current = {line,endLine:line,parts:[decodeLiteral(literal.trimEnd(),line)]};
       fields.set(name,current);
     } else if (current && text.startsWith('"')) {

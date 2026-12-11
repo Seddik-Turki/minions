@@ -279,6 +279,14 @@ test('po-entry selects one active gettext message with context and plural citati
   assert.deepEqual(packet.comments,[{line:5,text:'#: src/menu.js:10'},{line:6,text:'#, fuzzy'}]);
   assert.doesNotMatch(result.stdout,/obsolete|private-neighbor/);
   assert.equal(JSON.parse(run('thing','--no-context').stdout).fields.msgstr.text,'plain');
+  for (const invalid of ['msgstr "private"\nmsgid "thing"', 'msgid "thing"\nmsgstr[0] "private"',
+    'msgid "thing"\nmsgid_plural "things"\nmsgstr "private"']) {
+    await writeFile(file,invalid);
+    const bad=run('thing');
+    assert.equal(bad.status,1);
+    assert.equal(bad.stdout,'');
+    assert.doesNotMatch(bad.stderr,/private/);
+  }
 });
 
 test('locale-entries returns only selected strings and original physical line ranges',async t=>{
