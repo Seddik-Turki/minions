@@ -99699,6 +99699,7 @@ def restore(packet, baseline):
     return p, absent, result
 
 traffic = Counter()
+comparisons = []
 for p, rows in shards.items():
     reference = subtract(combined, local[p])
     old = [predict(reference, point) for _, _, point in rows]
@@ -99712,6 +99713,7 @@ for p, rows in shards.items():
             return (json.dumps([p, absent, target, body],separators=(",", ":"))+"\n").encode()
         dense = packet([len(new),dense_body(new)])
         patch = packet([seal(old),changed_runs(old,new)])
+        comparisons.append((p, absent, new, dense, patch))
         for payload in (dense,patch):
             assert restore(payload,old) == (p,absent,new)
         try:
@@ -99722,4 +99724,56 @@ for p, rows in shards.items():
                        patch_wins=int(len(patch)<len(dense)), ties=int(len(patch)==len(dense)))
 print(traffic)
 assert traffic == dict(dense=101200, patch=139191, smaller=97173, stale_rejected=420, patch_wins=112, ties=0)
+```
+### Can a sensor worker exploit consecutive predictions without a saved baseline?
+
+Across 420 reruns, encoding runs of identical activity labels used **46,161 tokens**. This self-contained reply was smaller in tokens than both the packed full sequence and the baseline-dependent patch on 398 reruns. Choosing the cheapest of all three per reply took 45,947 tokens, compared with 56,260 when choosing between the earlier two formats.
+
+| Reply policy | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Always send the run-length sequence | 78,740 | 46,161 |
+| Pick the fewest bytes among three formats | 78,474 | 45,978 |
+| Pick the fewest tokens among three formats | — | 45,947 |
+
+The byte rule missed the token minimum on six replies, costing 31 tokens in aggregate. The run-length reply lets a replacement coordinator reconstruct the sequence without retaining the old labels. Its tag, participant IDs, target digest and final LF are included. A byte stores one label (1–6) and one run length (1–32); longer runs span multiple bytes. The body carries those bytes as Base64.
+
+Continue the previous replay with Node and `js-tiktoken@1.0.21` available. Each complete reply is tokenized independently. The figures measure response bodies for this classifier and window order.
+
+```python
+from itertools import groupby
+import subprocess
+
+bodies = []
+for p, absent, labels, dense, patch in comparisons:
+    blocks = bytearray()
+    for label, group in groupby(labels):
+        remaining = sum(1 for _ in group)
+        while remaining:
+            length = min(32, remaining)
+            blocks.append((label-1)*32 + length-1)
+            remaining -= length
+    packet = [p, absent, seal(labels), ["runs", base64.b64encode(blocks).decode("ascii")]]
+    run_body = (json.dumps(packet, separators=(",", ":"))+"\n").encode()
+    person, missing, digest, (tag, encoded) = json.loads(run_body)
+    decoded = [b//32+1 for b in base64.b64decode(encoded, validate=True) for _ in range(b%32+1)]
+    assert (person, missing, tag, digest, decoded) == (p, absent, "runs", seal(decoded), labels)
+    bodies.append([b.decode() for b in (dense, patch, run_body)])
+
+script = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(row => row.map(s => enc.encode(s).length))));"""
+counts = json.loads(subprocess.run(["node", "-e", script], input=json.dumps(bodies).encode(),
+                                   stdout=subprocess.PIPE, check=True).stdout)
+metrics = Counter()
+for row, tok in zip(bodies, counts, strict=True):
+    widths = [len(s.encode()) for s in row]
+    by_bytes = min(range(3), key=widths.__getitem__)
+    metrics.update(run_bytes=widths[2], run_tokens=tok[2], prior_bytes=min(widths[:2]),
+                   prior_tokens=min(tok[:2]), best_bytes=min(widths), best_tokens=min(tok),
+                   run_byte_wins=int(widths[2]<min(widths[:2])), run_token_wins=int(tok[2]<min(tok[:2])),
+                   byte_choice_tokens=tok[by_bytes], byte_choice_losses=int(tok[by_bytes]>min(tok)))
+print(metrics)
+assert metrics == dict(run_bytes=78740, run_tokens=46161, prior_bytes=97173, prior_tokens=56260,
+                       best_bytes=78474, best_tokens=45947, run_byte_wins=399, run_token_wins=398,
+                       byte_choice_tokens=45978, byte_choice_losses=6)
 ```
