@@ -51,3 +51,22 @@ class SharedImageTests(unittest.TestCase):
                          [("a", []), ("c", ["x"])])
         self.assertEqual(compare(old, old), [])
         self.assertEqual(compare(old, []), [])
+
+    def test_changed_since_previous_limit_cli(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "r.json"
+            path.write_text(json.dumps([["p", "q", ["a", "b", "c"]]]), encoding="utf-8")
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(path)]
+            diff = cmd + ["--changed-since", str(path)]
+            self.assertEqual(json.loads(subprocess.check_output(diff)), [])
+            item, = json.loads(subprocess.check_output(diff + ["--previous-max-images", "2"]))
+            digest, = json.loads(subprocess.check_output(cmd + ["--list-packet-digests"]))
+            self.assertEqual(item, {"paper": "p", "sha256": digest, "newImages": []})
+            for args in [diff + ["--previous-max-images", "0"], cmd + ["--previous-max-images", "2"]]:
+                result = subprocess.run(args, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")

@@ -91346,4 +91346,30 @@ assert totals == {"updates": 116, "packets": 125, "changed": 118, "sameList": 41
                   "attachments": 244, "newImages": 85}
 ```
 
-Run `python bench/plan-shared-images.py current.json --changed-since previous.json` to list changed current assignments in dispatch order. Each entry supplies its packet SHA-256, paper ID and filenames absent from the previous roster for that paper. Fetch the whole assignment with `--packet-sha256`, including entries whose `newImages` list is empty. Both rosters use the same `--max-images` setting. A previous roster describes planned work; verify completion and cached asset versions separately before reusing them. Removed packets have no current assignment and are omitted.
+Run `python bench/plan-shared-images.py current.json --changed-since previous.json` to list changed current assignments in dispatch order. Each entry supplies its packet SHA-256, paper ID and filenames absent from the previous roster for that paper. Fetch the whole assignment with `--packet-sha256`, including entries whose `newImages` list is empty. By default both rosters use the current `--max-images` setting. A previous roster describes planned work; verify completion and cached asset versions separately before reusing them. Removed packets have no current assignment and are omitted.
+
+#### Which visual assignments survive a change in the worker's image limit?
+
+On the same QASPER roster, moving from two to three images per packet produces 195 current assignments. Of those, 166 are identical to old assignments and 29 require dispatch if the coordinator wants results keyed by the current packet digest. Going from three images to two keeps the same 166 exact matches but produces 45 changed assignments out of 211. Moving directly from one image to three changes 72 of 195. The roster references the same 289 paper-local images in every case.
+
+Use `--changed-since previous.json --previous-max-images 2 --max-images 3` to compare the actual plans. If the roster files are identical and both plans use the current limit, the comparison returns an empty list. The two limits describe the plans actually used, independently of a worker's advertised capacity. Continue from the CLI verification's `rows` roster.
+
+```python
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "roster.json"
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    cmd = [sys.executable, "bench/plan-shared-images.py", str(path)]
+    for old_limit, new_limit in ((1, 3), (2, 3), (3, 2)):
+        old = json.loads(subprocess.check_output(cmd + ["--max-images", str(old_limit)]))
+        current = json.loads(subprocess.check_output(cmd + ["--max-images", str(new_limit)]))
+        changed = json.loads(subprocess.check_output(cmd + ["--changed-since", str(path),
+            "--previous-max-images", str(old_limit), "--max-images", str(new_limit)]))
+        expected = [packet for packet in current if packet not in old]
+        bodies = [(json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii") for packet in expected]
+        assert [entry["sha256"] for entry in changed] == [hashlib.sha256(body).hexdigest() for body in bodies]
+        assert all(entry["newImages"] == [] for entry in changed)
+        print(old_limit, new_limit, len(old), len(current), len(changed))
+        assert (len(old), len(current), len(changed)) == {
+            (1, 3): (289, 195, 72), (2, 3): (211, 195, 29), (3, 2): (195, 211, 45),
+        }[old_limit, new_limit]
+```

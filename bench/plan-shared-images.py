@@ -65,6 +65,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
     parser.add_argument("--max-images", type=int, default=3)
+    parser.add_argument("--previous-max-images", type=int, metavar="COUNT",
+                        help="Image limit used for the previous roster (defaults to --max-images)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
@@ -72,12 +74,15 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.previous_max_images is not None and args.changed_since is None:
+        parser.error("--previous-max-images requires --changed-since")
     try:
         rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
         packets = plan(rows, args.max_images)
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
-            print(json.dumps(changes(plan(previous_rows, args.max_images), packets), separators=(",", ":")))
+            previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images
+            print(json.dumps(changes(plan(previous_rows, previous_limit), packets), separators=(",", ":")))
         elif args.list_packet_digests or args.packet_sha256 is not None:
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
