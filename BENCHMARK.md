@@ -94529,7 +94529,7 @@ class PreBlocks(HTMLParser):
             self.blocks.append("".join(self.parts))
             self.parts = None
 
-def examples(path, digest):
+def examples(path, digest, pages=None):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
     counts = Counter()
     parser = doctest.DocTestParser()
@@ -94547,11 +94547,15 @@ def examples(path, digest):
                     except ValueError:
                         continue
                     if parsed:
-                        counts[text.encode("utf-8")] += 1
+                        body = text.encode("utf-8")
+                        counts[body] += 1
+                        if pages is not None:
+                            pages.setdefault(name, []).append(body)
     return counts
 
 old = examples(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
-new = examples(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+pages = {}
+new = examples(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a", pages)
 observed = []
 for cap in (16384, 65536, 262144):
     for direction in (1, -1):
@@ -94595,4 +94599,44 @@ for slots in (128, 512, 2048):
         def score(bodies):
             return sum(new[b] for b in bodies), sum(new[b] * len(b) for b in bodies)
         print(slots, policy, score(chosen), score(oracle), sum(new[b] == 0 for b in chosen))
+```
+
+#### Should a reviewer replace cached findings on every miss during a manual scan?
+
+Start with the occurrence-ranked Python 3.12.0 findings above and scan all 2,333 interactive blocks in 3.12.1 once. One coordinator keeps its seed index fixed throughout the scan. Another inserts every freshly reviewed block, evicts the least recently used entry on a miss and refreshes recency on a hit. Both start with identical bodies and capacities. The online coordinator initially treats the lowest-ranked seed as oldest. Reversing the page order keeps the example order within each page intact.
+
+| Index slots | Frozen hits, either order | Online hits, pages ascending | Online hits, pages descending |
+|---:|---:|---:|---:|
+| 128 | 139 | 10 | 13 |
+| 512 | 520 | 67 | 71 |
+| 2,048 | 2,049 | 1,406 | 1,519 |
+
+With 512 slots, inserting every miss required 2,266 fresh reviews in ascending page order, versus 1,813 with the frozen index. Newly reviewed bodies compete with seeds that may still be useful on later pages. This is a single cold scan of the new release with a warm prior-release index; a repeated or interactive workload could have different locality. Hits count exact body matches eligible for a content-only finding.
+
+Continue the bounded-cache replay with its `old`, `new` and ordered block lists in `pages`.
+
+```python
+from collections import OrderedDict
+
+def online_hits(seed, pages, reverse):
+    # Lowest-ranked seed is initially the least recently used.
+    cache = OrderedDict.fromkeys(reversed(seed))
+    hits = 0
+    for name in sorted(pages, reverse=reverse):
+        for body in pages[name]:
+            if body in cache:
+                hits += 1
+                cache.move_to_end(body)
+            else:
+                cache.popitem(last=False)
+                cache[body] = None
+    return hits
+
+for slots in (128, 512, 2048):
+    seed = sorted(old, key=lambda b: (-old[b], -old[b]*len(b), b))[:slots]
+    frozen = sum(new[b] for b in seed)
+    forward = online_hits(seed, pages, False)
+    backward = online_hits(seed, pages, True)
+    assert (frozen, forward, backward) == {128:(139,10,13), 512:(520,67,71), 2048:(2049,1406,1519)}[slots]
+    print(slots, frozen, forward, backward)
 ```
