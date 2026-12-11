@@ -1563,7 +1563,7 @@ else switch (command) {
       const {discoverOpenRouter}=await import('../discovery.mjs');
       const inventory=await discoverOpenRouter(options.model,AbortSignal.timeout(20000));
       const priority=m=>m.model===env.SIDEKICK_OPENROUTER_LAST_MODEL?2:m.route?1:0;
-      routes=inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model);
+      routes=[...new Set(inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model))];
       env.SIDEKICK_WORKER_ROUNDS='2';
       env.SIDEKICK_MAX_RESET_WAIT_MS='1';
       if(!routes.length) fail(inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.');
@@ -1588,8 +1588,22 @@ else switch (command) {
     }
     if(!receipt && opencode) fail('No OpenCode route passed the read test. '+JSON.stringify({tried})+
       ' Run doctor for details, or use connect without opencode to try other configured workers.');
-    if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
-      ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
+    if(!receipt && hosted) {
+      const nextModel = routes[tried.length];
+      const report = {tried, untried:routes.length-tried.length};
+      if (nextModel) {
+        const args = [binPath, 'connect', 'openrouter', '--model', nextModel];
+        if (options.workspace) args.push('--workspace', workspace);
+        for (const name of ['scope','host','fallback']) {
+          if (options[name] !== undefined) args.push('--'+name, options[name]);
+        }
+        report.retry = {command:process.execPath, args, cwd:process.cwd()};
+      }
+      const guidance = nextModel
+        ? 'When ready, repeat your original connect command with --model '+nextModel+'. The next run rechecks the free request budget.'
+        : 'All matching candidates were tried. Run doctor for provider details before retrying.';
+      fail('OpenRouter onboarding stopped. '+JSON.stringify(report)+' '+guidance);
+    }
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
       const openCode=await openCodeState();
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '

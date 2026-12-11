@@ -2608,16 +2608,28 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
     const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_OPENROUTER_FREE_KEY:'fixture',
       SIDEKICK_OPENROUTER_LAST_MODEL:'ddd/d:free',TEST_LOG:log,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
     const {spawnSync}=await import('node:child_process');
-    const run=(remaining,pass='')=>spawnSync(process.execPath,[bin,'connect','openrouter'],{env:{...childEnv,TEST_LEFT:String(remaining),TEST_PASS:pass},encoding:'utf8'});
+    const run=(remaining,pass='',...args)=>spawnSync(process.execPath,[bin,'connect','openrouter',...args],{env:{...childEnv,TEST_LEFT:String(remaining),TEST_PASS:pass},encoding:'utf8'});
     assert.equal(run(1).status,1);
     await assert.rejects(readFile(log),{code:'ENOENT'});
     const limited=run(4);
     assert.match(limited.stderr,/"untried":3/);
     assert.deepEqual((await readFile(log,'utf8')).trim().split('\n'),['ddd/d:free','recursive/flint-v1.0:free']);
     await writeFile(log,'');
-    const capped=run(50);
+    const capped=run(50,'','--workspace',home,'--host','codex','--fallback','FreeOnly');
     assert.match(capped.stderr,/"untried":2/);
     assert.match(capped.stderr,/invalid_probe_output/);
+    const retry = JSON.parse(capped.stderr.match(/OpenRouter onboarding stopped\. (.+) When ready/)[1]).retry;
+    assert.deepEqual(retry,{command:process.execPath,cwd:process.cwd(),args:[
+      bin,'connect','openrouter','--model','bbb/b:free','--workspace',home,'--host','codex','--fallback','FreeOnly'
+    ]});
+    const resumed=spawnSync(retry.command,retry.args,{cwd:retry.cwd,env:{...childEnv,TEST_LEFT:'50',TEST_PASS:'bbb/b:free'},encoding:'utf8'});
+    assert.equal(resumed.status,0,resumed.stderr);
+    const resumedReceipt=JSON.parse(resumed.stdout.trim().slice(resumed.stdout.indexOf('{')));
+    assert.deepEqual(resumedReceipt.registeredHosts,['codex']);
+    assert.equal(resumedReceipt.worker.model,'bbb/b:free');
+    const exhausted=run(50,'','--model','bbb/b:free');
+    assert.match(exhausted.stderr,/All matching candidates were tried/);
+    assert.doesNotMatch(exhausted.stderr,/"retry":/);
     const success=run(50,'recursive/flint-v1.0:free');
     assert.equal(success.status,0,success.stderr);
     const verified=JSON.parse(success.stdout);
