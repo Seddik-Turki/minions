@@ -2051,6 +2051,24 @@ test('OpenRouter budget distinguishes exact fits, missing limits and known short
     {...image, contextLength: null, endpointLimits: [endpoint, {...endpoint,provider:'maybe'}]},
     {...image, endpointLimits: [endpoint, endpoint, {...endpoint,provider:null}]}
   ], 8, 2, 'image');
+  // For this fixed prompt, any one of the three published limits may bind first.
+  for (const [modelContext, endpointContext, output, ceiling] of [
+    [12, 15, 9, 4], [15, 13, 9, 5], [16, 17, 6, 6],
+    [null, 15, null, 7], [null, null, 9, 9], [null, null, null, null],
+  ]) {
+    const sample = [{...image, contextLength:modelContext, endpointLimits:[
+      {...endpoint, contextLength:endpointContext, maxCompletionTokens:output}
+    ]}];
+    const assess = reply => assessOpenRouterBudget(sample, 8, reply, 'image');
+    const report = assess(1);
+    const rows = modelContext == null ? report.unknown : report.fits;
+    assert.equal(rows[0].replyCeiling, ceiling);
+    if (ceiling != null) {
+      const atLimit = assess(ceiling), overLimit = assess(ceiling + 1);
+      assert.equal(atLimit.fits.length + atLimit.unknown.length, 1);
+      assert.equal(overLimit.fits.length + overLimit.unknown.length, 0);
+    }
+  }
   assert.deepEqual(fallback.fittingHosts, ['exact']);
   assert.deepEqual(fallback.possibleOnlyHosts, ['maybe']);
   assert.deepEqual(fallback.unknown.map(row => row.missing), [['modelContextLength'], ['modelContextLength']]);
