@@ -94337,3 +94337,60 @@ for image in groups.keys() - set(initial):
 To apply the same policy when questions use several images, pass `--review-disputes current.json --completed-disputes previous.json` to the shared-image planner. Both files contain disputed [paper, question] pairs. The planner expands both lists against the same roster, then removes previously reviewed questions before packing. If a question uses images X and Y, reviewing the X dispute also reviews that question with both images; a later Y dispute can still require other questions. Use the previous file only after accepting its entire expanded queue, with the same roster and source images. For partially completed queues use packet-level `--pending-after` on the original selection.
 
 With one dispute per chart across the full ChartQA test roster and the earlier top 25 chart queues marked complete, `--max-images 3` emitted 495 packets for the remaining 1,484 charts. Their 2,393 question IDs matched the independent roster difference exactly once.
+
+#### Can disputes over different figures still repeat the same question?
+
+On the pinned QASPER test archive, 253 questions cite at least one figure or table. We tried all 164 ordered pairs of distinct figure-citing questions within the same paper. In each independent scenario the first dispute's expanded queue was fully accepted before the second dispute arrived. Rebuilding the second queue from scratch schedules 300 question reviews summed across scenarios. Subtracting completed reviews schedules 112. The second queue stays unchanged in 90 cases, empties in 70, and shrinks without emptying in four. Every remaining question retained all of its required image attachments at a one-image packet limit.
+
+Two scenarios have overlap even though the disputed questions cite disjoint files. On paper 1607.07514, question 0ba8f04c cites Table 3 and b7d02f12 cites Table 2. Either dispute brings in d7e43a3d, which cites both. Once that two-table question has been reviewed in full, reversing which table triggers the next review should not reissue it. These totals count questions across hypothetical arrivals; a question with several images can occupy several dispatch packets.
+
+Run from the repository root with the QASPER v0.3 test archive as the first argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from itertools import permutations
+from pathlib import Path
+import json, runpy, sys, tarfile
+
+archive = Path(sys.argv[1])
+assert sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile("qasper-test-v0.3.json"))
+plan = runpy.run_path("bench/plan-shared-images.py")["plan"]
+counts = Counter()
+example = None
+for paper, data in papers.items():
+    captions = {f["caption"]: f["file"] for f in data["figures_and_tables"]}
+    images = {}
+    for qa in data["qas"]:
+        filenames = dict.fromkeys(captions[e.removeprefix("FLOAT SELECTED: ")]
+                                  for a in qa["answers"] for e in a["answer"]["evidence"]
+                                  if e.startswith("FLOAT SELECTED: "))
+        if filenames:
+            images[qa["question_id"]] = list(filenames)
+    counts["questions"] += len(images)
+    rows = [[paper, q, files] for q, files in images.items()]
+    review = {q: {k for k, files in images.items() if set(files).intersection(charts)}
+              for q, charts in images.items()}
+    for old, new in permutations(images, 2):
+        expected = review[new] - review[old]
+        overlap = review[new] & review[old]
+        counts["pairs"] += 1
+        counts["unchanged"] += not overlap
+        counts["empty"] += not expected
+        counts["partial"] += bool(overlap and expected)
+        counts["before"] += len(review[new])
+        counts["after"] += len(expected)
+        if overlap and not set(images[old]).intersection(images[new]):
+            counts["indirect"] += 1
+            if example is None:
+                example = paper, old, new, sorted(overlap)
+        packets = plan(rows, 1, disputes=[[paper, new]], completed_disputes=[[paper, old]])
+        actual = [(q, p["images"][slot]) for p in packets for q, slots in p["questions"] for slot in slots]
+        assert Counter(actual) == Counter((q, f) for q in expected for f in images[q])
+print(dict(counts))
+print(example)
+assert counts == {"questions": 253, "pairs": 164, "unchanged": 90, "empty": 70,
+                  "partial": 4, "before": 300, "after": 112, "indirect": 2}
+```
