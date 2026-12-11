@@ -55316,6 +55316,37 @@ assert [(line, guards[-1]) for line, guards in rows] == [
 ]
 ```
 
+#### When does a worker need the enclosing condition to reopen a signature?
+
+Within the pinned mypy 1.15.0 standard-library stubs, 20 of 2,255 declarations shared their file, qualified name and parsed parameters with another overload. Adding the return annotation left all 20 ambiguous. Including the enclosing tests and branch directions uniquely located every declaration in this snapshot. A coordinator reviewing version- or platform-dependent stubs can request the guard alongside the signature. Cross-release matching still depends on whether those guards changed.
+
+Continue the 726-file inventory replay above. Each ambiguous declaration counts once, regardless of how many alternatives it has.
+
+```python
+from collections import Counter
+
+ambiguous = Counter()
+last_member = None
+for name, rows in sorted(groups.items()):
+    member = name[0]
+    if member != last_member:
+        tree = ast.parse((root / member).read_bytes())
+        definitions = {n.lineno: n for n in ast.walk(tree)
+                       if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        last_member = member
+    keys = []
+    for line, guards in rows:
+        node = definitions[line]
+        params = ast.dump(node.args)
+        returns = ast.dump(node.returns) if node.returns else None
+        keys.append((params, returns, guards))
+    for width in (1, 2, 3):
+        counts = Counter(key[:width] for key in keys)
+        ambiguous[width] += sum(n for n in counts.values() if n > 1)
+print([ambiguous[w] for w in (1, 2, 3)])
+assert [ambiguous[w] for w in (1, 2, 3)] == [20, 20, 0]
+```
+
 #### Is the target Python version enough to select overload citations?
 
 At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.
