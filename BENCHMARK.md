@@ -85883,3 +85883,67 @@ trace = ("package/node_modules/@npmcli/arborist/package.json", "@npmcli/package-
 for snapshot in snapshots:
     print([(hop["dependency"], hop["version"]) for hop in snapshot[trace][4:]])
 ```
+
+#### How much does it cost to update shared dependency hops once per npm release?
+
+Suppose a coordinator serves all of the two-hop reports in the preceding study. It can cache the complete table of direct dependency lookups, keyed by requesting manifest path and requested dependency. Each retained row carries the full locator result, including its declaration field and resolved target path. Join the target of a first lookup to the requester of a second lookup to regenerate the ordered two-hop reports.
+
+| Worker reply format | Initial npm 11.0.0 snapshot | Update to 11.1.0 with initial snapshot cached | Full 11.1.0 snapshot |
+| --- | ---: | ---: | ---: |
+| Direct lookups, then join locally | 94,874 bytes | 4,565 bytes | 94,892 bytes |
+| Complete two-hop reports | 419,839 bytes | 39,025 bytes | 419,485 bytes |
+
+Each release has 377 direct lookups. One key disappears, one is added, and fifteen retained values change. Sending one deletion and sixteen replacement rows reconstructs all 831 new two-hop reports. Updating the two-hop reports themselves takes nine deletions and 71 replacements. Both methods reproduced the fresh report map exactly. The smaller update assumes the coordinator already holds the complete prior direct-lookup table, including entries that may not participate in a two-hop chain. The measurement counts compact UTF-8 JSON bodies with a final LF and excludes requests, baseline authentication, and local join time.
+
+Continue the preceding pinned archive replay with:
+
+```python
+import json
+from collections import defaultdict
+
+def wire(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+def edge_table(release):
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{release}.tgz"
+    manifests = locator["load_manifests"](path, pins[release])
+    return {(p, d): locator["lookup"](manifests, p, d, True)
+            for p, m in manifests.items() if p != "package/package.json"
+            for d in sorted(set(m.get("dependencies", {})) | set(m.get("optionalDependencies", {})))}
+
+def patch(before, after):
+    removed = sorted(before.keys() - after.keys())
+    changed = [after[k] for k in sorted(after) if before.get(k) != after[k]]
+    return [removed, changed]
+
+before, after = map(edge_table, ("11.0.0", "11.1.0"))
+edge_packet = wire(patch(before, after))
+restored = before.copy()
+removed, changed = json.loads(edge_packet)
+for key in removed:
+    del restored[tuple(key)]
+for hop in changed:
+    restored[hop["requester"], hop["dependency"]] = hop
+assert restored == after
+outgoing = defaultdict(list)
+for (start, name), hop in restored.items():
+    outgoing[start].append((name, hop))
+rebuilt = {(start, a, b): [hop, second] for (start, a), hop in restored.items()
+           for b, second in outgoing[hop["manifest"]]}
+prior = {k: list(v[4:]) for k, v in old.items()}
+fresh = {k: list(v[4:]) for k, v in new.items()}
+assert rebuilt == fresh
+chain_packet = wire(patch(prior, fresh))
+gone, updates = json.loads(chain_packet)
+check = prior.copy()
+for key in gone:
+    del check[tuple(key)]
+for first, second in updates:
+    check[first["requester"], first["dependency"], second["dependency"]] = [first, second]
+assert check == fresh
+print(len(before), len(after), len(removed), len(changed), len(gone), len(updates))
+print(len(edge_packet), len(chain_packet), len(wire([fresh[k] for k in sorted(fresh)])))
+print(len(wire([before[k] for k in sorted(before)])), len(wire([prior[k] for k in sorted(prior)])), len(wire([after[k] for k in sorted(after)])))
+assert (len(edge_packet), len(chain_packet)) == (4565, 39025)
+assert (len(removed), len(changed), len(gone), len(updates)) == (1, 16, 9, 71)
+```
