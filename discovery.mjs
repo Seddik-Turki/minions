@@ -56,12 +56,13 @@ async function metadata(url,signal) {
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
 // selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
 export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
-export async function discoverOpenRouter(onlyModel,signal) {
+export async function discoverOpenRouter(onlyModel,signal,vision=false) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
   // A malformed row is skipped on its own; its healthy siblings stay eligible.
-  const candidates=inventory.filter(m=>plainObject(m) && typeof m.id==='string' && (onlyModel===undefined || m.id===onlyModel) &&
+  const freeTools=inventory.filter(m=>plainObject(m) && typeof m.id==='string' && (onlyModel===undefined || m.id===onlyModel) &&
     openRouterFreeModelId.test(m.id) && supportsTools(m) && freeInference(m.pricing));
+  const candidates=vision ? freeTools.filter(m=>modalityList(m.architecture?.input_modalities).includes('image')) : freeTools;
   const models=[],lookupErrors=[];
   async function inspect(model) {
     try {
@@ -91,15 +92,17 @@ export async function discoverOpenRouter(onlyModel,signal) {
     if (lookupErrors.length) exclusionReason = 'Endpoint lookup failed: ' + lookupErrors[0].error;
     else if (!listings.length) exclusionReason = 'The exact model ID is absent from the OpenRouter catalog.';
     else if (!listings.some(supportsTools)) exclusionReason = 'The catalog does not advertise tool calling for this model.';
-    else if (!candidates.length) exclusionReason = 'Zero inference pricing is unconfirmed for the tool-capable catalog listing.';
+    else if (!freeTools.length) exclusionReason = 'Zero inference pricing is unconfirmed for the tool-capable catalog listing.';
+    else if (!candidates.length) exclusionReason = 'The free catalog listing does not advertise image input.';
     else exclusionReason = 'No published free tool-capable endpoint found for this model.';
   }
-  return {observedAt:new Date().toISOString(),source:catalogUrl,...(onlyModel ? {requestedModel:onlyModel} : {}),...(exclusionReason ? {exclusionReason} : {}),catalogCandidates:candidates.length,models,lookupErrors};
+  return {observedAt:new Date().toISOString(),source:catalogUrl,...(vision ? {inputModality:'image'} : {}),...(onlyModel ? {requestedModel:onlyModel} : {}),...(exclusionReason ? {exclusionReason} : {}),catalogCandidates:candidates.length,models,lookupErrors};
 }
 // Compare only explicit OpenRouter free variants. A failed endpoint lookup leaves the
 // model unresolved even when models.dev lists it with zero pricing.
 export function compareOpenRouterCatalogs(inventory, directory) {
   const listed = new Set(directory.models.filter(row => row.provider === 'openrouter' &&
+    (!inventory.inputModality || row.inputModalities?.includes(inventory.inputModality)) &&
     openRouterFreeModelId.test(row.model) && (!inventory.requestedModel || row.model === inventory.requestedModel)).map(row => row.model));
   const checked = new Set(inventory.models.map(row => row.model));
   const unresolved = new Set(inventory.lookupErrors.map(row => row.model));
@@ -128,9 +131,10 @@ export function checkEndpointBudget(model, endpoint, prompt, output) {
 
 export async function openRouterDiscoveryReport(options = {}, signal) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw Error('Discovery arguments must be an object');
-  const unknown = Object.keys(options).find(key=>!['compare','model','promptTokens','outputTokens','summary'].includes(key));
+  const unknown = Object.keys(options).find(key=>!['compare','model','promptTokens','outputTokens','summary','vision'].includes(key));
   if (unknown !== undefined) throw Error('Unknown OpenRouter discovery field: '+unknown);
-  const {compare = false, summary = false, model, promptTokens, outputTokens} = options;
+  const {compare = false, summary = false, vision = false, model, promptTokens, outputTokens} = options;
+  if (typeof vision !== 'boolean') throw Error('vision must be a boolean');
   if (typeof summary !== 'boolean') throw Error('summary must be a boolean');
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
   if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
@@ -140,7 +144,7 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
   if(checkBudget && ![promptTokens,outputTokens].every(n=>Number.isSafeInteger(n) && n>0)) {
     throw Error('Supply both promptTokens and outputTokens as positive safe integers');
   }
-  const discovery=discoverOpenRouter(model,signal).then(inventory=>{
+  const discovery=discoverOpenRouter(model,signal,vision).then(inventory=>{
     if(checkBudget) {
       inventory.requestBudget={promptTokens,outputTokens};
       inventory.endpointBudgetCounts={withinPublishedLimits:0,exceeds:0,unknown:0};

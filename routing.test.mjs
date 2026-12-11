@@ -596,6 +596,30 @@ test('OpenRouter requires exact tools support and zero ancillary prices at both 
   assert.deepEqual(report.lookupErrors,[]);
 });
 
+test('vision budget discovery queries endpoints only for advertised image inputs', async t=>{
+  const pricing={prompt:'0',completion:'0'};
+  const model=(id,inputs)=>({id,pricing,supported_parameters:['tools'],architecture:{input_modalities:inputs},context_length:100});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    calls.push(url);
+    if(url.endsWith('/models')) return Response.json({data:[
+      model('lab/image:free',['Image']),model('lab/text:free',['text']),model('lab/unknown:free',undefined)]});
+    assert.ok(url.endsWith('/lab/image:free/endpoints'));
+    return Response.json({data:{endpoints:[{provider_name:'Host',pricing,supported_parameters:['tools'],
+      context_length:100,max_prompt_tokens:90,max_completion_tokens:10}]}});
+  });
+  const report=await openRouterDiscoveryReport({vision:true,summary:true,promptTokens:90,outputTokens:10});
+  assert.deepEqual(report.models.map(m=>[m.model,m.withinPublishedLimits]),[['lab/image:free',['Host']]]);
+  assert.equal(report.catalogCandidates,1);
+  assert.equal(calls.length,2);
+  const directory={models:['image','text','other'].map(id=>({model:'lab/'+id+':free',provider:'openrouter',
+    inputModalities:id==='text'?['text']:['image']}))};
+  assert.deepEqual(compareOpenRouterCatalogs(report,directory).directoryOnly,['lab/other:free']);
+  const excluded=await openRouterDiscoveryReport({vision:true,model:'lab/text:free'});
+  assert.match(excluded.exclusionReason,/image input/);
+  assert.equal(calls.length,3);
+});
+
 test('a malformed modality string cannot give a discovered model vision',async t=>{
   const id='example/malformed:free',pricing={prompt:'0',completion:'0'};
   const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;

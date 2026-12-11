@@ -1045,7 +1045,7 @@ Commands:
   captures line <id> <stdout|stderr> <number> [--context 0..3] [--workspace DIR]  Read a numbered record as JSON
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
+  discover openrouter [--model ID] [--compare] [--summary] [--vision] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
   capabilities qualify-logs PROVIDER MODEL REQUIRED [--require-pass] [--since UTC] [--workspace DIR]   Check required passes per answer position (1-4)
   capabilities compare-logs PROVIDER MODEL PROVIDER MODEL [--since UTC] [--workspace DIR]   Compare verdicts on shared seeds
   capabilities summary [--workspace DIR]     Show configured workers and their task-specific review counts
@@ -2151,16 +2151,16 @@ else switch (command) {
   }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
-    const unknown = Object.keys(options).find(key=>!['_','model','compare','summary','prompt-tokens','output-tokens'].includes(key));
+    const unknown = Object.keys(options).find(key=>!['_','model','compare','summary','vision','prompt-tokens','output-tokens'].includes(key));
     if (unknown !== undefined) fail('Unknown discovery option --'+unknown);
-    for (const flag of ['compare','summary']) {
+    for (const flag of ['compare','summary','vision']) {
       if (options[flag] !== undefined && options[flag] !== true) fail('--'+flag+' does not take a value');
     }
     const {openRouterDiscoveryReport,openRouterFreeModelId} = await import('../discovery.mjs');
     if (options.model !== undefined && (typeof options.model !== 'string' || !openRouterFreeModelId.test(options.model)))
       fail('--model requires an exact OpenRouter publisher/model:free ID');
     const budgets=tokenBudgetOptions(options);
-    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), summary: Boolean(options.summary), model: options.model,...budgets});
+    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), summary: Boolean(options.summary), vision: Boolean(options.vision), model: options.model,...budgets});
     if (inventory.comparisonError) process.exitCode = 1;
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;

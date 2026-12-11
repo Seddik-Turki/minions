@@ -94,6 +94,8 @@ Ask the host agent to find free workers. It can read `sidekick://providers/free`
 
 In the MCP provider summary, `platform` gives the Minions integration ID and `namedRouteMatches` counts candidate models with a matching named route. Use these fields to choose which provider to inspect. A zero count can still include OpenRouter models selectable by exact free ID. Account access and quota require separate verification.
 
+For a live OpenRouter image budget check, run `free-sidekick discover openrouter --vision --summary --prompt-tokens 32768 --output-tokens 4096`. Include image tokens in the prompt estimate. Each result distinguishes hosts within published limits from endpoints with missing or exceeded limits. Add `--compare` to compare image listings in both catalogs.
+
 From a terminal, `free-sidekick providers vision` returns the same shortlist as the MCP resource. Add `--offline` to use the saved snapshot even when stale. With no saved catalog, offline mode reports that a refresh is needed.
 
 Each provider’s `namedVisionRoutes` lists matching model IDs alongside their Minions route IDs. Use the `route` value as `onlyRoute` to request that worker. A match identifies a configured route definition; account access, quota and image handling still need verification on the intended task. When OpenRouter lists additional image models with free IDs, its row includes `exactIdCandidates`. Pass an ID as `onlyRoute` on an image task. Minions checks the current OpenRouter listing for tool support, pricing and image input before using a newly discovered model.
