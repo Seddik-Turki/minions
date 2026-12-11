@@ -101288,3 +101288,74 @@ wrong = undo_transfer(observed, signature(truth))
 assert wrong != truth and signature(wrong) == signature(truth)
 print(trials, len(syndromes))
 ```
+
+## Can a coordinator recover one count assigned to any wrong carrier?
+
+A daily histogram can have the right number of flights even when a worker assigns a flight to the wrong airline. Using all 336,776 rows in the pinned NYC flights CSV, we built a 16-carrier histogram for each of 365 dates. For every carrier with a flight that day, we moved one count to each of the other 15 carriers in turn. **Two small checksums identified the original and reported carrier in all 81,480 transfers**, covering all 240 ordered carrier pairs. Each of the 365 clean histograms passed. A trial represents a date and label pair; it does not identify the flight within that date.
+
+The source and coordinator share the alphabetically sorted carrier roster, numbered 0 through 15. A trusted source sends the sum of the original labels and the sum of their squares, each modulo 17. The two residues can also be added across disjoint shards. If label a was reported as b, the differences between the observed and trusted sums give b-a and (b-a)(b+a) modulo 17. Since 17 is prime and the labels differ, division recovers b+a. Together with b-a this identifies both labels. Each residue takes five bits as a fixed-width field, before framing, date or roster identity.
+
+Use this recovery rule only when at most one record was reassigned and the source computed the checksums independently of that reassignment. Two records can imitate an unrelated single transfer, even with the correct annual or daily total. Run this standalone replay with the pinned flights CSV as its argument.
+
+```python
+import csv
+import sys
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with path.open(newline="") as stream:
+    labels = sorted({row["carrier"] for row in csv.DictReader(stream)})
+assert len(labels) == 16
+index = {label: i for i, label in enumerate(labels)}
+prime = 17
+original = defaultdict(lambda: [0]*len(labels))
+source = defaultdict(lambda: [0, 0])
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        day = (int(row["month"]), int(row["day"]))
+        i = index[row["carrier"]]
+        original[day][i] += 1
+        source[day][0] = (source[day][0] + i) % prime
+        source[day][1] = (source[day][1] + i*i) % prime
+
+def decode(observed, signature):
+    delta = (sum(i*n for i,n in enumerate(observed)) - signature[0]) % prime
+    squares = (sum(i*i*n for i,n in enumerate(observed)) - signature[1]) % prime
+    if delta == 0:
+        return "consistent" if squares == 0 else "invalid"
+    label_sum = squares * pow(delta, -1, prime) % prime
+    old = (label_sum - delta) * pow(2, -1, prime) % prime
+    new = (old + delta) % prime
+    if max(old, new) >= len(observed) or observed[new] == 0:
+        return "invalid"
+    return old, new
+
+pairs = set()
+trials = 0
+for day, truth in original.items():
+    assert decode(truth, source[day]) == "consistent"
+    for old, n in enumerate(truth):
+        if n == 0:
+            continue
+        for new in range(len(labels)):
+            if new == old:
+                continue
+            observed = truth.copy()
+            observed[old] -= 1
+            observed[new] += 1
+            assert decode(observed, source[day]) == (old, new)
+            pairs.add((old, new))
+            trials += 1
+print(len(original), sum(map(sum, original.values())), trials, len(pairs))
+assert (len(original), trials, len(pairs)) == (365, 81480, 240)
+# Two records moved from 0 to 1 imitate a single move from 8 to 10.
+truth = [2]*16
+signature = [sum(i**power*n for i,n in enumerate(truth)) % prime for power in (1, 2)]
+observed = truth.copy()
+observed[0] -= 2
+observed[1] += 2
+assert decode(observed, signature) == (8, 10)
+```
