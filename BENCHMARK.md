@@ -82732,3 +82732,84 @@ python bench/survey-pip-vendoring.py WHEELS --python-source-line 22.0 pip/_vendo
 ```
 
 A limit of 11,846 exits 1 with empty stdout and reports the required size on stderr. A worker can request a narrower range with `--python-source-span` and the same cap. Both capped modes emit compact UTF-8 JSON with one LF. The cap covers the serialized reply body only.
+
+#### Can every oversized Python line be returned as a series of whole tokens?
+
+Across the 27 pinned pip wheels, none of the 133 physical source lines longer than 4,096 UTF-8 bytes could be reconstructed entirely from 4,096-byte replies cut only at Python token boundaries or line ends. A prefix can still fit: for instance, pip 22.0's `pip/_vendor/pygments/unistring.py:18` yields one prefix before the next indivisible segment exceeds the cap. Here “token” means a Python lexical token, not a model tokenizer unit.
+
+Allowing cuts between Unicode characters recovered all 133 lines in 323 compact JSON replies, with at most three replies per line. Each reply carries the version, member path, start and exclusive end as line and UTF-8 byte column, and the text. Counts include JSON escaping and the final LF. Requests and transport overhead are excluded. For exact quotation the coordinator can join the spans in order; a fragment inside a token need not parse as Python by itself.
+
+Run from the repository root with the pinned wheel directory. The replay computes boundaries on each complete module, measures the same compact body as the capped span reader and decodes each accepted piece.
+
+```python
+import hashlib
+import io
+import json
+import runpy
+import sys
+import tokenize
+from bisect import bisect_right
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+counts = Counter()
+example = {}
+for wheel, digest in survey["PUBLISHED"].items():
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    version = wheel.split("-")[1]
+    with ZipFile(path) as z:
+        for member in z.namelist():
+            if not (member.startswith("pip/") and member.endswith(".py")):
+                continue
+            raw = z.read(member)
+            lines = survey["physical_source_lines"](raw)
+            long = {i: line for i, line in enumerate(lines, 1) if len(line.encode()) > 4096}
+            if not long:
+                continue
+            ends = defaultdict(set)
+            for tok in tokenize.tokenize(io.BytesIO(raw).readline):
+                for i, column in (tok.start, tok.end):
+                    if i in long and column <= len(long[i]):
+                        ends[i].add(column)
+            for i, line in long.items():
+                cuts = sorted(ends[i] | {0, len(line)})
+                byte_at = [0]
+                for ch in line:
+                    byte_at.append(byte_at[-1] + len(ch.encode()))
+                def packet(a, b):
+                    return survey["compact_json_line"]({"version": version, "member": member,
+                            "start": f"{i}:{byte_at[a]}", "end": f"{i}:{byte_at[b]}", "text": line[a:b]})
+                def pack_at(cuts):
+                    pos = parts = 0
+                    while pos < len(line):
+                        lo, hi = bisect_right(cuts, pos), len(cuts)
+                        while lo < hi:
+                            mid = (lo + hi) // 2
+                            if len(packet(pos, cuts[mid])) <= 4096:
+                                lo = mid + 1
+                            else:
+                                hi = mid
+                        end = cuts[lo - 1]
+                        if end == pos:
+                            break
+                        assert json.loads(packet(pos, end))["text"] == line[pos:end]
+                        pos = end
+                        parts += 1
+                    return pos, parts
+                pos, parts = pack_at(cuts)
+                status = "fits" if pos == len(line) else "blocked"
+                counts[status] += 1
+                if status == "fits":
+                    counts["complete packets"] += parts
+                if status == "blocked":
+                    end, fallback_parts = pack_at(range(len(line) + 1))
+                    assert end == len(line)
+                    counts["character packets"] += fallback_parts
+                    counts["peak packets per line"] = max(counts["peak packets per line"], fallback_parts)
+                example.setdefault(status, (version, member, i, parts))
+print(counts, example)
+assert counts == {"blocked": 133, "character packets": 323, "peak packets per line": 3}
+```
