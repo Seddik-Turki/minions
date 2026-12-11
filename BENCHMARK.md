@@ -93627,3 +93627,52 @@ for ignore_percent in (False, True):
     else:
         assert (disputed, queue, missed) == ({"Q12","Q22"}, {"Q12","Q13","Q22","Q23"}, set())
 ```
+
+#### How much review work can 25 disputed ChartQA answers create?
+
+A coordinator that reopens every question on a disputed chart can size its review queue before asking another worker. Across the combined human and augmented test splits, 2,500 question rows refer to 1,509 chart filenames. With exactly 25 distinct disputed rows, the coordinator could reopen **25 to 107 questions** and need **5 to 25 charts**. The extrema describe each column separately. Packing disputes into five five-question charts attains both lower bounds here. Spreading one dispute onto each of the 25 largest charts attains both upper bounds.
+
+| Distinct disputed rows | Charts reopened, min–max | Questions reopened, min–max | Expected questions under uniform sampling |
+|---:|---:|---:|---:|
+| 1 | 1–1 | 1–5 | 1.96 |
+| 10 | 2–10 | 10–47 | 19.56 |
+| 25 | 5–25 | 25–107 | 48.72 |
+| 50 | 11–50 | 50–184 | 96.80 |
+| 100 | 24–100 | 100–334 | 191.11 |
+
+With capacity to review 100 question rows, any 23 disputes fit. A 24th can bring the queue to 103 rows. Once the disputed IDs are known, sum the sizes of their distinct charts to get the actual workload. The expected column assumes disputed rows are sampled uniformly without replacement. Real workers may make correlated errors. These figures describe the roster and make no estimate of worker accuracy or inference tokens.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from math import comb
+from urllib.request import urlopen
+import json
+
+base = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/")
+sizes = Counter()
+for split, pin in [("human", "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+                   ("augmented", "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1")]:
+    with urlopen(base + "test_" + split + ".json", timeout=30) as f:
+        raw = f.read()
+    assert sha256(raw).hexdigest() == pin
+    sizes.update(row["imgname"] for row in json.loads(raw))
+widths = sorted(sizes.values(), reverse=True)
+n = sum(widths)
+histogram = Counter(widths)
+assert (n, len(widths)) == (2500, 1509)
+for k in (1, 10, 25, 50, 100):
+    assert histogram[1] >= k
+    minimum_charts = next(i for i in range(1, k+1) if sum(widths[:i]) >= k)
+    max_questions = sum(widths[:k])
+    total = comb(n, k)
+    expected_charts = expected_questions = 0
+    for width, count in histogram.items():
+        touched = total - comb(n-width, k)
+        expected_charts += count * touched
+        expected_questions += count * width * touched
+    print(k, minimum_charts, k, k, max_questions,
+          round(expected_charts / total, 2), round(expected_questions / total, 2))
+assert sum(widths[:23]) == 99 and sum(widths[:24]) == 103
+```
