@@ -91,6 +91,7 @@
     "bench/check-pairwise-ranking.py",
     "bench/compare-csv-windows.py",
     "bench/check-percentile-limit.py",
+    "bench/check-shard-p95.py",
     "bench/replay-log-probes.mjs",
     "bench/replay-retry-timer.mjs",
     "bench/check-rounded-accuracy.py",
