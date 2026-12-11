@@ -88183,3 +88183,59 @@ assert [r["wheel"] for r in report["wheels"]] == names
 assert sum(r["payloadEntries"] for r in report["wheels"]) == 12252
 assert (report["payloadReads"], report["bytesFetched"], report["peakRetainedBytes"]) == (4096,61806829,12206853)
 ```
+
+#### How should four workers with private caches divide a wheel review?
+
+Each worker starts empty, processes its assigned wheels in release order, and can reuse exact payload contents from the two wheels it most recently processed. Every release goes to exactly one worker. Round robin and four contiguous ranges of nearly equal length give each worker the same number of releases, but round robin makes each worker skip three intervening releases. On this sequence that raises total payload bytes fetched from 74.32 MB to 121.30 MB.
+
+| Four-worker assignment | Releases per worker | Largest worker fetch (bytes) | Total fetch (bytes) |
+|---|---|---:|---:|
+| Round robin | 7 / 7 / 7 / 6 | 33,756,738 | 121,295,079 |
+| Consecutive, equal counts | 7 / 7 / 7 / 6 | 22,360,973 | 74,319,055 |
+| Consecutive, minimize largest fetch | 6 / 5 / 8 / 8 | 19,197,823 | 74,159,402 |
+| Consecutive, minimize total fetch | 4 / 1 / 5 / 17 | 35,304,157 | 67,296,758 |
+
+Balancing bytes gives one worker eight releases and another five. Minimizing total bytes instead leaves one worker with seventeen releases. The two optima come from enumerating all 2,600 ways to split the ordered list into four nonempty consecutive ranges. They assume the verified inventories are available before dispatch. Fetched payload bytes model the content-only task and exclude archive verification, network framing and elapsed time.
+
+Continue the verified-wheel inventory replay from the repository root:
+
+```python
+from functools import lru_cache
+from itertools import combinations
+contents = [set(r.values()) for r in releases]
+n = len(contents)
+@lru_cache(None)
+def load_bytes(roster):
+    previous = []
+    fetched = 0
+    for i in roster:
+        fetched += sum(size for _,size in contents[i].difference(*previous))
+        previous = (previous + [contents[i]])[-2:]
+    return fetched
+
+def contiguous(cuts):
+    return [tuple(range(a,b)) for a,b in zip((0,*cuts), (*cuts,n))]
+
+def score(groups):
+    loads = [load_bytes(g) for g in groups]
+    return max(loads), sum(loads)
+
+rankings = [(score(contiguous(cuts)), cuts) for cuts in combinations(range(1,n),3)]
+best, cuts = min(rankings)
+cheapest, cheap_cuts = min(rankings, key=lambda r: (r[0][1], r[0][0],r[1]))
+for tag,groups in [("round robin",[tuple(range(i,n,4)) for i in range(4)]),
+                   ("equal counts",contiguous((7,14,21))), ("min peak",contiguous(cuts)),
+                   ("min total",contiguous(cheap_cuts))]:
+    assert sorted(i for g in groups for i in g) == list(range(n))
+    print(tag, [len(g) for g in groups], [load_bytes(g) for g in groups], score(groups))
+print(len(rankings),cuts,cheap_cuts)
+assert best == (19197823, 74159402) and cheapest == (35304157, 67296758)
+import json, subprocess, sys
+ordered = sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split("."))))
+for group in contiguous(cuts):
+    cmd = [sys.executable, "bench/check-wheel-records.py", "--cache-history", "2"]
+    for i in group:
+        name = ordered[i]
+        cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+    assert json.loads(subprocess.check_output(cmd))["bytesFetched"] == load_bytes(group)
+```
