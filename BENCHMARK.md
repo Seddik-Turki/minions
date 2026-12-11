@@ -83219,6 +83219,7 @@ from zipfile import ZipFile
 
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 reviewed = set()
+cache_hits = 0
 previous = {}
 rows = []
 for release, (name, pin) in enumerate(pins.items()):
@@ -83232,7 +83233,11 @@ for release, (name, pin) in enumerate(pins.items()):
             if path.startswith("pip/") and path.endswith(".py"):
                 digest = hashlib.sha256(archive.read(info)).digest()
                 current[path] = digest
-                if previous.get(path) != digest and (path, digest) not in reviewed:
+                if previous.get(path) == digest:
+                    continue
+                if (path, digest) in reviewed:
+                    cache_hits += 1
+                else:
                     fresh.append((path, info.file_size))
     reviewed.update(current.items())
     previous = current
@@ -83248,6 +83253,8 @@ for release, (name, pin) in enumerate(pins.items()):
     assert sum(by_count) == sum(by_size)
     bound = max((sum(by_size) + 7) // 8, max((size for _, size in fresh), default=0))
     rows.append((len(fresh), max(by_count), max(by_size), bound))
+print('cache hits:', cache_hits)
+assert cache_hits == 202
 print(tuple(map(sum, zip(*rows))))
 print(sum(b < a for _, a, b, _ in rows), sum(b == bound for _, _, b, bound in rows))
 assert tuple(map(sum, zip(*rows))) == (3557, 10036193, 6298177, 6290200)
