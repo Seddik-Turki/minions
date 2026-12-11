@@ -98875,3 +98875,68 @@ print(cases, useful, ties, cold_total, warm_total, seed_total)
 assert (cases, useful, ties) == (854, 362, 0)
 assert (cold_total, warm_total, seed_total) == (1920376, 1545485, 2013423)
 ```
+### Can a passage cache silently return evidence from a different paper?
+
+Yes. With 16 KiB of retained rows and questions grouped by paper, a cache keyed only by section and paragraph returned **971 incorrect rows across 720 questions**. Every reference resolved to an existing entry. Checking only that a coordinate exists would accept all of them. Including the paper ID in the lookup recovered all 2,653 expected rows, with 383 reference hits.
+
+| Question order | Cache key / reset policy | References | Wrong rows | Questions with wrong evidence | Evidence bytes sent |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Grouped by paper | Coordinate only | 1,190 | 971 | 720 | 819,608 |
+| Grouped by paper | Clear on paper change | 383 | 0 | 0 | 1,318,360 |
+| Grouped by paper | Paper ID and coordinate | 383 | 0 | 0 | 1,318,360 |
+| Round-robin across papers | Coordinate only | 997 | 995 | 709 | 946,509 |
+| Round-robin across papers | Clear on paper change | 0 | 0 | 0 | 1,568,547 |
+| Round-robin across papers | Paper ID and coordinate | 3 | 0 | 0 | 1,567,142 |
+
+Each dispatch already identifies its paper in the pinned archive. The receiver can therefore scope its local key without repeating the paper ID in each passage reference. Across archive revisions, the same paper ID can identify changed content, so this replay assumes a single snapshot. Byte counts cover evidence bodies only. The smaller coordinate-only totals include incorrect deliveries.
+
+Continue the previous replay. Round-robin takes the first eligible question from every paper in archive order, then the second, until all 1,256 questions have been dispatched. Every hit refreshes the cached body actually delivered, including a stale one in the coordinate-only control.
+
+```python
+from itertools import zip_longest
+
+groups = [[(pid, rows) for rows in question_rows(paper) if rows]
+          for pid, paper in papers.items()]
+grouped = [job for group in groups for job in group]
+interleaved = [job for wave in zip_longest(*groups) for job in wave if job]
+
+def check_keys(jobs, mode):
+    cache = OrderedDict()
+    used = refs = wrong = size = 0
+    affected = set()
+    previous = None
+    for job, (pid, rows) in enumerate(jobs):
+        if mode == "reset" and previous != pid:
+            cache.clear()
+            used = 0
+        previous = pid
+        for coord, expected in rows:
+            key = (pid, coord) if mode == "scoped" else coord
+            if key in cache:
+                body = cache.pop(key)
+                used -= len(body)
+                refs += 1
+                size += len(line(coord))
+            else:
+                body = expected
+                size += len(body)
+            if body != expected:
+                wrong += 1
+                affected.add(job)
+            if len(body) <= 16384:
+                while used + len(body) > 16384:
+                    used -= len(cache.popitem(last=False)[1])
+                cache[key] = body
+                used += len(body)
+    return refs, wrong, len(affected), size
+
+expected = [
+    [(1190, 971, 720, 819608), (383, 0, 0, 1318360), (383, 0, 0, 1318360)],
+    [(997, 995, 709, 946509), (0, 0, 0, 1568547), (3, 0, 0, 1567142)],
+]
+for jobs, results in zip((grouped, interleaved), expected):
+    assert len(jobs) == 1256 and sum(len(rows) for _, rows in jobs) == 2653
+    for mode, result in zip(("bare", "reset", "scoped"), results):
+        assert check_keys(jobs, mode) == result
+```
+
