@@ -488,6 +488,7 @@
     "bench/score-chartqa.mjs",
     "bench/replay-chartqa-images.py",
     "bench/receipts/chartqa-pilot.json",
+    "bench/receipts/chartqa-three-image-reply.json",
     "bench/receipts/chartqa-paired-legend.json",
     "bench/receipts/chartqa-cell-lookup.json",
     "bench/receipts/chartqa-encoding-pair.json",

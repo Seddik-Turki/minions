@@ -1,0 +1,40 @@
+{
+  "dataset": "ChartQA",
+  "selection": "Same six questions and three ordered image files as chartqa-pilot.json; questions rephrased and output units specified.",
+  "imageSha256": [
+    "b986643f98b6195fa7176bb6591d256daa4dfb906ea706d4f487c123ff3486ad",
+    "c3d54c82ff54f80abec3472dccc98de941c42bbb621ec38368ad426cea1aef05",
+    "16277716dbf3a8e68963348a05de53d07f3e19c75818cc51db4829778b7dcf18"
+  ],
+  "task": "Answer six questions using the three attached charts in order. Return one JSON array of [ID, answer string] pairs. For a numerical question give the magnitude alone in the displayed units. For yes/no give Yes or No. Chart 1: Q0 How many food items are shown? Q1 What is the difference in value between Lamb and Corn? Chart 2: Q2 How many bars are shown? Q3 Is the sum value of Madagascar more than Fiji? Chart 3: Q4 What is the value of the lowest bar? Q5 What is the difference between the highest and lowest green bar?",
+  "receipt": {
+    "delegationId": "b0931459-7597-42f2-ba40-9427bd5bff2e",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n[\n  [\"Q0\", \"14\"],\n  [\"Q1\", \"0.57\"],\n  [\"Q2\", \"3\"],\n  [\"Q3\", \"No\"],\n  [\"Q4\", \"23\"],\n  [\"Q5\", \"6\"]\n]\n```",
+    "attempts": [
+      {
+        "delegationId": "b0931459-7597-42f2-ba40-9427bd5bff2e",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "image",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 1,
+        "inputTokens": 3457,
+        "outputTokens": 67,
+        "usageComplete": true,
+        "tools": [],
+        "httpAttempts": 1,
+        "elapsedMs": 1614
+      }
+    ],
+    "turn": 1
+  }
+}

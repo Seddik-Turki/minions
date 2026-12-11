@@ -93025,3 +93025,19 @@ for split in ("train", "val", "test"):
     assert (tally[False, False], tally[True, False], tally["other"], percent_labels) == expected[split]
     print(split, expected[split])
 ```
+
+#### Can one vision worker answer the six pilot questions from three charts at once?
+
+A fresh Gemini Flash Lite delegation received the three public pilot images together. Each pair of question IDs referred to one chart by its position in the attachment list. The prompt asked for numeric magnitudes alone. The worker returned six string answers, all matching the stored labels under the packaged exact scorer. The first pilot sent one chart per request and matched five of six labels. Its sixth answer was `6%`; the new reply was `6`. The new prompt also rephrased questions, so this comparison cannot isolate the effect of batching.
+
+| Observed run | Requests | Worker input tokens | Worker output tokens | Exact labels |
+| --- | ---: | ---: | ---: | ---: |
+| Three separate calls | 3 | 3,603 | 84 | 5/6 |
+| One three-image call | 1 | 3,457 | 67 | 6/6 |
+
+The combined call used 163 fewer reported worker tokens on these six questions. Host usage was unmeasured. Before trying this arrangement with other charts, confirm the selected route accepts the whole image set and include the chart-to-question mapping in the prompt. [Prompt, ordered image digests, worker reply and usage](bench/receipts/chartqa-three-image-reply.json)
+
+```sh
+node -e "const fs=require('node:fs'); fs.writeFileSync(process.argv[1],require('./bench/receipts/chartqa-three-image-reply.json').receipt.answer)" answers.json
+node bench/score-chartqa.mjs --answers answers.json
+```
