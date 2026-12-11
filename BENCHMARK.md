@@ -86357,3 +86357,49 @@ assert rows == [
     (16, False, 119, 1842384, 1852099), (16, True, 5, 353594, 1852099),
 ]
 ```
+
+#### Can five new assignments restore the fresh schedule's peak without moving cached reviews?
+
+Use the two- and four-worker cases above, where the fresh schedule has a lower peak. Keep all 186 shared reviews with their original workers and try every placement of the five new packages. With four workers, the best of 1,024 placements lowers the greedy peak from 2,143,290 to 2,131,634 assigned bytes. This recovers 11,656 bytes of the gap, leaving 4,759 above the fresh schedule. Trying every possible single cached-package move alongside these placements still cannot reach the fresh peak. Reaching it requires moving at least two cached reviews.
+
+With two workers, the greedy peak of 4,256,505 already attains the minimum over all 32 placements. Moving one cached review can meet the fresh peak of 4,252,639. The smallest such transfer is the 3,962-byte `env-paths` package from worker 2 to worker 1. Together with the five new packages that sends 357,556 bytes, compared with 1,523,884 for a fresh schedule. The minimum extra transfer is scoped to one moved package. All peaks count assigned uncompressed source bytes, including cached reviews.
+
+Continue the preceding worker-local replay. Worker indices in the code start at zero.
+
+```python
+from itertools import product
+
+sizes = {k: sum(len(body) for _, body in files.values()) for k, (_, files) in second.items()}
+added = sorted(second.keys() - shared, key=lambda k: second[k][0])
+
+def cheapest_one_move(previous, options, cap):
+    for k in sorted(shared, key=lambda k: (sizes[k], second[k][0])):
+        src = previous[k]
+        for loads in options:
+            reduced = loads.copy()
+            reduced[src] -= sizes[k]
+            if max(reduced) <= cap:
+                for dst, load in enumerate(reduced):
+                    if dst != src and load + sizes[k] <= cap:
+                        return sizes[k], second[k][0], src, dst
+    return None
+
+for workers in (2, 4):
+    previous, _ = schedule(first, {}, workers)
+    _, cap = schedule(second, {}, workers)
+    starting = [sum(sizes[k] for k in shared if previous[k] == w) for w in range(workers)]
+    options = []
+    for owners in product(range(workers), repeat=len(added)):
+        loads = starting.copy()
+        for k, w in zip(added, owners, strict=True):
+            loads[w] += sizes[k]
+        options.append(loads)
+    best = min(map(max, options))
+    move = cheapest_one_move(previous, options, cap)
+    print(workers, cap, len(options), best, move)
+    assert len(options) == workers ** 5
+    assert (best, move) == ({
+        2: (4256505, (3962, "package/node_modules/env-paths", 1, 0)),
+        4: (2131634, None),
+    }[workers])
+```
