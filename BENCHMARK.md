@@ -102583,3 +102583,56 @@ print(sizes, len(attempts), sum(attempts), min(attempts), max(attempts))
 assert sizes == {"counts":2872, "hex":4690, "moments":1389, "counts shorter than hex":70}
 assert (len(attempts), sum(attempts), min(attempts), max(attempts)) == (4075,252863,11,66)
 ```
+
+## Can a worker relocate a missing Python file by its whole-file digest?
+
+Suppose a coordinator saved a review against a path and its SHA-256 digest. On the next release the path is gone. Across 26 adjacent pip wheel upgrades, **278 Python paths disappeared**. Searching every Python member under `pip/` in the next wheel produced a single exact-content candidate for **two** paths. Both candidates were newly added paths, and each digest also occurred only once in the old wheel.
+
+In pip 20.1, `pip/_internal/distributions/source.py` matched `pip/_internal/distributions/sdist.py`. In pip 23.0, `pip/_vendor/pep517/_compat.py` matched `pip/_vendor/pyproject_hooks/_compat.py`. These are leads for moving a content-based review. A digest match alone cannot establish rename history or preserve conclusions that depend on the module's import path.
+
+For **268** removed paths there was no matching digest. The other **eight** each matched several destinations, as many as 13. All eight ambiguous files were empty. A worker that returns the first digest match would give an arbitrary destination in these cases. This replay checks raw member bytes by SHA-256 and covers only Python source under the package directory.
+
+Run from the repository root with the directory containing the 27 pinned wheels as the argument.
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+from runpy import run_path
+from zipfile import ZipFile
+import sys
+
+pins = run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+counts = Counter()
+unique_pairs = []
+for filename, pin in pins.items():
+    path = Path(sys.argv[1]) / filename
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    with ZipFile(path) as wheel:
+        current = {name: sha256(wheel.read(name)).digest() for name in wheel.namelist()
+                   if name.startswith("pip/") and name.endswith(".py")}
+    if previous is not None:
+        destinations = defaultdict(list)
+        for name, digest in current.items():
+            destinations[digest].append(name)
+        old_frequency = Counter(previous.values())
+        for old in sorted(previous.keys() - current.keys()):
+            digest = previous[old]
+            matches = sorted(destinations[digest])
+            kind = "absent" if not matches else "multiple" if len(matches) > 1 else "unique"
+            counts[kind] += 1
+            if kind == "unique":
+                new = matches[0]
+                detail = "existing path" if new in previous else "added path"
+                counts[detail] += 1
+                counts["unique both and added"] += new not in previous and old_frequency[digest] == 1
+                unique_pairs.append((filename, old, new))
+            if kind == "multiple":
+                counts["max candidates"] = max(counts["max candidates"], len(matches))
+                counts["empty ambiguous"] += digest == sha256(b"").digest()
+    previous = current
+print(counts, unique_pairs)
+assert counts == {"absent":268, "multiple":8, "unique":2, "added path":2,
+                  "unique both and added":2, "max candidates":13, "empty ambiguous":8}
+```
