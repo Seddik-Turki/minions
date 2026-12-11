@@ -8,6 +8,22 @@ import unittest
 
 
 class BlindManifestTests(unittest.TestCase):
+    def test_numeric_overlap(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "rows.json"
+            groups = [["240", "265"], ["-19", "-21"], ["0", "0.0"], ["240", "266"],
+                      ["5%", "5"], ["3", "3.1", "10"]]
+            rows = [{"imgname": "a", "query": str(i), "label": label}
+                    for i, labels in enumerate(groups) for label in labels]
+            path.write_text(json.dumps(rows), encoding="utf8")
+            report = json.loads(subprocess.check_output([
+                sys.executable, Path(__file__).with_name("audit-chartqa-labels.py"), path, "--numeric-overlap"]))
+            self.assertEqual([(r["question"], r["minimum"], r["maximum"], r["includesReference"])
+                              for r in report["conflicts"]],
+                             [("0", "251.75", "252.00", False), ("1", "-19.95", "-19.95", False),
+                              ("2", "0.00", "0.00", True)])
+            self.assertEqual(report["sources"][0]["rows"], len(rows))
+
     def test_source_order_and_blind_assignments(self):
         with TemporaryDirectory() as directory:
             a, b = (Path(directory) / n for n in ("a.json", "b.json"))

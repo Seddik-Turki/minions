@@ -1,7 +1,9 @@
 """Queue conflicting exact labels for a chart/question key within one ChartQA split."""
 import argparse
+from decimal import Decimal, localcontext
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 
 
@@ -29,6 +31,23 @@ def audit(paths):
                  for (image, question), annotations in groups.items()
                  if len({a["label"] for a in annotations}) > 1]
     return {"sources": sources, "distinctKeys": len(groups), "conflicts": conflicts}
+
+
+def numeric_overlaps(conflicts):
+    plain = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
+    for item in conflicts:
+        labels = [a["label"].strip() for a in item["annotations"]]
+        if not all(plain.fullmatch(label) for label in labels):
+            continue
+        values = [Decimal(label) for label in labels]
+        with localcontext() as context:
+            # Multiplication by 0.95 or 1.05 needs at most three extra digits.
+            context.prec = max(len(v.as_tuple().digits) for v in values) + 3
+            bounds = [sorted((v * Decimal("0.95"), v * Decimal("1.05"))) for v in values]
+        low, high = max(a for a, b in bounds), min(b for a, b in bounds)
+        if low <= high:
+            yield {**item, "minimum": format(low, "f"), "maximum": format(high, "f"),
+                   "includesReference": any(low <= v <= high for v in values)}
 
 
 def image_digests(directory, assignments):
@@ -62,6 +81,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("annotations", type=Path, nargs="+", help="annotation files sharing the same image directory")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--numeric-overlap", action="store_true",
+                      help="list conflicting decimal labels sharing an inclusive 5%% grading interval")
     mode.add_argument("--blind-review", action="store_true",
                         help="export only the image and question for each conflict, withholding reference labels")
     mode.add_argument("--blind-manifest", action="store_true",
@@ -75,7 +96,9 @@ if __name__ == "__main__":
         parser.error("--image-dir requires --blind-manifest or --verify-blind-manifest")
     try:
         report = audit(args.annotations)
-        if args.blind_review or args.blind_manifest or args.verify_blind_manifest:
+        if args.numeric_overlap:
+            report["conflicts"] = list(numeric_overlaps(report["conflicts"]))
+        elif args.blind_review or args.blind_manifest or args.verify_blind_manifest:
             assignments = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
             manifest = {"sourceSha256": [s["sha256"] for s in report["sources"]], "assignments": assignments}
             if args.image_dir:
