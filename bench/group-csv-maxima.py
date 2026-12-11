@@ -1,5 +1,6 @@
 """Return each group's largest recorded numeric value and all tied source IDs."""
 import argparse
+from bisect import bisect_right
 import csv
 from decimal import Decimal, InvalidOperation
 import json
@@ -78,19 +79,37 @@ def top_with_ties(stream, group_by, value_column, id_column, limit):
     return result
 
 
-def interval_maxima(stream, group_by, bounds, id_column):
-    floors, upper_bounds = {}, {}
+def interval_maxima(stream, group_by, bounds, id_column, limit=None):
+    if limit is not None and limit < 1:
+        raise ValueError("--top-with-ties requires a positive row count")
+    groups = {}
     for key, source_id, (low, high), line in records(stream, group_by, bounds, id_column):
         lower = decimal_value(low, line)
         upper = decimal_value(high, line)
         if lower > upper:
             raise ValueError(f"Reversed interval at line {line}")
-        floors[key] = max(lower, floors.get(key, lower))
-        upper_bounds.setdefault(key, []).append((upper, source_id))
-    return [{"group": key, "maximumLower": str(floors[key]),
-             "maximumUpper": str(max(hi for hi, _ in rows)),
-             "candidateIds": [i for hi, i in rows if hi >= floors[key]]}
-            for key, rows in upper_bounds.items()]
+        groups.setdefault(key, []).append((source_id, lower, upper))
+    result = []
+    for key, rows in groups.items():
+        if limit is None:
+            floor = max(lo for _, lo, _ in reversed(rows))
+            result.append({"group": key, "maximumLower": str(floor),
+                           "maximumUpper": str(max(hi for _, _, hi in rows)),
+                           "candidateIds": [i for i, _, hi in rows if hi >= floor]})
+            continue
+        rank = min(limit, len(rows))
+        floor = sorted(lo for _, lo, _ in rows)[-rank]
+        highs = sorted(hi for _, _, hi in rows)
+        guaranteed = []
+        for source_id, lo, hi in rows:
+            # Count only other rows that could strictly outrank this row at its low endpoint.
+            competitors = len(rows) - bisect_right(highs, lo) - int(hi > lo)
+            if competitors < rank:
+                guaranteed.append(source_id)
+        result.append({"group": key, "cutoffLower": str(floor), "cutoffUpper": str(highs[-rank]),
+                       "candidateIds": [i for i, _, hi in rows if hi >= floor],
+                       "guaranteedIds": guaranteed})
+    return result
 
 
 if __name__ == "__main__":
@@ -102,15 +121,15 @@ if __name__ == "__main__":
     mode.add_argument("--bounds", nargs=2, metavar=("LOWER", "UPPER"),
                       help="Return possible winners under independent closed intervals")
     parser.add_argument("--top-with-ties", type=int, metavar="K",
-                        help="with --value, return the first K scored rows per group and all ties at the cutoff")
+                        help="return the first K rows including ties; with --bounds, report possible and guaranteed IDs")
     parser.add_argument("--id", required=True)
     args = parser.parse_args()
-    if args.top_with_ties is not None and (args.bounds or args.top_with_ties < 1):
-        parser.error("--top-with-ties requires --value and a positive row count")
+    if args.top_with_ties is not None and args.top_with_ties < 1:
+        parser.error("--top-with-ties requires a positive row count")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as stream:
             if args.bounds:
-                result = interval_maxima(stream, args.group_by, args.bounds, args.id)
+                result = interval_maxima(stream, args.group_by, args.bounds, args.id, args.top_with_ties)
             elif args.top_with_ties is not None:
                 result = top_with_ties(stream, args.group_by, args.value, args.id, args.top_with_ties)
             else:

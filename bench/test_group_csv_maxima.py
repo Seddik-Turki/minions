@@ -1,4 +1,5 @@
 import io
+from itertools import product
 from pathlib import Path
 import runpy
 import unittest
@@ -28,6 +29,22 @@ class GroupMaximaTests(unittest.TestCase):
         for body in ["A,NaN,1", "A,Infinity,1", "A,1_0,1", "A,2,1\nA,,1", "A,,", "A,3"]:
             with self.subTest(body=body), self.assertRaises(ValueError):
                 maxima(io.StringIO("g,v,id\n" + body), ["g"], "v", "id")
+
+    def test_interval_top_k_matches_all_endpoint_completions(self):
+        bounds = [(0, 0), (0, 2), (1, 1), (1, 2), (2, 2)]
+        for rows in product(bounds, repeat=3):
+            csv_text = "g,lo,hi,id\n" + "".join(f"A,{lo},{hi},{i}\n" for i,(lo,hi) in enumerate(rows))
+            for k in (1, 2, 3, 4):
+                selected = []
+                cuts = []
+                for values in product(*rows):
+                    cut = sorted(values, reverse=True)[min(k,len(rows))-1]
+                    cuts.append(cut)
+                    selected.append({str(i) for i,v in enumerate(values) if v >= cut})
+                report, = tool["interval_maxima"](io.StringIO(csv_text), ["g"], ["lo","hi"], "id", k)
+                self.assertEqual(report["candidateIds"], sorted(set.union(*selected)))
+                self.assertEqual(report["guaranteedIds"], sorted(set.intersection(*selected)))
+                self.assertEqual((report["cutoffLower"], report["cutoffUpper"]), (str(min(cuts)), str(max(cuts))))
 
     def test_closed_intervals(self):
         def check(rows):
