@@ -93862,7 +93862,7 @@ Keep three workers on provider A and one on B. Each worker can review at most C 
 | 335 | 682 | 347 | 335 |
 | 341 | 682 | 341 | 341 |
 
-The feasibility boundary is close enough that rounding changes the decision. With C=281, using every worker slot gives 843 reviews on A and 281 on B. The probability is 94.998921%, below the target. At C=335, a slightly unequal split already meets the target with the same total as the uncapped optimum. The existing provider-balanced dispatcher produces the equal split; the quota-constrained allocations in this table are benchmark calculations.
+The feasibility boundary is close enough that rounding changes the decision. With C=281, using every worker slot gives 843 reviews on A and 281 on B. The probability is 94.998921%, below the target. At C=335, a slightly unequal split already meets the target with the same total as the uncapped optimum. Add `--worker-cap 300` to the preceding three-plus-one provider command to generate the 720-check allocation. The budget report includes the per-provider totals. With a roster, the CLI also returns the corresponding randomized worker assignments.
 
 For a fixed total d, the chance that at least one provider receives no error is minimized by the closest feasible split, by the convexity argument above. Give B up to half the draw subject to its cap, and divide A's share evenly among its three workers. The search below uses exact integer placement counts for sampling without replacement and visits candidate totals in increasing order.
 

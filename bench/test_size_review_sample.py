@@ -10,6 +10,14 @@ minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_capped_provider_optima(self):
+        for cap, want in [(282, 922), (300, 720), (334, 683), (335, 682), (341, 682)]:
+            self.assertEqual(minimum_checks(2500, 25, 95, workers=2, caps=[3*cap, cap]), want)
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            minimum_checks(2500, 25, 95, workers=2, caps=[843, 281])
+        self.assertEqual(sampler["capped_shares"](11, [1, 2, 10, 10]), [1, 2, 4, 4])
+        self.assertEqual(sampler["capped_shares"](12, [1, 2, 10, 10]), [1, 2, 5, 4])
+
     def test_provider_deal_keeps_original_worker_numbers(self):
         slots = sampler["provider_slots"](["A", "B", "A", "C", "A"])
         for count in range(1, 10):

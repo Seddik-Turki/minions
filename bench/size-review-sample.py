@@ -7,7 +7,29 @@ from pathlib import Path
 from random import SystemRandom
 
 
-def minimum_checks(population, errors, confidence, max_missing=0, workers=None):
+def capped_shares(draws, caps):
+    """Fill providers to a common level, stopping at each provider's capacity."""
+    if draws > sum(caps):
+        raise ValueError("Draw exceeds provider capacity")
+    lo, hi = 0, draws
+    while lo < hi:
+        level = (lo + hi + 1) // 2
+        if sum(min(cap, level) for cap in caps) <= draws:
+            lo = level
+        else:
+            hi = level - 1
+    shares = [min(cap, lo) for cap in caps]
+    left = draws - sum(shares)
+    for i, cap in enumerate(caps):
+        if not left:
+            break
+        if shares[i] < cap:
+            shares[i] += 1
+            left -= 1
+    return shares
+
+
+def minimum_checks(population, errors, confidence, max_missing=0, workers=None, *, caps=None):
     if not 1 <= errors <= population:
         raise ValueError("Expected 1 <= minimum errors <= population")
     if not 1 <= confidence <= 100:
@@ -21,16 +43,20 @@ def minimum_checks(population, errors, confidence, max_missing=0, workers=None):
 
         def survives(draws):
             unseen = population - draws
-            width, extra = divmod(draws, workers)
             zero = comb(unseen, errors)
-            hidden = zero + (workers - extra) * (comb(unseen + width, errors) - zero)
-            if extra:
-                hidden += extra * (comb(unseen + width + 1, errors) - zero)
+            if caps is None:
+                width, extra = divmod(draws, workers)
+                hidden = zero + (workers - extra) * (comb(unseen + width, errors) - zero)
+                if extra:
+                    hidden += extra * (comb(unseen + width + 1, errors) - zero)
+            else:
+                hidden = zero + sum(comb(unseen + s, errors) - zero for s in capped_shares(draws, caps))
             return 100 * hidden <= (100 - confidence) * placements
 
-        if not survives(population):
-            raise ValueError("Target cannot be met after one worker loss even with a full review")
-        return first_sufficient(population, survives)
+        limit = population if caps is None else min(population, sum(caps))
+        if not survives(limit):
+            raise ValueError("Target cannot be met after one outage within the available capacity")
+        return first_sufficient(limit, survives)
     certain = population - errors + max_missing + 1
     if confidence == 100:
         return certain
@@ -72,7 +98,7 @@ def provider_slots(names):
     return slots
 
 
-def draw_ids(raw, population, count, workers=None, *, slots=None):
+def draw_ids(raw, population, count, workers=None, *, slots=None, shares=None):
     ids = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(ids, list) or len(ids) != population:
         raise ValueError("Expected one roster ID per population item")
@@ -84,8 +110,13 @@ def draw_ids(raw, population, count, workers=None, *, slots=None):
     report = dict(rosterSha256=sha256(raw).hexdigest(), selectedIds=[ids[i] for i in sorted(positions)])
     if slots is not None:
         assignments = []
+        start = 0
         for index, (provider, members) in enumerate(slots.items()):
-            share = positions[index::len(slots)]
+            if shares is None:
+                share = positions[index::len(slots)]
+            else:
+                share = positions[start:start + shares[index]]
+                start += shares[index]
             for offset, worker in enumerate(members[:len(share)]):
                 assignments.append({"worker": worker, "provider": provider,
                                     "ids": [ids[i] for i in share[offset::len(members)]]})
@@ -111,11 +142,19 @@ if __name__ == "__main__":
                       help="protect against one provider loss; repeat once per worker in slot order")
     parser.add_argument("--draw-from", type=Path, metavar="IDS.json",
                         help="draw distinct IDs uniformly from an ordered JSON array of strings")
+    parser.add_argument("--worker-cap", type=int, metavar="ROWS",
+                        help="maximum reviews per worker in a --worker-provider dispatch")
     args = parser.parse_args()
     try:
         slots = provider_slots(args.worker_provider) if args.worker_provider else None
         groups = len(slots) if slots else args.one_worker_loss
-        count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing, workers=groups)
+        caps = None
+        if args.worker_cap is not None:
+            if not slots or args.worker_cap < 1:
+                raise ValueError("--worker-cap requires --worker-provider and a positive row limit")
+            caps = [len(members) * args.worker_cap for members in slots.values()]
+        count = minimum_checks(args.population, args.min_errors, args.confidence, args.max_missing,
+                               workers=groups, caps=caps)
         report = dict(population=args.population, minimumErrors=args.min_errors,
                       confidencePercent=args.confidence, sampleSize=count)
         if args.max_missing:
@@ -124,9 +163,13 @@ if __name__ == "__main__":
             report["oneWorkerLossOf"] = args.one_worker_loss
         if slots:
             report["workerProviders"] = args.worker_provider
+        shares = None
+        if caps is not None:
+            shares = capped_shares(count, caps)
+            report.update(workerCap=args.worker_cap, providerReviews=dict(zip(slots, shares)))
         if args.draw_from is not None:
             report.update(draw_ids(args.draw_from.read_bytes(), args.population, count, args.one_worker_loss,
-                                   slots=slots))
+                                   slots=slots, shares=shares))
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(report))
