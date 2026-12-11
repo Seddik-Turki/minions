@@ -93426,3 +93426,42 @@ assert Counter(map(len, losses.values())) == {1: 7, 2: 5, 3: 3, 4: 2, 5: 3, 6: 1
 assert [pair for pair, lost in losses.items() if len(lost) == 6] == [("Google AI Studio", "Nvidia")]
 print(sorted(Counter(len(routes) - len(lost) for lost in losses.values()).items()))
 ```
+
+#### Can a half-hourly worker use its local timestamp as a retry key?
+
+Consider a worker that should run once every 30 elapsed minutes. A coordinator suppresses a delivery if it has already seen the same zone and local date and time. Replaying the 2025 UTC schedule in all 312 zones in the pinned wheel’s `zone1970.tab` produces 5,466,240 intended executions. The coordinator would suppress 215 legitimate runs across 107 zones. The most any zone loses is four. For example, Berlin’s 00:30 and 01:30 UTC runs on October 26 both say 02:30 locally. A retry key made from the job ID and its **scheduled UTC instant** distinguishes the two executions and still identifies a redelivery of either one. Both the worker and coordinator need to carry that original instant across retries.
+
+Run this replay with the tzdata 2025.2 wheel path as its first argument. The date range refers to UTC, including the endpoints’ corresponding local dates in each zone.
+
+```python
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
+import hashlib
+import sys
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8"
+start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+slots = [start + timedelta(minutes=30*i) for i in range(365*48)]
+extra_runs = affected = most = 0
+with ZipFile(path) as wheel:
+    table = wheel.read("tzdata/zoneinfo/zone1970.tab").decode()
+    names = [line.split("\t")[2] for line in table.splitlines() if line and not line.startswith("#")]
+    for name in names:
+        with wheel.open("tzdata/zoneinfo/" + name) as source:
+            zone = ZoneInfo.from_file(source)
+        seen = set()
+        repeated = 0
+        for instant in slots:
+            local = instant.astimezone(zone).replace(tzinfo=None)
+            if local in seen:
+                repeated += 1
+            seen.add(local)
+        extra_runs += repeated
+        affected += int(repeated > 0)
+        most = max(most, repeated)
+print(len(names), len(names)*len(slots), affected, extra_runs, most)
+assert (len(names), affected, extra_runs, most) == (312, 107, 215, 4)
+```
