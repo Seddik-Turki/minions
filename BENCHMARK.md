@@ -88961,6 +88961,7 @@ console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));
 """
 lengths = iter(json.loads(subprocess.check_output(["node","-e",count_js],input=json.dumps(bodies).encode())))
 totals = Counter()
+assignments = []
 for n,groups,original in catalogs:
     size = {g:next(lengths) for g in groups}
     split = [part for g in original for part in ([g] if size[g]<=1717 else [(i,) for i in g])]
@@ -88976,6 +88977,7 @@ for n,groups,original in catalogs:
                 options.append((1+k,size[g]+t,(g,)+suffix))
         return min(options)
     k,t,chosen = choose(tuple(range(n)))
+    assignments.append(chosen)
     assert sorted(i for g in chosen for i in g) == list(range(n))
     assert max(size[g] for g in chosen) <= 1717
     assert (k,t) <= (len(split),sum(size[g] for g in split))
@@ -88984,4 +88986,54 @@ for n,groups,original in catalogs:
 assert next(lengths,None) is None
 print(dict(totals))
 assert totals == dict(splitPackets=830,splitTokens=553900,chosenPackets=828,chosenTokens=553754,oversized=2)
+```
+
+#### Can a partner question make an evidence check pass?
+
+A paired research packet has a shared passage table and a separate ordered reference list for each question. A host measuring retrieval coverage must decide which of these sets it scores. On the 828 token-capped assignments above, 1,189 questions have at least one answerable annotation whose nonempty evidence set consists entirely of exact nonblank body texts. A question counts as covered if every cited text in any one eligible annotation is present.
+
+| Scope used by the checker | Eligible annotations fully covered (of 2,497) | Questions with a fully covered annotation (of 1,189) |
+|---|---:|---:|
+| Question's assigned passages | 757 | 444 |
+| All passages visible in its packet | 840 | 485 |
+
+Using the shared table adds 41 question hits (3.45 percentage points) and 83 annotation hits. For paper 1604.02038, question a0fd0c0f is assigned rows 53, 4 and 48. Its partner contributes row 5, which completes an annotated evidence set. A checker can count that as packet-wide coverage; attributing it to the question's own top-three retrieval would overstate what that retrieval found. This is an evidence-availability measurement. It does not establish whether a worker answered correctly or relied on a partner's passage.
+
+Continue the capped pairing replay. Decode the wire packet and compare exact passage texts against the reference annotation, independently of the question-pair selection.
+
+```python
+coverage = Counter()
+examples = []
+for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs, assignments, strict=True):
+    corpus = {text for text in rows}
+    for group in groups:
+        packet = json.loads(packet_body(paper,rows,qs,ranked,group))
+        table = packet["passages"]
+        visible = {text for _,text in table}
+        for idx,(qid,_,refs) in zip(group,packet["questions"],strict=True):
+            own = {table[r][1] for r in refs}
+            assert own == {rows[k] for k in ranked[idx]}
+            eligible = []
+            for ann in qs[idx]["answers"]:
+                answer = ann["answer"]
+                evidence = set(answer["evidence"])
+                if answer["unanswerable"] or not evidence or not evidence <= corpus:
+                    continue
+                eligible.append(evidence)
+                coverage["annotations"] += 1
+                coverage["ownAnnotations"] += evidence <= own
+                coverage["packetAnnotations"] += evidence <= visible
+            if eligible:
+                coverage["questions"] += 1
+                own_hit = any(e <= own for e in eligible)
+                packet_hit = any(e <= visible for e in eligible)
+                coverage["ownQuestions"] += own_hit
+                coverage["packetQuestions"] += packet_hit
+                if packet_hit and not own_hit:
+                    examples.append((paper,qid,[k for k,_ in table],ranked[idx],
+                                     [k for k,t in table if any(t in e and e <= visible for e in eligible) and t not in own]))
+print(dict(coverage), examples[:1])
+assert coverage == dict(annotations=2497, ownAnnotations=757, packetAnnotations=840,
+                        questions=1189, ownQuestions=444, packetQuestions=485)
+assert len(examples) == 41
 ```
