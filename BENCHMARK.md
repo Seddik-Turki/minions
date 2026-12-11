@@ -102975,3 +102975,59 @@ assert stats == {"rows":328521, "groups":185, "wrong individual delay":29, "exac
                  "no winner in first place":19, "groups with exceptions":19}
 assert worst == (4200, ("DL",7), 4201, [270988], 898, -542)
 ```
+
+## When do trusted clock bounds spare a worker from reading the recorded delays?
+
+Suppose the coordinator knows the scheduled and actual departure clocks, knows which delays were recorded, and can independently trust an inclusive range for each delay. Delays compatible with the two clocks differ by whole days. For example, a clock difference of 43 minutes early can also mean 1,397 minutes late. With a lower bound of -60 minutes, raising the ceiling from 1,396 to 1,397 makes one previously settled flight require a source lookup.
+
+| Assumed delay ceiling (minutes) | Rows with multiple possible delays | Recorded delays needed for exact maxima and ties | Airline-months needing a lookup |
+| ---: | ---: | ---: | ---: |
+| 1,380 | 0 | 0 | 0 |
+| 1,396 | 0 | 0 | 0 |
+| 1,397 | 1 | 1 | 1 |
+| 1,400 | 1 | 1 | 1 |
+| 1,440 | 200,089 | 200,089 | 184 |
+| 1,800 | 328,277 | 328,277 | 185 |
+
+The 328,521 recorded delays range from -43 to 1,301 minutes. Every ambiguous row admits a delay of at least 1,380 minutes, above **every observed monthly maximum**. With only these bounds and independent possibilities for each row, leaving even one unresolved could change the winner. Reading the largest possible delay first consequently saved no further lookups in these six scenarios. Many lookups can be assigned together; the counts are individual source values, not worker calls. The ranges are hypothetical controls checked against this snapshot. Establishing a range by scanning the same delay column would itself require reading that column.
+
+Continue the preceding flights replay. The planner uses only the clocks and bounds until it requests a recorded delay. Separate assertions use the full source as an oracle.
+
+```python
+print("observed range", min(d for rows in groups.values() for _,d,_ in rows),
+      max(d for rows in groups.values() for _,d,_ in rows))
+summary = []
+for ceiling in (1380, 1396, 1397, 1400, 1440, 1800):
+    floor = -60
+    reads = involved = ambiguous = 0
+    for rows in groups.values():
+        known = {}
+        pending = []
+        source = {i: delay for i, delay, _ in rows}
+        for i, delay, clock in rows:
+            low = floor + (clock-floor) % 1440
+            high = ceiling - (ceiling-clock) % 1440
+            assert low <= delay <= high and (delay-low) % 1440 == 0
+            if low == high:
+                known[i] = low
+            else:
+                pending.append((high, i))
+        ambiguous += len(pending)
+        best = max(known.values(), default=floor-1)
+        asked = 0
+        for high, i in sorted(pending, reverse=True):
+            if high < best:
+                break
+            known[i] = source[i]
+            best = max(best, known[i])
+            asked += 1
+        reads += asked
+        involved += asked > 0
+        peak = max(source.values())
+        assert best == peak
+        assert {i for i, v in known.items() if v == best} == {i for i, v in source.items() if v == peak}
+    summary.append((ceiling, ambiguous, reads, involved))
+print(summary)
+assert summary == [(1380,0,0,0), (1396,0,0,0), (1397,1,1,1), (1400,1,1,1),
+                   (1440,200089,200089,184), (1800,328277,328277,185)]
+```
