@@ -99647,3 +99647,79 @@ for p, rows in shards.items():
 print(swaps,digest_bytes,matrix_bytes,example)
 assert (swaps, digest_bytes, matrix_bytes, example) == (77238, 1506, 2107, (1,1,3,5,4,5))
 ```
+### After a prediction mismatch, is a patch cheaper than a complete worker reply?
+
+Across the 420 changed participant prediction sequences from the preceding omission study, sending a complete packed sequence cost **101,200 bytes**. Sending just the changed runs with their starting positions cost **139,191 bytes**. A worker that encoded both forms and sent the shorter one used **97,173 bytes**. Patches won in 112 cases and complete replies won in 308.
+
+Each compact JSON reply includes the evaluated participant, the participant omitted from training, a target SHA-256 and a final LF. The full form packs three activity labels into each byte as base-six digits and then uses Base64. The patch form sends a baseline SHA-256 plus one zero-based offset and replacement digit string per contiguous changed run. Its extra baseline digest and per-run framing are included. Both sides already know the archive, participant row order and classifier specification. The receiver compares digests for consistency; the hashes do not authenticate the sender or establish that its predictions are correct.
+
+The replay decodes all 840 candidate packets and checks each one against the actual rerun labels. Each patch also gets a second delivery with the target sequence in place of its required baseline. All 420 of those applications fail the baseline check.
+
+```python
+import base64
+
+def seal(labels):
+    return hashlib.sha256(bytes(labels)).hexdigest()
+
+def dense_body(labels):
+    digits = [v-1 for v in labels] + [0,0]
+    packed = bytes(36*digits[i] + 6*digits[i+1] + digits[i+2] for i in range(0,len(labels),3))
+    return base64.b64encode(packed).decode("ascii")
+
+def changed_runs(old, new):
+    runs = []
+    i = 0
+    while i < len(old):
+        if old[i] == new[i]:
+            i += 1
+            continue
+        start = i
+        while i < len(old) and old[i] != new[i]:
+            i += 1
+        runs.append([start, "".join(str(x) for x in new[start:i])])
+    return runs
+
+def restore(packet, baseline):
+    p, absent, target, body = json.loads(packet)
+    if isinstance(body[0], int):
+        n, encoded = body
+        packed = base64.b64decode(encoded, validate=True)
+        assert len(packed) == (n+2)//3 and all(x < 216 for x in packed)
+        digits = [v for x in packed for v in (x//36, x//6%6, x%6)]
+        assert not any(digits[n:])
+        result = [x+1 for x in digits[:n]]
+    else:
+        base, runs = body
+        if seal(baseline) != base:
+            raise ValueError("Baseline digest differs")
+        result = baseline.copy()
+        for start, text in runs:
+            result[start:start+len(text)] = map(int,text)
+    assert seal(result) == target
+    return p, absent, result
+
+traffic = Counter()
+for p, rows in shards.items():
+    reference = subtract(combined, local[p])
+    old = [predict(reference, point) for _, _, point in rows]
+    for absent in subjects:
+        if p == absent:
+            continue
+        model = subtract(reference, local[absent])
+        new = [predict(model, point) for _, _, point in rows]
+        target = seal(new)
+        def packet(body):
+            return (json.dumps([p, absent, target, body],separators=(",", ":"))+"\n").encode()
+        dense = packet([len(new),dense_body(new)])
+        patch = packet([seal(old),changed_runs(old,new)])
+        for payload in (dense,patch):
+            assert restore(payload,old) == (p,absent,new)
+        try:
+            restore(patch,new)
+        except ValueError:
+            traffic["stale_rejected"] += 1
+        traffic.update(dense=len(dense), patch=len(patch), smaller=min(len(dense),len(patch)),
+                       patch_wins=int(len(patch)<len(dense)), ties=int(len(patch)==len(dense)))
+print(traffic)
+assert traffic == dict(dense=101200, patch=139191, smaller=97173, stale_rejected=420, patch_wins=112, ties=0)
+```
