@@ -93937,6 +93937,45 @@ for modality in ("image", "video"):
     assert [observed[modality, k] for k in range(3)] == [5, 3, 1]
 ```
 
+#### Do different provider IDs imply different API hosts for two reviewers?
+
+In the [63-provider shortlist](https://github.com/Seddik-Turki/minions/blob/4b686b56ed6378e989eb18906d4da4ea67423305/bench/receipts/models-dev-shortlist-2026-12-09.json), 304 listings yield 44,473 unordered candidate pairs with different provider IDs and different exact model keys. Requiring two published, distinct API hostnames leaves **28,724 pairs**. Another 24 share a hostname, and 15,725 have an unpublished hostname on at least one side. Counting the last group as separate hosts would overstate the available evidence.
+
+Of the 54 hostnames in the distinct-host pairs, removing `api.kilo.ai` eliminates the most choices: 4,294, leaving 24,430. These are listing combinations a coordinator could investigate. Different model keys can be aliases; different DNS names can share an upstream. Access, free quota, task fit and answer quality each need separate verification.
+
+Replay from a clone containing the pinned receipt commit:
+
+```python
+import json, subprocess
+from itertools import combinations
+from collections import Counter
+
+revision = "4b686b56ed6378e989eb18906d4da4ea67423305"
+path = "bench/receipts/models-dev-shortlist-2026-12-09.json"
+study = json.loads(subprocess.check_output(["git", "show", revision + ":" + path]))
+rows = [(lead["catalogProviderId"], model, lead["apiHostname"])
+        for lead in study["leads"] for model in lead["models"]]
+counts = Counter()
+exposure = Counter()
+for (a, x, h), (b, y, j) in combinations(rows, 2):
+    if a == b or x == y:
+        continue
+    if not h or not j:
+        counts["unknown"] += 1
+    elif h == j:
+        counts["same"] += 1
+    else:
+        counts["distinct"] += 1
+        exposure.update([h, j])
+print(len(rows), counts, exposure.most_common(4))
+print(sum(h is None for _, _, h in rows), len(exposure))
+assert counts == {"unknown": 15725, "same": 24, "distinct": 28724}
+lost_host, lost_pairs = exposure.most_common(1)[0]
+assert (lost_host, lost_pairs) == ("api.kilo.ai", 4294)
+surviving = [(p, m, h) for p, m, h in rows if h and h != lost_host]
+assert sum(p != q and m != n and h != j for (p,m,h), (q,n,j) in combinations(surviving, 2)) == 24430
+```
+
 #### Which missing endpoint limits would establish a fallback reviewer pair?
 
 When a worker reopens an endpoint by row number, include `--expect-catalog-sha256 fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23` for the exact catalog bytes at commit `82d605fa`. A reordered endpoint list or any other byte change makes the command exit 2 before emitting a report.
