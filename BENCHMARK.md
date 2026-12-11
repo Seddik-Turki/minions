@@ -102236,3 +102236,46 @@ assert counts == running
 print(stats, example)
 assert stats == {"touched":2577, "changed count":1220, "final flag changes":260, "transient clear":221}
 ```
+
+## How many bytes does a worker need to report one-day corrections to weekly counts?
+
+A worker can group corrections by their destination UTC date. For each group of `n` events moved forward one day to `D`, the coordinator subtracts `n` from the weekly count ending on `D-1` and adds `n` to the count ending on `D+6`. All intervening windows keep their counts. Apply the whole batch before evaluating alert thresholds.
+
+On the preceding earthquake replay, sending changed weekly counts as signed deltas took **22,463 bytes** across 214 replies (1,220 date/delta pairs). Sending destination dates and multiplicities took **11,385 bytes** (624 pairs), **49.3% fewer body bytes**. The grouped reply was smaller in every batch and reconstructed every signed delta, including cancellations. Both formats use compact JSON with ISO dates and one final LF per reply. The coordinator already knows the batch identity, starting counts, seven-day window and uniform forward shift. The grouped reply updates aggregate counts only. Correcting individual event records still requires their IDs.
+
+Continue the preceding date-correction replay.
+
+```python
+import json
+from datetime import date
+
+def packet(rows):
+    return (json.dumps(rows, separators=(",", ":")) + "\n").encode("ascii")
+
+volumes = Counter()
+wins = Counter()
+for batch, rows in sorted(batches.items()):
+    histogram = Counter(day for _, day in rows)
+    direct = Counter()
+    for _, day in rows:
+        direct.subtract(week_ends(day-one))
+        direct.update(week_ends(day))
+
+    moves = packet([[day.isoformat(), n] for day, n in sorted(histogram.items())])
+    changes = packet([[end.isoformat(), delta] for end, delta in sorted(direct.items()) if delta])
+    decoded = Counter()
+    for stamp, n in json.loads(moves):
+        day = date.fromisoformat(stamp)
+        decoded[day-one] -= n
+        decoded[day+6*one] += n
+    from_changes = {date.fromisoformat(stamp): delta for stamp, delta in json.loads(changes)}
+    assert {end: n for end, n in decoded.items() if n} == from_changes
+    volumes["move rows"] += len(histogram)
+    volumes["delta rows"] += len(from_changes)
+    volumes["move bytes"] += len(moves)
+    volumes["delta bytes"] += len(changes)
+    wins["moves" if len(moves) < len(changes) else "deltas" if len(changes) < len(moves) else "ties"] += 1
+print(volumes, wins)
+assert volumes == {"move rows":624, "delta rows":1220, "move bytes":11385, "delta bytes":22463}
+assert wins == {"moves":214}
+```
