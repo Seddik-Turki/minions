@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const trial = JSON.parse(readFileSync(new URL('./receipts/chartqa-pilot.json', import.meta.url)));
-function scoreReply(reply, rows) {
+function readAnswers(reply, rows) {
   const text = reply.trim();
   const fence = /^```json\s*([\s\S]*?)\s*```$/.exec(text);
   const pairs = JSON.parse(fence ? fence[1] : text);
@@ -18,9 +18,16 @@ function scoreReply(reply, rows) {
     if (byId.has(id)) throw new Error(`Repeated question ID: ${id}`);
     byId.set(id, answer);
   }
+  for (const {id} of rows) {
+    if (!byId.has(id)) throw new Error(`Missing question ID: ${id}`);
+  }
+  return byId;
+}
+
+function scoreReply(reply, rows) {
+  const byId = readAnswers(reply, rows);
   const mismatches = [];
   for (const {id, labels} of rows) {
-    if (!byId.has(id)) throw new Error(`Missing question ID: ${id}`);
     const answer = byId.get(id);
     if (!labels.includes(answer)) mismatches.push({id, answer, labels});
   }
@@ -41,8 +48,24 @@ if (args.length) {
       const result = scoreReply(readFileSync(args[1], 'utf8'), trial.batches.flatMap(batch => batch.rows));
       console.log(JSON.stringify(result));
       process.exitCode = result.mismatches.length ? 3 : 0;
+    } else if (args[0] === '--compare' && args.length === 4) {
+      const rows = JSON.parse(readFileSync(args[1], 'utf8'));
+      if (!Array.isArray(rows) || !rows.every(row => typeof row?.id === 'string' &&
+          Array.isArray(row.labels) && row.labels.length && row.labels.every(label => typeof label === 'string')) ||
+          new Set(rows.map(row => row.id)).size !== rows.length) {
+        throw new Error('Expected unique question IDs with nonempty string-label lists');
+      }
+      const [left, right] = args.slice(2).map(file => readAnswers(readFileSync(file, 'utf8'), rows));
+      const result = {agreedOnLabel: [], agreedOffLabel: [], disagreed: []};
+      for (const {id, labels} of rows) {
+        const answer = left.get(id);
+        if (answer !== right.get(id)) result.disagreed.push(id);
+        else if (labels.includes(answer)) result.agreedOnLabel.push(id);
+        else result.agreedOffLabel.push(id);
+      }
+      console.log(JSON.stringify(result));
     } else {
-      throw new Error('Usage: score-chartqa.mjs [--answers FILE | --assignment IMAGE1 IMAGE2 IMAGE3]');
+      throw new Error('Usage: score-chartqa.mjs [--answers FILE | --assignment IMAGE1 IMAGE2 IMAGE3 | --compare ROWS LEFT RIGHT]');
     }
   } catch (error) {
     console.error(error.message);
