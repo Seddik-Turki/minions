@@ -84861,7 +84861,7 @@ Across the two npm snapshots, 418 bundled installation occurrences have 196 dist
 
 If the worker must also cite each target manifest's exact archive path, the number rises to **212**. Three additional identities split by location: string-width@5.1.2, strip-ansi@7.1.0 and tar@7.4.3. A coordinator can reuse the content portion of their findings and attach the appropriate path for each occurrence. These counts cover direct regular and optional dependencies resolved within the pinned archives. They measure distinct report inputs and do not establish runtime equivalence.
 
-Continue the owned-file inventory replay with `old` and `new` in release order.
+From the repository root, run the [owned-file inventory replay](#how-much-bundled-code-needs-another-review-when-npm-updates) first, then run the block below in the same Python session with `old` and `new` in release order. The requester roster contains bundled installations only and excludes npm's own root manifest (`package/package.json`).
 
 ```python
 from collections import defaultdict
