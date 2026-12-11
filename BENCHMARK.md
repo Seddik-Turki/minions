@@ -90104,3 +90104,36 @@ for budget in (0, 32, 128, 512):
     print(budget, old_peak, max(outage_costs(set(largest))), max(actual), fresh+ideal,
           sum(outage_costs(set(largest))), sum(actual))
 ```
+
+#### How many backup slots meet a fixed resend limit, and does it survive a release change?
+
+Use `python bench/plan-review-backups.py INVENTORY.json --workers 8 --max-outage-bytes 49152` to minimize backup count subject to a per-outage byte ceiling on the supplied inventory. The planner takes just enough of each primary worker's largest reviews to meet its ceiling. Removing even one slot from the resulting total makes the ceiling unattainable. This is a guarantee for the input weights and a single outage.
+
+For a future release, reserve room for examples that no worker has yet reviewed. At a total budget of 48 KiB, compare three fixed reserves applied before seeing 3.12.1:
+
+| Reserve for new work | Allowed old resend | Minimum backup slots | Worst 3.12.1 body resend | Outages exceeding 48 KiB |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 B | 49,152 B | 161 | 61,687 B | 8 of 8 |
+| 8 KiB | 40,960 B | 306 | 53,544 B | 8 of 8 |
+| 16 KiB | 32,768 B | 495 | 45,495 B | 0 of 8 |
+
+The target introduced 12,818 bytes of new example bodies. Whenever fresh bytes fit within the reserve, the old plan's guarantee carries forward under this content-keyed workload: retained keys have identical sizes, and retired bodies can only reduce an outage queue. The guaranteed amount excludes inventory announcements and framing. The 16 KiB reserve worked for this release pair; future release sizes are unknown. Continue the two-release inventory replay:
+
+```python
+import runpy
+planner = runpy.run_path("bench/plan-review-backups.py")["plan"]
+rows = [[k.hex(), k[0]%8, len(body)] for k, body in old.items()]
+fresh = sum(len(body) for k, body in new.items() if k not in old)
+for total_cap in (32768,49152,65536):
+    for reserve in (0,8192,16384):
+        cap = total_cap - reserve
+        result = planner(rows, 8, max_outage_bytes=cap)
+        selected = {bytes.fromhex(key) for key, _, _ in result["copies"]}
+        fewer = planner(rows, 8, len(selected)-1)
+        assert result["worstOutageBytes"] <= cap < fewer["worstOutageBytes"]
+        loads = [fresh] * 8
+        for k in (new.keys() & old.keys()) - selected:
+            loads[k[0]%8] += len(new[k])
+        print(total_cap, reserve, len(selected), result["worstOutageBytes"], max(loads),
+              sum(n > total_cap for n in loads))
+```

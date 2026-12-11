@@ -38,3 +38,18 @@ class BackupPlannerTest(unittest.TestCase):
         for rows in ([["a",0,1],["a",1,2]], [["a",True,1]], [["a",0,-1]], [["a",2,1]]):
             with self.assertRaises(ValueError):
                 plan(rows, 2, 1)
+
+    def test_minimum_slots_for_limit(self):
+        rng = random.Random(127)
+        for _ in range(25):
+            rows = [[str(i), rng.randrange(3), rng.randrange(8)] for i in range(7)]
+            scored = []
+            for n in range(len(rows)+1):
+                for selected in combinations(rows, n):
+                    costs = [sum(r[2] for r in rows if r[1] == worker and r not in selected)
+                             for worker in range(3)]
+                    scored.append((max(costs), n))
+            for cap in range(max(p for p, _ in scored)+2):
+                result = plan(rows, 3, max_outage_bytes=cap)
+                self.assertLessEqual(result["worstOutageBytes"], cap)
+                self.assertEqual(len(result["copies"]), min(n for peak, n in scored if peak <= cap))

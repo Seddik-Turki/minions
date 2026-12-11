@@ -6,9 +6,12 @@ import json
 from pathlib import Path
 
 
-def plan(rows, workers, slots):
-    if workers < 2 or slots < 0:
-        raise ValueError("Expected at least two workers and a nonnegative slot budget")
+def plan(rows, workers, slots=None, *, max_outage_bytes=None):
+    if (slots is None) == (max_outage_bytes is None):
+        raise ValueError("Choose one of slots and max_outage_bytes")
+    limit = slots if slots is not None else max_outage_bytes
+    if workers < 2 or type(limit) is not int or limit < 0:
+        raise ValueError("Expected at least two workers and a nonnegative integer limit")
     if not isinstance(rows, list):
         raise ValueError("Expected an array of [key, primaryWorker, resendBytes] rows")
     groups = [[] for _ in range(workers)]
@@ -28,16 +31,20 @@ def plan(rows, workers, slots):
     prefixes = [list(accumulate((size for size, _ in group), initial=0)) for group in groups]
     def counts(cap):
         return [bisect_left(p, p[-1] - cap) for p in prefixes]
-    low, high = 0, max(p[-1] for p in prefixes)
-    while low < high:
-        mid = (low + high) // 2
-        if sum(counts(mid)) <= slots:
-            high = mid
-        else:
-            low = mid + 1
-    chosen = {key for group, count in zip(groups, counts(low)) for _, key in group[:count]}
-    spare = sorted(((-size, key) for group in groups for size, key in group if key not in chosen and size))
-    chosen.update(key for _, key in spare[:slots-len(chosen)])
+    cap = max_outage_bytes
+    if slots is not None:
+        low, high = 0, max(p[-1] for p in prefixes)
+        while low < high:
+            mid = (low + high) // 2
+            if sum(counts(mid)) <= slots:
+                high = mid
+            else:
+                low = mid + 1
+        cap = low
+    chosen = {key for group, count in zip(groups, counts(cap)) for _, key in group[:count]}
+    if slots is not None and len(chosen) < slots:
+        spare = sorted((-size, key) for group in groups for size, key in group if key not in chosen and size)
+        chosen.update(key for _, key in spare[:slots-len(chosen)])
     copies, remaining = [], []
     for primary, group in enumerate(groups):
         remaining.append(sum(size for size, key in group if key not in chosen))
@@ -49,11 +56,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=Path, help="JSON rows [key, zero-based primary worker, resend bytes]")
     parser.add_argument("--workers", type=int, required=True)
-    parser.add_argument("--slots", type=int, required=True)
+    limits = parser.add_mutually_exclusive_group(required=True)
+    limits.add_argument("--slots", type=int, help="minimize the worst resend using at most this many backups")
+    limits.add_argument("--max-outage-bytes", type=int, help="use the fewest backups that meet this resend limit")
     args = parser.parse_args()
     try:
         rows = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
-        result = plan(rows, args.workers, args.slots)
+        result = plan(rows, args.workers, args.slots, max_outage_bytes=args.max_outage_bytes)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))
