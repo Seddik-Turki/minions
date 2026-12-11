@@ -85061,3 +85061,45 @@ assert lookahead(sources, 2) == (3917, 52577120, 5287167)
 assert lookahead(sources, 9) == (3912, 52563627, 5291709)
 assert lookahead(sources, 10) == lookahead(sources, 26) == (3911, 52563186, 5292150)
 ```
+
+#### Can a worker match the download count before future release inventories exist?
+
+A live release reviewer can retain every body used in the most recent *h* releases. On the next release a repeated body is already available exactly when its previous use was at most *h* releases ago. The preceding lookahead policy bridges exactly the same gaps. Both therefore fetch the same bodies on demand for any given *h*. The live policy spends more storage because it also keeps bodies that will never be requested again.
+
+| Bodies | Retention window | Fetches under either rule | Raw bytes fetched | Peak retained using past releases | Peak retained with lookahead |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Notices | 1 release | 43 | 225,844 | 74,942 | 63,211 |
+| Python sources | 1 release | 4,114 | 55,457,066 | 6,297,154 | 5,287,167 |
+| Python sources | 2 releases | 3,917 | 52,577,120 | 10,152,142 | 5,287,167 |
+| Python sources | 10 releases | 3,911 | 52,563,186 | 26,951,457 | 5,292,150 |
+
+For these 27 pip wheels, moving the live source cache from two releases to ten saves six fetches totaling 13,934 bytes, while increasing peak retained body storage by 16,799,315 bytes. The notice worker can avoid every repeat by retaining just the previous release. These are retention windows rather than hard capacity limits. Peak storage counts bodies held between releases, excluding the active read buffer and metadata. The last release needs no outgoing cache.
+
+Run after the preceding lookahead replay:
+
+```python
+def past_only(rows, width):
+    held = {}  # digest -> (last release used, raw bytes)
+    fetches = transferred = peak = 0
+    for i, current in enumerate(rows):
+        missing = current.keys() - held.keys()
+        fetches += len(missing)
+        transferred += sum(current[key] for key in missing)
+        if i == len(rows) - 1:
+            break
+        held = {key: entry for key, entry in held.items() if i - entry[0] < width}
+        if width:
+            held.update((key, (i, size)) for key, size in current.items())
+        peak = max(peak, sum(size for _, size in held.values()))
+    return fetches, transferred, peak
+
+for rows in (releases, sources):
+    for width in range(len(rows)):
+        past = past_only(rows, width)
+        future = lookahead(rows, width)
+        assert past[:2] == future[:2]
+        assert past[2] >= future[2]
+assert past_only(releases, 1) == (43, 225844, 74942)
+assert past_only(sources, 2) == (3917, 52577120, 10152142)
+assert past_only(sources, 10) == (3911, 52563186, 26951457)
+```
