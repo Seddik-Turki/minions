@@ -68,6 +68,18 @@ class HeadingAuditTest(unittest.TestCase):
             invalid = subprocess.run([sys.executable, script, new, "--review-window"], capture_output=True)
             self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
 
+    def test_json_key_audit(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            blocks = [r'[{"o":{"x":1,"\u0078":2}}]', '[{"x":1},{"x":2}]', '{"x":1,"x":2} trailing',
+                      'NaN', '42', '""']
+            page.write_text("<pre>42</pre><main>\n" + "\n".join(f"<pre>{x}</pre>" for x in blocks) + "</main>")
+            result = json.loads(subprocess.check_output([sys.executable, script, page, "--scope", "main",
+                                                         "--audit-json-keys"]))
+            self.assertEqual(result, {"blocks": 6, "parsed": 4, "findings": [
+                {"number": 1, "line": 2, "column": 1, "repeats": [{"key": "x", "occurrences": 2}]}]})
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

@@ -168,7 +168,7 @@ class BlockReader(Outline):
         if self.parts is not None:
             raise ValueError("Nested pre element inside selected block")
         self.count += 1
-        if self.digests is not None or self.sequence_hash is not None or self.find_digest is not None or self.count == self.number:
+        if self.number is None or self.count == self.number:
             line, column = self.getpos()
             self.block = {"number": self.count, "line": line, "column": column + 1}
             self.parts = []
@@ -179,23 +179,52 @@ class BlockReader(Outline):
 
     def handle_endtag(self, tag):
         if tag == "pre" and self.parts is not None:
-            text = "".join(self.parts)
-            digest = hashlib.sha256(text.encode("utf-8")).digest()
-            if self.digests is not None:
-                self.digests.append(digest)
-            elif self.sequence_hash is not None:
-                self.sequence_hash.update(digest)
-            elif self.find_digest is None:
-                self.block.update(text=text, sha256=digest.hex())
-            elif digest.hex() == self.find_digest:
-                self.matches.append(self.block)
+            self.finish_block("".join(self.parts))
             self.parts = None
         super().handle_endtag(tag)
+
+    def finish_block(self, text):
+        digest = hashlib.sha256(text.encode("utf-8")).digest()
+        if self.digests is not None:
+            self.digests.append(digest)
+        elif self.sequence_hash is not None:
+            self.sequence_hash.update(digest)
+        elif self.find_digest is None:
+            self.block.update(text=text, sha256=digest.hex())
+        elif digest.hex() == self.find_digest:
+            self.matches.append(self.block)
 
     def close(self):
         super().close()
         if self.parts is not None:
             raise ValueError("Selected pre element has no closing tag")
+
+
+class JsonKeyAudit(BlockReader):
+    def __init__(self, scope):
+        super().__init__(scope, None)
+        self.parsed = 0
+        self.findings = []
+
+    def finish_block(self, text):
+        repeats = []
+
+        def inspect_object(pairs):
+            for key, count in Counter(k for k, _ in pairs).items():
+                if count > 1:
+                    repeats.append({"key": key, "occurrences": count})
+
+        def reject_constant(value):
+            raise ValueError(value)
+
+        try:
+            json.loads(text, object_pairs_hook=inspect_object, parse_constant=reject_constant,
+                       parse_int=str, parse_float=str)
+        except ValueError:
+            return
+        self.parsed += 1
+        if repeats:
+            self.findings.append({**self.block, "repeats": repeats})
 
 
 def read_page(path, report, preserve_newlines, require_main):
@@ -222,6 +251,8 @@ def main():
                         help="limit matches to the nearest preceding lower-level heading in the outline")
     parser.add_argument("--fragment-links", action="store_true",
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
+    mode.add_argument("--audit-json-keys", action="store_true",
+                      help="count standalone JSON blocks and locate repeated names within individual objects")
     mode.add_argument("--compare-blocks", type=Path, metavar="PREVIOUS_PAGE",
                       help="compare ordered example text and report the first differing one-based position")
     parser.add_argument("--review-window", action="store_true",
@@ -248,7 +279,7 @@ def main():
     comparing = args.compare_blocks is not None
     if args.review_window and not comparing:
         parser.error("--review-window requires --compare-blocks")
-    block_mode = comparing or args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
+    block_mode = args.audit_json_keys or comparing or args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
     if args.include_setup and args.prompt is None:
@@ -266,7 +297,9 @@ def main():
         parser.error("--parent-heading requires --find-heading")
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    if block_mode:
+    if args.audit_json_keys:
+        report = JsonKeyAudit(args.scope)
+    elif block_mode:
         report = BlockReader(args.scope, args.read_block, args.find_block_sha256, args.block_sequence_sha256, collect=comparing)
     elif args.fragment_links:
         report = LinkedHeadings(args.scope)
@@ -298,6 +331,9 @@ def main():
             return
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
+    if args.audit_json_keys:
+        print(json.dumps({"blocks": report.count, "parsed": report.parsed, "findings": report.findings}))
+        return
     if args.block_sequence_sha256:
         digest = report.sequence_hash.hexdigest()
         if args.expect_block_sequence_sha256 and digest != args.expect_block_sequence_sha256.lower():
