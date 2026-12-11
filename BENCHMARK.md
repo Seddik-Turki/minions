@@ -84126,3 +84126,89 @@ for version, digest, pages, blocks in manuals:
     assert totals == dict(pages=pages, blocks=blocks, parsed=15, fragments=0, eligible_pages=9, findings=0)
     assert roots == dict(str=5, float=3, dict=4, list=3)
 ```
+
+#### Which repeated JSON keys can a worker verify inside a Python manual example?
+
+The standalone audit above returned zero findings. In both manuals, block 12 of `library/json.html` assigns `'{"x": 1, "x": 2, "x": 3}'` to `weird_json` and calls `json.loads(weird_json)` at the next prompt. Its displayed result is `{'x': 3}`. A reviewer looking for repeated keys should keep the assignment with the call. The page uses repetition intentionally to demonstrate which value Python keeps.
+
+Across all main landmarks in each manual, the replay found nine calls spelled `json.loads` in parseable Python source or doctest prompts. Four arguments were direct literals accepted as strict JSON, and all four had unique keys wherever objects occurred. Two other literals were `-Infinity` and `NaN`, which Python's default decoder accepts as extensions. Reading the immediately preceding prompt resolved one more call and exposed the repeated key. Two arguments remained unresolved. The replay parses source, ignores displayed results and never invokes example code or user-specified decoder hooks. It does not track aliases or infer arbitrary variable values.
+
+```python
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+import ast
+import doctest
+import hashlib
+import json
+import os
+import runpy
+
+Reader = runpy.run_path("bench/audit-html-headings.py")["BlockReader"]
+
+def reject_constant(value):
+    raise ValueError(value)
+
+class LiteralCalls(Reader):
+    def finish_block(self, text):
+        if "loads" not in text:
+            return
+        if any(line.lstrip().startswith(">>> ") for line in text.splitlines()):
+            try:
+                sources = [e.source for e in doctest.DocTestParser().get_examples(text)]
+            except ValueError:
+                return
+        else:
+            sources = [text]
+        binding = {}
+        for source in sources:
+            previous, binding = binding, {}
+            try:
+                tree = ast.parse(source)
+            except SyntaxError:
+                continue
+            statement = tree.body[0] if len(tree.body) == 1 else None
+            if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                    and isinstance(statement.targets[0], ast.Name) and isinstance(statement.value, ast.Constant)):
+                binding[statement.targets[0].id] = statement.value
+            for call in ast.walk(tree):
+                if not isinstance(call, ast.Call) or ast.unparse(call.func) != "json.loads":
+                    continue
+                arg = call.args[0] if call.args else next((k.value for k in call.keywords if k.arg == "s"), None)
+                kind = "literal"
+                if (isinstance(arg, ast.Name) and isinstance(statement, ast.Expr)
+                        and statement.value is call and not call.keywords and len(call.args) == 1):
+                    arg = previous.get(arg.id)
+                    kind = "previous_assignment"
+                if not isinstance(arg, ast.Constant) or not isinstance(arg.value, (str, bytes)):
+                    counts["dynamic"] += 1
+                    continue
+                repeats = []
+                def inspect(pairs):
+                    repeats.extend(k for k, n in Counter(k for k, _ in pairs).items() if n > 1)
+                try:
+                    json.loads(arg.value, object_pairs_hook=inspect, parse_constant=reject_constant)
+                except (ValueError, UnicodeError):
+                    counts["invalid"] += 1
+                    continue
+                counts[kind] += 1
+                if repeats:
+                    hits.append((name.split("/", 1)[1], self.count, repeats))
+
+for version, pin in [
+    ("3.12.0", "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"),
+    ("3.12.1", "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"),
+]:
+    path = Path(os.environ["TEMP"], f"minions-python-{version}-docs-html.zip")
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    counts, hits = Counter(), []
+    with ZipFile(path) as archive:
+        for name in sorted(archive.namelist()):
+            if name.endswith(".html"):
+                reader = LiteralCalls("main", None)
+                reader.feed(archive.read(name).decode("utf-8"))
+                reader.close()
+    print(version, counts, hits)
+    assert counts == dict(literal=4, dynamic=2, invalid=2, previous_assignment=1)
+    assert hits == [("library/json.html", 12, ["x"])]
+```
