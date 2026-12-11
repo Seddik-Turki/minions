@@ -55458,6 +55458,45 @@ assert (single, per_name, per_file) == (1343204, 609429, 203598)
 assert (len(batches), sum(sizes[file] for file, _ in batches)) == (19, 385603)
 ```
 
+#### Can a coordinator update the overload index by parsing only changed stubs?
+
+Between mypy 1.15.0 and 1.16.0, all 726 standard-library stub paths survived. At 642 paths the raw file digest also stayed the same. Reusing their saved index entries left **84 files to send for parsing**, containing 1,149,083 of the new snapshot’s 2,692,111 source bytes. The cached files contributed 1,101 current overload declarations and the refreshed files contributed 1,211.
+
+The reconstructed definition lines, condition paths, parameter and return signatures, and within-callable ordering matched a full rebuild. Reuse assumes the same parser and indexing rules. Computing digests locally still reads the files. This workload measures source available for selective dispatch, without a timing or model-token comparison.
+
+Continue the cross-release replay with both snapshot directories available:
+
+```python
+from tempfile import TemporaryDirectory
+
+def file_digests(directory):
+    return {p.relative_to(directory).as_posix(): hashlib.sha256(p.read_bytes()).digest()
+            for p in directory.rglob("*.pyi")}
+
+prior = file_digests(root)
+current = file_digests(new_root)
+reuse = {p for p in current if current[p] == prior.get(p)}
+pending = current.keys() - reuse
+cached = {name: rows for name, rows in groups.items() if name[0] in reuse}
+with TemporaryDirectory() as temp:
+    subset = Path(temp)
+    for member in pending:
+        dest = subset / member
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes((new_root / member).read_bytes())
+    parsed, _, refreshed = collect(subset)
+    assert parsed == len(pending)
+    fresh_signatures = index_overloads(subset, refreshed)
+assert (cached | refreshed) == new_groups
+assert ({k: old[k] for k in cached} | fresh_signatures) == new
+print(len(reuse), parsed, len(prior.keys() - current.keys()), len(current.keys() - prior.keys()))
+print(sum(map(len, cached.values())), sum(map(len, refreshed.values())))
+print(sum((new_root / p).stat().st_size for p in pending),
+      sum((new_root / p).stat().st_size for p in current))
+assert (len(reuse), parsed, prior.keys() == current.keys()) == (642, 84, True)
+assert (sum(map(len, cached.values())), sum(map(len, refreshed.values()))) == (1101, 1211)
+```
+
 #### Is the target Python version enough to select overload citations?
 
 At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.
