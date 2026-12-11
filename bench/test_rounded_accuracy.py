@@ -37,6 +37,18 @@ class RoundedAccuracyTest(unittest.TestCase):
                         result = summarize([("a", shown, str(n))], "50", rule)
                         self.assertEqual((result["minCorrect"], result["maxCorrect"]), (min(counts), max(counts)))
 
+    def test_undocumented_midpoint_rule_accepts_exact_union(self):
+        for n in (8, 32, 200, 400):
+            for scale in (1, 10):
+                groups = defaultdict(set)
+                for k in range(n + 1):
+                    groups[round(Fraction(100*scale*k, n))].add(k)
+                    groups[(200*scale*k+n)//(2*n)].add(k)
+                for display, counts in groups.items():
+                    shown = str(display) if scale == 1 else f"{display//10}.{display%10}"
+                    result = summarize([("a", shown, str(n))], "50", shard_rounding=[("a", "either")])
+                    self.assertEqual(set(range(result["minCorrect"], result["maxCorrect"] + 1)), counts)
+
     def test_gate_and_bad_reports(self):
         rows = [("a", "85.2", "907"), ("b", "85.9", "985"), ("c", "82.7", "1055")]
         for threshold, verdict in [("84.5", "pass"), ("84.55", "unresolved"), ("85", "fail")]:

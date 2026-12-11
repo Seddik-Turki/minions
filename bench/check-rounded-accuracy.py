@@ -1,8 +1,11 @@
-"""Bound pooled accuracy from disjoint shard reports with a known rounding rule."""
+"""Bound pooled accuracy from disjoint shard reports rounded to nearest."""
 import argparse
 import json
 import re
 from itertools import chain
+
+
+ROUNDING_RULES = ("half-up", "half-even", "either")
 
 
 def percent(text):
@@ -27,11 +30,11 @@ def minimum_corrections(gains, needed):
 
 
 def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False, *, shard_rounding=()):
-    if rounding not in {"half-up", "half-even"}:
+    if rounding not in ROUNDING_RULES:
         raise ValueError(f"Unknown rounding rule: {rounding!r}")
     overrides = {}
     for name, rule in shard_rounding:
-        if name in overrides or rule not in {"half-up", "half-even"}:
+        if name in overrides or rule not in ROUNDING_RULES:
             raise ValueError(f"Expected one valid rounding rule for {name!r}, got {rule!r}")
         overrides[name] = rule
     target, target_scale = percent(threshold)
@@ -52,6 +55,7 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         divisor = 2 * scale
         odd_display = value % 2 == 1
         rule = overrides.pop(name, rounding)
+        # "either" includes a midpoint if at least one supported rule includes it.
         lower_open = rule == "half-even" and odd_display
         upper_open = rule == "half-up" or odd_display
         first = max(0, ((2 * value - 1) * n + lower_open + divisor - 1) // divisor)
@@ -144,10 +148,10 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threshold", required=True, help="minimum pooled percent, inclusive")
-    parser.add_argument("--rounding", choices=("half-up", "half-even"), default="half-up",
-                        help="default rule for exact half ties (default: half-up)")
+    parser.add_argument("--rounding", choices=ROUNDING_RULES, default="half-up",
+                        help="default midpoint rule; either allows half-up or half-even independently per shard")
     parser.add_argument("--shard-rounding", nargs=2, action="append", default=[], metavar=("ID", "RULE"),
-                        help="override the default for one rounded shard with half-up or half-even")
+                        help="override the default for one rounded shard with half-up, half-even or either")
     parser.add_argument("--shard", nargs=3, action="append", default=[],
                         metavar=("ID", "PERCENT", "TOTAL"),
                         help="repeat per disjoint shard; keep displayed decimal places, including trailing zeros")

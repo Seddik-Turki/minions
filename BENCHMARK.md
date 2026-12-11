@@ -100715,3 +100715,27 @@ assert [(key, order) for key, order, *_ in at80] == [
 ```
 
 For reports from tools that use different midpoint rules, pass each exception to the pooled checker. For example, run `python bench/check-rounded-accuracy.py --threshold 50.75 --shard A 51 200 --shard B 50 200 --shard-rounding B half-even`. Under the default half-up rule A can have 101 or 102 qualifying observations. B uses half-even, so its displayed 50% admits 99, 100 or 101. The threshold needs 203 of 400, and the compatible total ranges from 200 to 203. Applying half-up to both would incorrectly rule out a pass. Appending `--correct A 102 --correct B 101` verifies the passing boundary. The caller needs the source tool's actual rule and displayed precision to use these bounds.
+
+### What if a worker cannot identify its midpoint rounding rule?
+
+Use `--shard-rounding ID either` if a rounded percentage could have come from half-up or half-even rounding. Use `--rounding either` when every shard has this uncertainty. For example, 50% of 200 observations permits 99 through 101 qualifying observations with either convention allowed. At 51% the bounds are 101 through 102: neither convention rounds 51.5% down to 51%. The checker assumes each shard may choose its convention independently. Truncation and other display rules require separate evidence.
+
+On the 185 carrier-months above, hiding the half-up convention widened the pooled count range in four groups. Across all 99 integer percentage targets it added zero unresolved decisions: the extra feasible counts never crossed another tested cutoff. Finer thresholds can distinguish them, as the preceding 50.75% example illustrates. Continue the flight replay with its per-airport counts in `parts`.
+
+```python
+import runpy
+summarize = runpy.run_path("bench/check-rounded-accuracy.py")["summarize"]
+comparison = Counter()
+for airports in parts.values():
+    shards = [(a, str((200*c[True] + c.total())//(2*c.total())), str(c.total())) for a,c in airports.items()]
+    known, either = (summarize(shards, "50", rule) for rule in ("half-up", "either"))
+    comparison["wider groups"] += (known["minCorrect"], known["maxCorrect"]) != (either["minCorrect"], either["maxCorrect"])
+    for target in range(1, 100):
+        required = (known["observations"]*target + 99)//100
+        before, after = (r["minCorrect"] < required <= r["maxCorrect"] for r in (known, either))
+        assert not before or after
+        comparison["known unresolved"] += before
+        comparison["either unresolved"] += after
+print(comparison)
+assert comparison == {"wider groups": 4, "known unresolved": 118, "either unresolved": 118}
+```
