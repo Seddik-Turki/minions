@@ -87700,3 +87700,61 @@ assert rows == expected and sum(n for _, n in rows) == 5663
 print(len(rows), lengths)
 assert lengths == [4092, 4090, 193]
 ```
+
+#### When two reviewers agree on answerability, how often does a third disagree?
+
+A coordinator could request a third opinion only when the first two reviewers disagree about whether a question is answerable from its paper. The pinned QASPER test archive lets us measure which disagreements that rule would miss. For each of 590 eligible questions, take the first triple of annotations in archive order with three distinct, nonempty worker IDs. Compare the first pair with the held-out annotation. Archive order serves as a reproducible replay order.
+
+| First two judgments | Questions | Third agrees with the pair | Third disagrees with the pair |
+|---|---:|---:|---:|
+| Both answerable | 513 | 494 | 19 |
+| Both unanswerable | 28 | 23 | 5 |
+| Split (send for review) | 49 | n/a | n/a |
+
+A disagreement-only policy would send 49 of 590 questions for review. Among the 541 it would close, 24 (4.4%) had a dissenting third judgment. For example, on paper `1909.09070`, question `3da4606a884593f7702d098277b9a6ce207c080b`, the first two marked answerable and the third marked unanswerable. The replay cannot identify which judgment was correct. To detect dissent among closed items, an audit must also sample agreements.
+
+As an order check, enumerate all eligible triples and all three choices of held-out annotation, weighting each question equally. The expected referrals are 48.93 of 590 and expected closed items with dissent are 24.47. These are human annotations on a subset with sufficient coverage. Neither percentage measures model accuracy or proves independence of the reviewers.
+
+```python
+import hashlib, json, os, tarfile
+from collections import Counter
+from itertools import combinations
+from fractions import Fraction
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+stored, pooled, weighted = Counter(), Counter(), Counter()
+questions = 0
+example = None
+for pid, paper in papers.items():
+    for q in paper["qas"]:
+        votes = [(a["worker_id"], a["answer"]["unanswerable"]) for a in q["answers"]]
+        triples = [t for t in combinations(votes, 3) if all(w for w, _ in t) and len({w for w,_ in t}) == 3]
+        if not triples:
+            continue
+        questions += 1
+        def outcome(left, right, held):
+            if left != right:
+                return "refer"
+            label = "unanswerable" if left else "answerable"
+            return label + (" confirmed" if left == held else " disputed")
+        first = outcome(*(vote for _, vote in triples[0]))
+        stored[first] += 1
+        if example is None and first.endswith(" disputed"):
+            example = (pid, q["question_id"], [v for _, v in triples[0]])
+        cases = Counter()
+        for triple in triples:
+            flags = [v for _,v in triple]
+            for i in range(3):
+                cases[outcome(flags[(i+1)%3], flags[(i+2)%3], flags[i])] += 1
+        pooled.update(cases)
+        for key, n in cases.items():
+            weighted[key] += Fraction(n, 3 * len(triples))
+print(questions, stored, pooled, {k: str(v) for k,v in weighted.items()}, example)
+assert questions == 590 and sum(weighted.values()) == questions
+assert stored == {"answerable confirmed":494, "answerable disputed":19, "unanswerable confirmed":23, "unanswerable disputed":5, "refer":49}
+assert weighted["refer"] == Fraction(734,15)
+assert weighted["answerable disputed"] + weighted["unanswerable disputed"] == Fraction(367,15)
+```
