@@ -100088,3 +100088,44 @@ for idx, (p,activity,witnesses) in enumerate(unresolved_windows):
 print(calls, max_bytes, total_bytes, different_first, different_cost)
 assert (calls, max_bytes, total_bytes, different_first, different_cost) == (6920, 10, 47410, 3664, 2411)
 ```
+
+## Can a worker recover a removed Python module when its bytes changed?
+
+Across 26 adjacent upgrades of the 27 pinned pip wheels, 278 Python paths disappeared. For each disappearance, compare the old module only with paths newly added in the same upgrade. Exact bytes gave two unique destinations and one ambiguous result. Comparing parsed module trees gave **two additional unique destinations**. The other 273 disappearances had no tree match among the additions. Counts are per removed path and do not establish rename history.
+
+The extra matches support different review decisions. In pip 21.1, `pip/_vendor/pep517/_in_process.py` moved under `pep517/in_process/` with the same 280 lines. CRLF became LF, reducing the file from 8,718 to 8,438 bytes. In pip 22.0, the old urllib3 `packages/ssl_match_hostname/_implementation.py` matched `util/ssl_match_hostname.py` by tree, but the new file added a `# noqa: F821` suppression. A coordinator can send that worker straight to the matching module. A lint review still needs the changed comments, and an import-path review needs the new package layout.
+
+Replay from the repository root with the pinned wheel directory as the argument on Python 3.12.16. The tree comparison retains docstrings and parsed type comments and uses Python's default AST dump without source coordinates. The two result coordinates count exact-byte and tree matches respectively, each capped at two to mark ambiguity.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+previous = {}
+for filename, digest in pins.items():
+    wheel = Path(sys.argv[1]) / filename
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous:
+        added = sorted(current.keys() - previous.keys())
+        trees = {p: ast.dump(ast.parse(current[p], type_comments=True)) for p in added}
+        for old in sorted(previous.keys() - current.keys()):
+            tree = ast.dump(ast.parse(previous[old], type_comments=True))
+            body_hits = [p for p in added if current[p] == previous[old]]
+            tree_hits = [p for p in added if trees[p] == tree]
+            counts[min(2, len(body_hits)), min(2, len(tree_hits))] += 1
+            if tree_hits and not body_hits and len(tree_hits) == 1:
+                print(filename.split("-")[1], old, tree_hits[0])
+    previous = current
+print(sorted(counts.items()))
+assert counts == {(0, 0): 273, (0, 1): 2, (1, 1): 2, (2, 2): 1}
+```
