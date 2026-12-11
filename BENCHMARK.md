@@ -96276,6 +96276,54 @@ assert [(totals[f"full_cheaper_{k}"], totals[f"eligible_{k}"]) for k in (1, 2, 3
     (286, 625), (536, 610), (527, 539)]
 ```
 
+#### Does choosing the smaller chart reply by bytes minimize its tokens?
+
+On the same 3,782 independent lookups, a cited row used fewer o200k_base tokens than the CSV on 3,296 lookups, tied on 46, and used more on 440. Choosing by byte length (full CSV on a tie) selected the more expensive token payload 500 times. Sending every cited row used **161,289 tokens**, fewer than the **162,369** used by the byte-based choice. Comparing token counts for each request gave **157,490**, saving 4,879 tokens over choosing by bytes. Sending the CSV in full on every lookup used 373,929. The largest individual penalty from choosing by bytes was 54 tokens. These are response bodies with no cross-request reuse or model calls.
+
+Continue the pinned directory replay above with Python 3.10+ and supply a second argument pointing to a directory with `js-tiktoken@1.0.21` installed. The row serialization matches the preceding byte study.
+
+```python
+import subprocess
+tokenizer = sys.argv[2]  # Directory containing node_modules/js-tiktoken (1.0.21).
+pairs = []
+for path in sorted(root.glob("*.csv")):
+    text = path.read_bytes().decode("utf-8")  # Preserve original line endings and any BOM.
+    records = (r for r in csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""), strict=True) if r)
+    header = next(records)
+    bodies = [json.dumps(dict(table=path.name, dataRow=i, header=header, values=row),
+                         separators=(",", ":")) + "\n" for i, row in enumerate(records, 1)]
+    pairs.append([text, bodies])
+program = """
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const count = text => enc.encode(text, [], []).length;
+const sizes = JSON.parse(fs.readFileSync(0, 'utf8')).map(([csv, rows]) => [count(csv), rows.map(count)]);
+process.stdout.write(JSON.stringify(sizes));
+"""
+sizes = json.loads(subprocess.check_output(["node", "-e", program], cwd=tokenizer,
+                                           input=json.dumps(pairs).encode()))
+tokens = Counter()
+worst = (0, '', 0)
+for (text, bodies), (full, row_sizes) in zip(pairs, sizes, strict=True):
+    for body, row in zip(bodies, row_sizes, strict=True):
+        full_bytes, row_bytes = len(text.encode()), len(body.encode())
+        chosen = row if row_bytes < full_bytes else full
+        record = json.loads(body)
+        worst = max(worst, (chosen - min(row, full), record["table"], record["dataRow"]))
+        tokens["rows"] += row
+        tokens["full"] += full
+        tokens["minimum"] += min(row, full)
+        tokens["by_bytes"] += chosen
+        tokens["suboptimal"] += chosen > min(row, full)
+        tokens["row_wins"] += row < full
+        tokens["ties"] += row == full
+print(tokens, worst)
+assert [tokens[k] for k in ("rows", "full", "minimum", "by_bytes", "suboptimal", "row_wins", "ties")] == [
+    161289, 373929, 157490, 162369, 500, 3296, 46]
+assert worst[0] == 54
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
