@@ -89641,3 +89641,47 @@ print(tokens)
 assert tokens == {"open": 240313, "always": 216740, "selective": 214099}
 assert (traffic["selectiveEnds"], traffic["selectiveWins"], traffic["selectiveLosses"]) == (527, 527, 0)
 ```
+
+#### Which citation retry requests can the coordinator issue in the next round?
+
+Run `python bench/reassemble-passage-pages.py --manifest MANIFEST.json --next-requests 768 PAGES.jsonl`. Each row is `[sourceId, start, cap]` with an optional fourth element giving the exclusive end. For each row, run the archive reader with `--read-passage sourceId --passage-offset start --max-reply-bytes cap`, adding `--passage-end end` for a four-element row. Use the same pinned archive. Append the returned pages and replan. Exit 3 provides outstanding requests; exit 0 returns an empty list once every digest verifies.
+
+The planner sends one request per gap. Separate gaps can run concurrently; a second page within the same gap starts at the actual end returned by the first. If the cap cannot hold even the framing plus one ASCII character, planning fails explicitly. A larger cap can still be too small for an escaped character, which the source reader detects when encoding it.
+
+Across all 635 ways to lose two 1,024-byte pages from the same retrieved passage, the 768-byte planner recovered every original text and verified its digest. It issued 1,484 page requests in 1,420 per-scenario rounds summed across the replay. Requests in the same round were delivered in reverse order. These counts describe request dependencies and exclude worker scheduling time. Continue the question-pairing setup:
+
+```python
+from itertools import combinations
+recovery = runpy.run_path("bench/reassemble-passage-pages.py")
+stats = Counter()
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    for pos in sorted({p for chosen in ranked for p in chosen}):
+        record = survey["read_paper_position"](papers, paper, str(pos))
+        manifest = [survey["passage_identity"](record)]
+        pages = []
+        at = 0
+        while at < len(record["text"]):
+            page = survey["passage_page"](record, at, 1024)
+            pages.append(page)
+            at = page["end"]
+        for lost in combinations(range(len(pages)), 2):
+            received = [p for i, p in enumerate(pages) if i not in lost]
+            rounds = 0
+            while True:
+                gaps = recovery["reassemble_manifest"](manifest, received, missing_only=True)
+                plan = recovery["next_requests"](manifest, gaps, 768)
+                if not plan:
+                    break
+                rounds += 1
+                for key, start, cap, *stop in reversed(plan):
+                    assert key == record["id"]
+                    page = survey["passage_page"](record, start, cap, *stop)
+                    assert len(survey["passage_reply_bytes"](page)) <= cap and page["end"] > start
+                    received.append(page)
+                stats["requests"] += len(plan)
+            assert recovery["reassemble_manifest"](manifest, received) == [record]
+            stats["lossPairs"] += 1
+            stats["rounds"] += rounds
+print(dict(stats))
+assert stats == {"requests": 1484, "lossPairs": 635, "rounds": 1420}
+```

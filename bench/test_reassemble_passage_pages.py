@@ -61,6 +61,14 @@ class PassagePagesTest(unittest.TestCase):
             for bad in (dict(page, id="unassigned"), dict(page, text="1234567")):
                 result = run([bad])
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
+            cmd.extend(["--next-requests", "256"])
+            plan = run([self.page(2, 4), dict(page, id=other["id"])])
+            self.assertEqual((plan.returncode, json.loads(plan.stdout)),
+                             (3, [[self.key, 0, 256, 2], [self.key, 4, 256]]))
+            cmd[-1] = "5"
+            impossible = run([])
+            self.assertEqual((impossible.returncode, impossible.stdout), (1, b""))
+            del cmd[-2:]
             cmd.append("--missing-only")
             missing = run([dict(page, id=other["id"])])
             self.assertEqual(missing.returncode, 3)

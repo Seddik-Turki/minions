@@ -82,6 +82,26 @@ def reassemble_manifest(manifest, pages, *, missing_only=False):
     return [verified[row["id"]] for row in manifest]
 
 
+def next_requests(manifest, missing, cap):
+    lengths = {row["id"]: row["length"] for row in manifest}
+    requests = []
+    for row in missing:
+        key = row["id"]
+        length = lengths[key]
+        for start, end in row["missingRanges"]:
+            def minimum_bytes(until):
+                envelope = {"id": key, "start": start, "end": until, "length": length, "text": ""}
+                return len(json.dumps(envelope).encode("utf-8")) + 1 + until - start
+
+            if minimum_bytes(start + 1) > cap:
+                raise ValueError(f"Cap {cap} cannot fit even a one-byte character at {key} offset {start}")
+            request = [key, start, cap]
+            if end < length and minimum_bytes(end + 1) <= cap:
+                request.append(end)
+            requests.append(request)
+    return requests
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("passage_id", nargs="?")
@@ -89,9 +109,14 @@ def main():
     parser.add_argument("pages", type=Path, help="one page object per line")
     parser.add_argument("--expect-text-sha256", help="expected SHA-256 of the UTF-8 passage text")
     parser.add_argument("--manifest", type=Path, help="trusted JSON array produced by --passage-manifest")
-    parser.add_argument("--missing-only", action="store_true",
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--next-requests", type=int, metavar="BYTES",
+                        help="with --manifest, plan one size-capped page request per missing range")
+    output.add_argument("--missing-only", action="store_true",
                         help="with --manifest, emit one retry row per incomplete passage")
     args = parser.parse_args()
+    if args.next_requests is not None and (args.next_requests < 1 or args.manifest is None):
+        parser.error("--next-requests requires a positive byte cap and --manifest")
     if args.missing_only and args.manifest is None:
         parser.error("--missing-only requires --manifest")
     if args.manifest is None and (args.passage_id is None or args.length is None):
@@ -107,8 +132,10 @@ def main():
                 incomplete = "missingRanges" in result
             else:
                 manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-                result = reassemble_manifest(manifest, pages, missing_only=args.missing_only)
+                result = reassemble_manifest(manifest, pages, missing_only=args.missing_only or args.next_requests is not None)
                 incomplete = any("missingRanges" in row for row in result)
+                if args.next_requests is not None:
+                    result = next_requests(manifest, result, args.next_requests)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))
