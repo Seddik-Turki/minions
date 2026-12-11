@@ -55222,6 +55222,14 @@ assert changes == {
 }
 ```
 
+#### Do the two NumPy import changes affect the cited calls at runtime?
+
+We replayed the two cases above in isolated NumPy 2.1.3 and 2.2.3 environments on Windows with CPython 3.12. In both releases, `numpy.bool` and `numpy.bool_` identified the same class. Passing a three-element array made with either spelling to `numpy.trapezoid` returned `numpy.float64(1.0)`.
+
+The `generic.astype` case exposed an existing discrepancy. Both stubs include `_CopyMode` in the annotation for `copy`, and `numpy._CopyMode` and `numpy._globals._CopyMode` identified the same enum in each runtime. Yet passing any of its three members to `numpy.int64(7).astype` raised `ValueError` for both tested target dtypes. The four corresponding calls with Python boolean flags succeeded. The six rejections per release give a worker a small reproducer it can cite for either version. These runs cover the specified scalar and dtypes. Type-checker diagnostics and other NumPy operations require their own checks.
+
+Run `uv run --isolated --no-project --python 3.12 --with numpy==2.1.3 python bench/replay-numpy-typing-imports.py`, then repeat with `numpy==2.2.3`. The script prints the imported release and asserts the identities, result types, values and error category.
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)

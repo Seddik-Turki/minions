@@ -452,6 +452,7 @@
     "bench/survey-numpy-submodules.py",
     "bench/replay-numpy-typing-expectations.py",
     "bench/replay-numpy-doctest-output.py",
+    "bench/replay-numpy-typing-imports.py",
     "bench/replay-airport-bootstrap.py",
     "bench/survey-git-executable-modes.py",
     "bench/receipts/public-git-archives.json",
