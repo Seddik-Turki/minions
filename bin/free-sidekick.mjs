@@ -1116,10 +1116,11 @@ else switch (command) {
   case 'capabilities': {
     const [action, model, capability, verdict] = options._;
     if (action==='show') {
-      const validWorkspace = rest.length===3 && rest[1]==='--workspace' ||
+      const validWorkspace = rest.length===3 && rest[1]==='--workspace' && !rest[2].startsWith('--') ||
         rest.length===2 && rest[1].startsWith('--workspace=');
       if(rest[0]!=='show' || (rest.length!==1 && (!validWorkspace || typeof options.workspace!=='string' || !options.workspace.trim())))
         fail('Usage: free-sidekick capabilities show [--workspace DIR]');
+      if(!statSync(workspaceFrom(options)).isDirectory()) fail('Expected a workspace directory.');
       await prepareEnvironment(options);
       const {capabilityReport}=await import('../worker.mjs');
       console.log(JSON.stringify(await capabilityReport({view:'summary'}),null,2));
