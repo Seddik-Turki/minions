@@ -90679,3 +90679,52 @@ for mib in (1, 2, 4):
             (4, "history"): (43830034, 64573776, 66529429),
         }[mib, policy]
 ```
+
+#### Should a worker keep every still-valid backup before filling the cache?
+
+Keeping a valid backup can save a write while crowding out a file that would be more useful for the next release. On 26 pip upgrades with a 2 MiB cap and history-based selection, retaining every valid copy saved 124,371 refresh bytes and preserved 36,683 fewer useful bytes than rebuilding the selection each release. The break-even point moved only from 2.576 to 2.562 uniform outage exercises per upgrade.
+
+| Cap | How to fill remaining space | Refresh bytes | Bytes still useful on next release | Exercises to break even |
+| --- | --- | ---: | ---: | ---: |
+| 1 MiB | Largest first | 9,510,568 | 18,179,747 | 2.441 |
+| 1 MiB | Longest unchanged history first | 9,592,266 | 18,363,430 | 2.438 |
+| 2 MiB | Largest first | 21,268,835 | 34,288,017 | 2.895 |
+| 2 MiB | Longest unchanged history first | 19,821,966 | 36,103,619 | 2.562 |
+| 4 MiB | Largest first | 45,853,863 | 64,501,115 | 3.318 |
+| 4 MiB | Longest unchanged history first | 43,804,228 | 66,541,920 | 3.072 |
+
+Start empty. At each release discard copies whose path or digest disappeared, retain the rest, then fill available space using only that release and its history. The preceding replay permits evicting a valid copy. Both use the same source-byte accounting, destinations and two-worker outage distribution. Retaining valid copies reduced writes in all six comparisons. None broke even on traffic with one outage per release.
+
+Continue from the pinned inventories above.
+
+```python
+for mib in (1, 2, 4):
+    for use_age in (False, True):
+        cache = {}
+        age = {}
+        writes = useful = stored = 0
+        previous_useful = 0
+        for old, target in zip(inventories, inventories[1:]):
+            age = {key: age.get(key, 0) + 1 for key in old}
+            cache = {key: size for key, size in cache.items() if key in old}
+            assert sum(cache.values()) == previous_useful
+            left = mib * 2**20 - previous_useful
+            for key in sorted(old.keys() - cache.keys(), key=lambda k: (
+                    -age[k] if use_age else 0, -old[k][2], k)):
+                size = old[key][2]
+                if size <= left:
+                    cache[key] = size
+                    writes += size
+                    left -= size
+            assert sum(cache.values()) == mib * 2**20 - left and left >= 0
+            stored += sum(cache.values())
+            previous_useful = sum(cache[k] for k in cache.keys() & target.keys())
+            useful += previous_useful
+        assert writes == stored - useful + previous_useful
+        print(mib, use_age, writes, useful, round(28 * writes / (6 * useful), 3))
+        assert (writes, useful) == {
+            (1, False): (9510568, 18179747), (1, True): (9592266, 18363430),
+            (2, False): (21268835, 34288017), (2, True): (19821966, 36103619),
+            (4, False): (45853863, 64501115), (4, True): (43804228, 66541920),
+        }[mib, use_age]
+```
