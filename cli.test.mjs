@@ -338,6 +338,35 @@ test('both MCP surfaces explain an empty roster: blocked until reset, on cooldow
   assert.match(unconfigured.full.delegate, /No free model is configured yet\. Run `free-sidekick doctor` for setup steps\.$/);
 });
 
+test('full MCP discovery exposes and applies the image filter', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-vision-discovery-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const stub = path.join(dir, 'catalog.mjs');
+  await writeFile(stub, `const base = {pricing:{prompt:'0',completion:'0'}, supported_parameters:['tools']};
+globalThis.fetch = async url => {
+  if(url.endsWith('/models')) return Response.json({data:['image','text'].map(input=>({...base,
+    id:'test/'+input+':free', architecture:{input_modalities:[input]}}))});
+  if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[base]}});
+  throw Error('Unexpected URL '+url);
+};`);
+  const child = spawn(process.execPath, ['--import', pathToFileURL(stub).href, bin, 'serve', '--workspace', dir],
+    {env:{...env, SIDEKICK_TOOLS:'full'}, stdio:['pipe','pipe','inherit']});
+  t.after(() => child.kill());
+  let id = 0;
+  const send = async (method,params) => (await rpc(child,{jsonrpc:'2.0', id:++id, method, params})).result;
+  const listed = await send('tools/list',{});
+  const tool = listed.tools.find(row=>row.name==='discover_openrouter');
+  assert.equal(tool.inputSchema.properties.vision.type,'boolean');
+  const call = args => send('tools/call',{name:tool.name,arguments:args});
+  for (const [args,expected] of [[{vision:true},['test/image:free']], [{},['test/image:free','test/text:free']]]) {
+    const result = await call(args);
+    assert.deepEqual(JSON.parse(result.content[0].text).models.map(row=>row.model),expected);
+  }
+  const invalid = await call({vision:'false'});
+  assert.equal(invalid.isError,true);
+  assert.match(invalid.content[0].text,/boolean/);
+});
+
 test('follow_up returns compact views on the lean surface, for new and replayed turns, and full views on request', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-follow-up-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
