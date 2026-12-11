@@ -256,6 +256,7 @@ test('match-issue binds the verdict to the cited shortlist entry or abstains',as
   for(const [i,file] of files.entries()) await writeFile(path.join(dir,file),'issue detail '+i+'\n');
   const mock=path.join(dir,'mock.mjs');
   await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
+    if(process.env.TEST_REQUEST_MARKER) (await import('node:fs')).writeFileSync(process.env.TEST_REQUEST_MARKER,'requested');
     if(!String(url).includes('groq.com')) throw Error('unexpected URL');
     const {model,messages}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool' ? {role:'assistant',content:process.env.TEST_REPORT} :
@@ -277,6 +278,14 @@ test('match-issue binds the verdict to the cited shortlist entry or abstains',as
     run(2,[quotes[0],{...quotes[2],quote:'wrong'}]),run('2',quotes),run(3,quotes),run(undefined,quotes)]) {
     assert.equal(rejected.status,1); assert.equal(rejected.stdout,'');
   }
+  const project=path.join(dir,'project'), marker=path.join(dir,'requests');
+  await mkdir(project); await writeFile(path.join(project,'ticket.md'),'ticket');
+  const outside=spawnSync(process.execPath,[bin,'match-issue','ticket.md','../one.md'],{cwd:project,encoding:'utf8',
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',
+      TEST_REQUEST_MARKER:marker,NODE_OPTIONS:'--import='+pathToFileURL(mock).href}});
+  assert.equal(outside.status,1); assert.equal(outside.stdout,'');
+  assert.match(outside.stderr.trim(),/^free-sidekick: File outside permitted source scope$/);
+  await assert.rejects(readFile(marker),{code:'ENOENT'});
 });
 
 test('check-command requires two distinct sources, a known verdict and verified excerpts',async t=>{
