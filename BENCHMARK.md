@@ -101080,3 +101080,57 @@ print(counts, ambiguous_months)
 assert counts == {("missing", 1): 420, ("scheduled", 1): 301, ("scheduled", 2): 119}
 assert ambiguous_months == {(5, 6): 58, (7, 8): 61}
 ```
+
+## Which extra date range corrects a wrong monthly total without a retry?
+
+Ask for the combined count on **January 3 and 4** alongside the 12 calendar-month totals. Given exact rolling seven-day totals for 2013, the coordinator can now correct any single wrong reply among the 13, including a wrong two-day count. This trades one extra total per series up front for a guarantee of recovery in one round. The preceding benchmark used an extra read only when two months remained plausible.
+
+The two-day interval connects prefix residues 2 and 4. Of the 21 distinct unordered pairs of residues, this is the only addition that keeps the graph connected after deleting any two reports. A range with equal endpoint residues supplies no new constraint. To see why connectivity suffices, take two explanations that each discard one suspect report. Both must satisfy every remaining edge after deleting their two suspects. Those edges connect all seven prefixes to the known zero prefix, forcing the explanations to agree. This reasoning covers any error magnitude when the other reports are exact.
+
+In the replay, increasing each of the 13 replies by one in turn identified the wrong reply and restored the exact daily series in all 910 trials. Continue the daily-count and monthly-prefix Python blocks above.
+
+```python
+month_edges = [(a % 7, b % 7) for a, b in zip(bounds, bounds[1:])]
+
+def connected_after_two_losses(edges):
+    for losses in combinations(range(len(edges)), 2):
+        reached = {0}
+        for _ in range(6):
+            for i, (u, v) in enumerate(edges):
+                if i not in losses and (u in reached or v in reached):
+                    reached.update((u, v))
+        if len(reached) != 7:
+            return False
+    return True
+
+working = [edge for edge in combinations(range(7), 2)
+           if connected_after_two_losses(month_edges + [edge])]
+print(working)
+assert working == [(2, 4)]
+ranges = list(zip(bounds, bounds[1:])) + [(2, 4)]
+trials = 0
+for truth in daily.values():
+    weekly = [sum(truth[i:i+7]) for i in range(359)]
+    offset = [0]*365
+    for i in range(7, 365):
+        offset[i] = offset[i-7] + weekly[i-6] - weekly[i-7]
+    actual = [sum(truth[a:b]) for a, b in ranges]
+    correction = [sum(offset[a:b]) for a, b in ranges]
+    for wrong in range(13):
+        observed = actual.copy()
+        observed[wrong] += 1
+        matches = []
+        for suspect in range(13):
+            tree = next(t for t in valid if suspect+1 not in t)
+            adjusted = {m: observed[m-1] - correction[m-1] for m in tree}
+            p = prefixes(tree, weekly[0], adjusted)
+            p[7] = weekly[0]
+            predicted = [(b//7-a//7)*weekly[0] + p[b%7] - p[a%7] + c
+                         for (a, b), c in zip(ranges, correction)]
+            if [i for i in range(13) if predicted[i] != observed[i]] == [suspect]:
+                matches.append(suspect)
+                assert [offset[i] + p[i%7+1] - p[i%7] for i in range(365)] == truth
+        assert matches == [wrong]
+        trials += 1
+assert trials == 910
+```
