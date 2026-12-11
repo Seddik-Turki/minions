@@ -98033,6 +98033,7 @@ const fs = require('node:fs');
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const rows = JSON.parse(fs.readFileSync(0,'utf8'));
 const limit = 8192, reserve = 256;
+const unplaced = [];
 const totals = {whole:0,split:0,unplaced:0,requests:0,questions:0,extraInput:0};
 for (const [id,title,abstract,sections,qs] of rows) {
   const size = (a,b) => enc.encode(JSON.stringify([id,title,abstract,sections,qs.slice(a,b)])+'\n').length;
@@ -98053,13 +98054,63 @@ for (const [id,title,abstract,sections,qs] of rows) {
       if (!dp[b] || count<dp[b][0] || (count===dp[b][0] && tokens<dp[b][1])) dp[b]=[count,tokens];
     }
   }
-  if (!dp[n]) { totals.unplaced++; continue; }
+  if (!dp[n]) { unplaced.push(id); totals.unplaced++; continue; }
   totals.split++; totals.requests+=dp[n][0]; totals.questions+=n;
   totals.extraInput+=dp[n][1]-whole;
 }
-console.log(JSON.stringify(totals));
+console.log(JSON.stringify([totals,unplaced]));
 """
-totals = json.loads(subprocess.check_output(["node","-e",counter], input=json.dumps(records).encode()))
+totals, unplaced = json.loads(subprocess.check_output(["node","-e",counter], input=json.dumps(records).encode()))
 print(totals)
 assert totals == dict(whole=362,split=18,unplaced=36,requests=412,questions=1339,extraInput=237740)
+```
+
+### Which two sections should a worker open first when a full paper exceeds its budget?
+
+On the 36 QASPER papers left over from the 8,192-token batching replay, opening the first two sections recovered all cited text for 25 of 182 gradable annotations. Choosing two sections by question-word overlap, weighted toward words appearing in fewer sections of that paper, recovered all cited text for 53. Ranking gained 43 annotations and lost 15 that the first two sections covered. It recovered 87 of 331 cited passages versus 35 in document order, counting each distinct passage once per annotation.
+
+This is a starting point for a worker with a section lookup tool. Even the ranked pair missed required text in 129 of 182 cases. A coordinator needs a way to request another section before treating an incomplete evidence search as an answer. The comparison fixes the number of sections opened; their lengths vary and the two-section packets have no token cap here. No model answered the questions.
+
+Continue the preceding replay with its 36 unplaced paper IDs. Across their 112 questions, exclude 73 annotations that have no nonblank textual citations or whose textual citations do not all match section paragraphs exactly. For mixed annotations score only the cited text. Rank using just the question, section headings and paragraphs; use annotations only for grading. Equal scores retain document order.
+
+```python
+from collections import Counter
+from math import log
+import re
+
+def terms(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+totals = Counter()
+for paper_id in unplaced:
+    paper = papers[paper_id]
+    sections = paper["full_text"]
+    paragraphs = [set(s["paragraphs"]) for s in sections]
+    all_paragraphs = set().union(*paragraphs)
+    vocab = [terms(" ".join([s["section_name"] or "", *s["paragraphs"]])) for s in sections]
+    df = Counter(word for words in vocab for word in words)
+    for question in paper["qas"]:
+        totals["questions"] += 1
+        query = sorted(terms(question["question"]))
+        scores = [sum(log((1+len(vocab))/(1+df[w])) for w in query if w in words) for words in vocab]
+        ranked = sorted(range(len(sections)), key=lambda i: -scores[i])[:2]
+        first = set().union(*paragraphs[:2])
+        picked = set().union(*(paragraphs[i] for i in ranked))
+        for annotation in question["answers"]:
+            cited = {s for s in annotation["answer"]["evidence"] if s.strip() and not s.startswith("FLOAT SELECTED")}
+            if not cited or not cited <= all_paragraphs:
+                totals["excluded"] += 1
+                continue
+            totals["graded"] += 1
+            totals["cited"] += len(cited)
+            totals["firstHits"] += len(cited & first)
+            totals["rankedHits"] += len(cited & picked)
+            totals["firstComplete"] += cited <= first
+            totals["rankedComplete"] += cited <= picked
+            totals["gained"] += cited <= picked and not cited <= first
+            totals["lost"] += cited <= first and not cited <= picked
+print(dict(totals))
+
+assert totals == dict(questions=112,graded=182,cited=331,firstHits=35,rankedHits=87,
+                      firstComplete=25,rankedComplete=53,gained=43,lost=15,excluded=73)
 ```
