@@ -91667,6 +91667,8 @@ On the test split, reusing answers by chart and exact text could eliminate just 
 
 Would agreement among earlier reviewers make a question-only cache safe for a new chart? Freeze the 28,299 training rows and look up each evaluation question verbatim. Returning the first training label would answer 97 validation rows and 153 test rows, matching the recorded label on 16 rows in each split. Requiring all available training labels to agree (including single observations) reduces coverage to 41 validation rows and 69 test rows. Only 14 and 12, respectively, match. For “How many colors are represented in the bar?”, both training rows say “3”, while test chart `04675954001679.png` is labeled “2”. A coordinator can reuse the instruction to count colors and still ask the worker to inspect the current chart. These counts measure exact agreement with the recorded label.
 
+Requiring agreement on two distinct training chart filenames leaves just **one** eligible validation row (a mismatch) and **three** eligible test rows (one match). In a separate training-only check, hold out every annotation for one chart at a time and count each held-out row when all other charts with its exact question agree. With at least one, two, or three other chart filenames required, the labels match on **145/540**, **26/32**, and **8/8** eligible training rows respectively. Requiring five yields zero eligible rows. The eight matches at the three-chart threshold cover only eight of 28,299 training rows. Filename diversity is measured within the training split; two filenames can still represent similar charts.
+
 ```python
 from collections import defaultdict
 import hashlib, json
@@ -91699,6 +91701,22 @@ for split in ("train", "val", "test"):
         key = ("two_col_20640.png", "What is the most popular female name in Sweden?")
         assert groups[key] == ["Anna", "Eva"]
         training = by_text
+        charts = defaultdict(dict)
+        for (image, question), labels in groups.items():
+            charts[question][image] = labels
+        held_out = {k: [0, 0] for k in (1, 2, 3, 5)}  # eligible rows, matching rows
+        for images in charts.values():
+            if len(images) < 2:
+                continue
+            for image, labels in images.items():
+                other = {v for name, values in images.items() if name != image for v in values}
+                if len(other) == 1:
+                    matches = labels.count(next(iter(other)))
+                    for k, totals in held_out.items():
+                        if len(images) - 1 >= k:
+                            totals[0] += len(labels)
+                            totals[1] += matches
+        assert held_out == {1: [540, 145], 2: [32, 26], 3: [8, 8], 5: [0, 0]}
     else:
         hits = first_matches = unanimous = unanimous_matches = 0
         for question, labels in by_text.items():
@@ -91713,6 +91731,9 @@ for split in ("train", "val", "test"):
         result = hits, first_matches, unanimous, unanimous_matches
         assert result == {"val": (97, 16, 41, 14), "test": (153, 16, 69, 12)}[split]
         print(split, "training answer reuse", result)
+        multiple = [(len(labels), labels.count(training[q][0])) for q, labels in by_text.items()
+                    if q in training and len(charts[q]) >= 2 and len(set(training[q])) == 1]
+        assert tuple(map(sum, zip(*multiple))) == {"val": (1, 0), "test": (3, 1)}[split]
 ```
 
 #### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
