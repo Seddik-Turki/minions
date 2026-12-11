@@ -8,6 +8,26 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_batch_preserves_individual_results_in_request_order(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        with TemporaryDirectory() as directory:
+            old, new = (Path(directory) / f for f in ("old.pyi", "new.pyi"))
+            decl = "@overload\ndef f(x: int) -> str: ...\n"
+            old.write_text(decl + decl.replace("x: int", "x: float"))
+            new.write_text(decl)
+            cmd = [sys.executable, str(tool), str(old), str(new), "f"]
+            flags = ["--show-source", "--show-return-changes"]
+            results = []
+            for ordinal in ("2", "1", "2"):
+                run = subprocess.run(cmd + [ordinal] + flags, capture_output=True)
+                results.append(json.loads(run.stdout))
+            batch = subprocess.run(cmd + ["2", "1", "2"] + flags, capture_output=True)
+            self.assertEqual(batch.returncode, 3)
+            self.assertEqual(json.loads(batch.stdout), results)
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["1", "1"] + flags)), [results[1]] * 2)
+            invalid = subprocess.run(cmd + ["1", "3"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+
     def test_return_change_is_a_review_lead_and_respects_matching_mode(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         old_decl = "@overload\ndef f(x: int) -> str: ...\n"

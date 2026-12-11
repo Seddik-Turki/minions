@@ -55423,6 +55423,8 @@ The 55 earlier overloads needing review belong to 25 qualified callables in 13 c
 | One file, up to four citations per assignment | 19 | 385,603 |
 | One file, all its citations | 13 | 203,598 |
 
+To review several ordinals of the same callable, pass them together, for example `python bench/locate-stub-overload.py OLD.pyi NEW.pyi slice.__new__ 3 1 --include-conditions --show-source`. The locator parses each snapshot once. Multiple ordinals produce an array in request order with one result per ticket. Exit 3 means at least one ticket has zero or multiple exact matches. An out-of-range earlier ordinal rejects the entire request before any results are printed.
+
 These are raw file-body sizes for the pinned snapshots. Earlier excerpts, worker replies and model usage are outside the measurement. A worker using targeted line reads would have a different cost. Continue the cross-release replay above:
 
 ```python
