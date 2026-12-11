@@ -93035,6 +93035,8 @@ A fresh Gemini Flash Lite delegation received the three public pilot images toge
 | Three separate calls | 3 | 3,603 | 84 | 5/6 |
 | One three-image call | 1 | 3,457 | 67 | 6/6 |
 
+To run a blind replication with the original dataset wording, retrieve the three verified files with `python bench/replay-chartqa-images.py --output chartqa-pilot-images`. Run `node bench/score-chartqa.mjs --assignment chartqa-pilot-images/row-0.png chartqa-pilot-images/row-2.png chartqa-pilot-images/row-4.jpg`. Attach those files in that order and send the exported JSON to the worker. It pairs each question ID with a one-based attachment number and verifies the image bytes before emitting any questions. The coordinator retains the reference answers and scores the returned pairs with `--answers`. The historical three-image run used the rephrased prompt in its receipt.
+
 The combined call used 163 fewer reported worker tokens on these six questions. Host usage was unmeasured. Before trying this arrangement with other charts, confirm the selected route accepts the whole image set and include the chart-to-question mapping in the prompt. [Prompt, ordered image digests, worker reply and usage](bench/receipts/chartqa-three-image-reply.json)
 
 ```sh

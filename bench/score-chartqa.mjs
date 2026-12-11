@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const trial = JSON.parse(readFileSync(new URL('./receipts/chartqa-pilot.json', import.meta.url)));
 function scoreReply(reply, rows) {
@@ -29,10 +30,20 @@ function scoreReply(reply, rows) {
 const args = process.argv.slice(2);
 if (args.length) {
   try {
-    if (args.length !== 2 || args[0] !== '--answers') throw new Error('Usage: score-chartqa.mjs [--answers FILE]');
-    const result = scoreReply(readFileSync(args[1], 'utf8'), trial.batches.flatMap(batch => batch.rows));
-    console.log(JSON.stringify(result));
-    process.exitCode = result.mismatches.length ? 3 : 0;
+    if (args[0] === '--assignment' && args.length === trial.batches.length + 1) {
+      const images = trial.batches.map(({imageSha256, rows}, i) => {
+        const digest = createHash('sha256').update(readFileSync(args[i + 1])).digest('hex');
+        if (digest !== imageSha256) throw new Error(`Image SHA-256 differs at attachment ${i + 1}`);
+        return {attachment: i + 1, imageSha256, questions: rows.map(({id, question}) => ({id, question}))};
+      });
+      console.log(JSON.stringify({instructions: 'Use the numbered attachments. Return [question ID, answer string] pairs in one JSON array. Give numeric magnitudes alone in the displayed units and answer yes/no questions with Yes or No.', images}));
+    } else if (args[0] === '--answers' && args.length === 2) {
+      const result = scoreReply(readFileSync(args[1], 'utf8'), trial.batches.flatMap(batch => batch.rows));
+      console.log(JSON.stringify(result));
+      process.exitCode = result.mismatches.length ? 3 : 0;
+    } else {
+      throw new Error('Usage: score-chartqa.mjs [--answers FILE | --assignment IMAGE1 IMAGE2 IMAGE3]');
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
