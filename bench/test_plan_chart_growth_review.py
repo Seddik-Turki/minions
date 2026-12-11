@@ -8,6 +8,32 @@ plan = runpy.run_path(str(Path(__file__).resolve().parents[1] / "skills/free-sid
 
 
 class GrowthReviewTests(unittest.TestCase):
+    def test_compare_metrics_against_completions(self):
+        from fractions import Fraction
+        rng = random.Random(24)
+        for _ in range(80):
+            rows = [[n, rng.randrange(2, 8), rng.randrange(8)] for n in ("A", "B", "C")]
+            fixed = [[rows[0][0], "end", rows[0][2]]]
+            domains = [range(max(0, v-1), v+2) if (n, i) != ("A", 1) else [v]
+                       for n, *pair in rows for i, v in enumerate(pair)]
+            possible = set()
+            guaranteed = {"A", "B", "C"}
+            for cells in itertools.product(*domains):
+                pairs = list(zip(cells[::2], cells[1::2]))
+                common = set("ABC")
+                for scores in ([y-x for x, y in pairs], [Fraction(y-x, x) for x, y in pairs]):
+                    winners = {n for n, score in zip("ABC", scores) if score == max(scores)}
+                    common &= winners
+                    guaranteed &= winners if len(winners) == 1 else set()
+                possible |= common
+            result = plan(rows, verified=fixed, compare_metrics=True)
+            self.assertEqual(result["possibleSharedLeaders"], sorted(possible))
+            self.assertEqual(result["guaranteedWinner"], next(iter(guaranteed), None))
+            self.assertEqual(result["status"], "confirmed" if guaranteed else "unresolved" if possible else "disjoint")
+        rows = [["A", 1, 5], ["B", 10, 20]]
+        self.assertEqual(plan(rows, compare_metrics=True)["checks"], [["A", "start"]])
+        self.assertEqual(plan(rows, verified=[["A", "start", 0]], compare_metrics=True)["status"], "undefined")
+
     def test_oracle(self):
         rng = random.Random(982)
         for _ in range(400):
