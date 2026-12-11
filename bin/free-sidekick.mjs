@@ -183,20 +183,36 @@ async function readHidden(prompt) {
     for await (const chunk of process.stdin) data += chunk;
     return data.trim();
   }
-  process.stdout.write(prompt);
-  process.stdin.setRawMode(true);
-  process.stdin.resume();
-  process.stdin.setEncoding('utf8');
+  const input = process.stdin;
+  const wasRaw = input.isRaw;
+  input.setRawMode(true);
+  input.setEncoding('utf8');
   return new Promise(resolve => {
     let value = '';
-    process.stdin.on('data', function onData(ch) {
-      if (ch === '\r' || ch === '\n' || ch === '\u0004') {
-        process.stdin.setRawMode(false); process.stdin.pause(); process.stdin.off('data', onData);
-        process.stdout.write('\n'); resolve(value.trim());
-      } else if (ch === '\u0003') { process.stdout.write('\n'); process.exit(130); }
-      else if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
-      else value += ch;
-    });
+    function finish() {
+      input.off('data', onData);
+      input.pause();
+      input.setRawMode(wasRaw);
+      process.stdout.write('\n');
+    }
+    function onData(chunk) {
+      // A paste can deliver the text and its editing or submit keys together.
+      for (const ch of chunk) {
+        if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+          finish();
+          resolve(value.trim());
+          return;
+        }
+        if (ch === '\u0003') {
+          finish();
+          process.exit(130);
+        }
+        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+        else value += ch;
+      }
+    }
+    input.on('data', onData);
+    process.stdout.write(prompt);
   });
 }
 

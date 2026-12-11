@@ -25,5 +25,8 @@ jobs:
           node-version: 22
       - name: Verify chart review plans
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B -m unittest discover -s bench -p test_plan_chart_growth_review.py
+      - name: Test private terminal key entry
+        if: runner.os != 'Windows'
+        run: python3 -B bench/test_private_entry.py
       - run: npm test
       - run: npm run test:package
