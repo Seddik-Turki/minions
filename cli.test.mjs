@@ -270,7 +270,7 @@ test('locale-entries returns only selected strings and original physical line ra
   assert.deepEqual(entries,[
     {key:'__proto__',keyLine:8,valueLine:8,endLine:8,value:'ok'},
     {key:'absent',missing:true},
-    {key:'a.b',keyLine:3,valueLine:4,endLine:7,value:['}"[','two']}
+    {key:'a.b',keyLine:3,valueLine:4,endLine:7,formLines:[5,6],value:['}"[','two']}
   ]);
   const {createHash}=await import('node:crypto');
   assert.equal(sha256,createHash('sha256').update(await readFile(file)).digest('hex'));

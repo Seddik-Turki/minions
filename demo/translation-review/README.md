@@ -38,7 +38,7 @@ node bin/free-sidekick.mjs locale-entries demo/translation-review/en.json debug.
 node bin/free-sidekick.mjs locale-entries demo/translation-review/fr.json debug.block note.move > french-packet.json
 ```
 
-Each packet records the original file name, SHA-256 of its bytes, and the requested entries in order. Ask the worker to quote the values and use the original `keyLine`, `valueLine` and `endLine` fields for citations. An absent key has `missing: true`. Dots in keys are literal. This command reads top-level JSON strings and arrays of translated forms locally. Pass just the filenames and keys you intend to share.
+Each packet records the original file name, SHA-256 of its bytes, and the requested entries in order. Ask the worker to quote the values and use the original `keyLine`, `valueLine` and `endLine` fields for citations. For an array, `valueLine` locates the opening bracket and `formLines` locates each translated string in order. An absent key has `missing: true`. Dots in keys are literal. This command reads top-level JSON strings and arrays of translated forms locally. Pass just the filenames and keys you intend to share.
 
 **Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Tell the worker how your catalog stores translations. In the Joplin example below, the key is the English message and the array contains translated forms. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
 

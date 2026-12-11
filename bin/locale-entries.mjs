@@ -33,6 +33,8 @@ export function localeEntries(file, keys) {
       expectingKey = token === ',';
     }
     if (selected && token !== ':') {
+      if (selected.valueLine === undefined && token === '[') selected.formLines = [];
+      if (selected.formLines && depth === 2 && token.startsWith('"')) selected.formLines.push(line);
       selected.valueLine ??= line;
       selected.endLine = line;
     }
