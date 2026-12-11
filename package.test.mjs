@@ -353,8 +353,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
       await writeFile(path.join(keys,'keys.json'),JSON.stringify({openrouter:'synthetic-expired'}),{mode:0o600});
     }
     const rejected=spawnSync(process.execPath,[cli,'connect','openrouter','--workspace',dir],
-      {env:rejectedEnv,cwd:nestedProjectDir,encoding:'utf8',timeout:20000});
-    assert.equal(rejected.status,1,rejected.stderr);
+      {env:rejectedEnv,cwd:nestedProjectDir,encoding:'utf8',timeout:process.platform==='win32'?75000:20000});
+    assert.equal(rejected.status,1,rejected.error?.message ?? rejected.stderr);
     assert.ok(rejected.stderr.includes('Renew browser authorization with node '+launcher+' keys login openrouter.'));
     assert.doesNotMatch(rejected.stdout+rejected.stderr,/synthetic-expired/);
     await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
