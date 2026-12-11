@@ -331,13 +331,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
   const second=raw+'#L2';
   let downloads=0;
-  let citationAnswer,aliasCalls,blankLast=false;
+  let citationAnswer,aliasCalls,initialInstruction,blankLast=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\n'+(blankLast?'':'use --brief')+'\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='user') initialInstruction=messages[0].content;
     const calls=aliasCalls??[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
@@ -347,6 +348,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   });
   const args={task:'Check the linked lines',publicDocs:[file,second],nativeFallback:false};
   const result=await worker.delegate(args);
+  assert.match(initialInstruction,/Omit line and column/);
   const [overview,read,column,search,outside,secondRead]=JSON.parse(result.answer);
   assert.deepEqual(JSON.parse(overview).landmarks,['3: class Example']);
   assert.equal(read,'3: class Example\n4: use --brief');
@@ -377,6 +379,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   aliasCalls=[['read_file',{file:base}],['read_file',{file:raw,line:4,column:5}],
     ['search_text',{file:raw,text:'outside'}],['read_file',{file:base,line:1}]];
   const unique=await worker.delegate({...args,publicDocs:[file]});
+  assert.doesNotMatch(initialInstruction,/Omit line and column/);
   const [aliasRead,aliasColumn,aliasSearch,tooEarly]=JSON.parse(unique.answer);
   assert.equal(aliasRead,'3: class Example\n4: use --brief');
   assert.equal(JSON.parse(aliasColumn).text,'--brief');

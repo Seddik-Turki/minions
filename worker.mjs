@@ -869,7 +869,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   }
   const syntaxHint=(hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
-  const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
+  const shortExcerpts=!pictures.length && items.size>1 && input.lineStarts.size===items.size &&
+    [...items.values()].every(text=>text.length<=8000 && physicalLines(text).length<=80);
+  const excerptHint=shortExcerpts?' Read the linked passages together: issue one read_file call per URL, with only the file argument. Omit line and column to receive each whole numbered passage. Cite the supplied URL and original line number for each relevant quote.':
+    input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
