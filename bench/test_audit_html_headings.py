@@ -36,6 +36,22 @@ class HeadingAuditTest(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout), (status, b""))
                 self.assertTrue(result.stderr)
 
+    def test_compare_blocks_first_difference(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            old, new = [Path(directory) / name for name in ("old.html", "new.html")]
+            for before, after, expected in [("AB", "AB", None), ("ABC", "ACB", 2), ("A", "AA", 2),
+                                            ("AB", "A", 2), ("", "A", 1), ("", "", None)]:
+                for page, blocks in [(old, before), (new, after)]:
+                    page.write_text("<main>" + "".join(f"<pre>{x}</pre>" for x in blocks) + "</main>")
+                cmd = [sys.executable, script, new, "--compare-blocks", old, "--scope", "main", "--require-main"]
+                self.assertEqual(json.loads(subprocess.check_output(cmd)), {
+                    "previousBlocks": len(before), "currentBlocks": len(after), "firstDifference": expected})
+            old.write_text("<pre>outside</pre>")
+            result = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(b"no main landmark", result.stderr)
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:
