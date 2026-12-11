@@ -99551,3 +99551,47 @@ assert score == dict(rows=7352, held=3560, full=3707, changed=567)
 assert (len(packets), sum(len(p.encode()) for p in packets.values()), model_bytes, result_bytes) == (21, 5457, 6836, 267)
 assert sum(hits for hits, _, _ in folds) == score["held"]
 ```
+### How much can a missing training summary change a worker's predictions?
+
+Keep the same 7,352 evaluation windows and withhold one participant's training summary at a time. The six-feature classifier from the preceding replay changed its prediction on **3,695 distinct windows** in at least one of the 21 scenarios. The total correct ranged from 3,404 when participant 5's summary was missing to 3,890 when participant 1's was missing. With all summaries available the score was 3,560.
+
+A nearly unchanged score could hide substantial disagreement. With participant 23's summary missing, the classifier got only six fewer windows correct, yet **1,135 individual predictions changed**. Of those, 390 became correct and 396 became incorrect. The remaining 349 switched between two incorrect activities. A coordinator reproducing earlier decisions therefore needs the identities of the training participants in addition to the pooled score.
+
+This simulates a missing training upload. Every participant still evaluates its local windows, including the one whose summary was omitted. Its own held-out model is unchanged because its training contribution was already excluded. In every other fold the classifier trains on 19 people. The replay compares each distinct two-person exclusion against a direct fit on the same rows and checks predictions using the same exact distance rule.
+
+```python
+local = {p: json.loads(packets[p])[1] for p in subjects}
+def subtract(left, right):
+    return [[x-y for x,y in zip(a,b,strict=True)] for a,b in zip(left,right,strict=True)]
+
+changes = {p: Counter() for p in subjects}
+unstable = 0
+for p, rows in shards.items():
+    reference = subtract(combined, local[p])
+    baseline = [predict(reference, point) for _, _, point in rows]
+    affected = set()
+    for absent in subjects:
+        if absent == p:
+            continue  # The held-out participant already contributes no training rows.
+        reduced = subtract(reference, local[absent])
+        if p < absent:
+            assert reduced == summarize(row for row in data if row[0] not in (p, absent))
+        assert all(a[0] > 0 for a in reduced)
+        for i, ((_, label, point), old) in enumerate(zip(rows, baseline, strict=True)):
+            new = predict(reduced, point)
+            if new != old:
+                affected.add(i)
+                changes[absent]["flips"] += 1
+                changes[absent]["gained"] += int(new == label)
+                changes[absent]["lost"] += int(old == label)
+    unstable += len(affected)
+
+outcomes = [(score["held"] + c["gained"] - c["lost"], p, c["flips"], c["gained"], c["lost"])
+            for p, c in changes.items()]
+print(min(outcomes), max(outcomes), unstable, sum(c["flips"] for c in changes.values()))
+print(min(x[2] for x in outcomes), max(x[2] for x in outcomes), sorted(outcomes, key=lambda r:abs(r[0]-3560))[:1])
+assert min(outcomes) == (3404, 5, 540, 107, 263)
+assert max(outcomes) == (3890, 1, 2030, 915, 585)
+assert unstable == 3695 and sum(c["flips"] for c in changes.values()) == 14950
+assert changes[23] == dict(flips=1135, gained=390, lost=396)
+```
