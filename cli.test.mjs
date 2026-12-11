@@ -203,6 +203,20 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   assert.deepEqual(report.changes.map(c=>c.actions),plan.resource_changes.slice(0,5).map(r=>r.change.actions));
   assert.equal(report.changes[2].reason,'delete_because_no_resource_config');
   assert.equal(JSON.parse(run(plan,'--addresses').stdout).changes[3].previousAddress,'old.'+secret);
+  const paths=[['node_config',0,'oauth_scopes'],['labels','private-map-key']];
+  plan.resource_changes[0].change.replace_paths=paths;
+  for(const flags of [[],['--addresses'],['--replace-paths'],['--addresses','--replace-paths'],['--replace-paths','--addresses']]) {
+    const output=run(plan,...flags);
+    assert.equal(output.status,0,output.stderr);
+    const changes=JSON.parse(output.stdout).changes;
+    assert.deepEqual(changes[0].replacePaths,flags.includes('--replace-paths') ? paths : undefined);
+    assert.equal(changes[1].replacePaths,undefined);
+    assert.equal(changes[0].address,flags.includes('--addresses') ? secret : undefined);
+    assert.equal(output.stdout.includes('private-map-key'),flags.includes('--replace-paths'));
+  }
+  plan.resource_changes[0].change.replace_paths=[[{invalid:secret}]];
+  const malformed=run(plan,'--replace-paths');
+  assert.equal(malformed.status,1); assert.equal(malformed.stdout,''); assert.ok(!malformed.stderr.includes(secret));
   const partial=run({...plan,resource_changes:[row([secret]),{...row(['no-op']),change:{actions:['no-op'],importing:{id:secret}}}]});
   assert.equal(partial.status,0,partial.stderr); assert.ok(!partial.stdout.includes(secret));
   assert.equal(JSON.parse(partial.stdout).counts.unclassified,1);

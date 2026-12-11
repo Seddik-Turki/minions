@@ -850,7 +850,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
-  free-sidekick terraform-changes [--addresses]     Summarize planned managed resource actions from Terraform JSON on stdin
+  free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick check-command RUNBOOK HELP_FILE [--local] Review a documented command against saved CLI help
   free-sidekick upgrade-check FILE TARGET GUIDE_URL [--local] Review a project file against a pinned migration guide
@@ -927,14 +927,14 @@ else switch (command) {
     break;
   }
   case 'terraform-changes': {
-    if(rest.length && !(rest.length===1 && rest[0]==='--addresses'))
-      fail('Usage: terraform show -json PLAN | free-sidekick terraform-changes [--addresses]');
+    if(rest.some(arg=>arg!=='--addresses' && arg!=='--replace-paths') || new Set(rest).size!==rest.length)
+      fail('Usage: terraform show -json PLAN | free-sidekick terraform-changes [--addresses] [--replace-paths]');
     if(process.stdin.isTTY) fail('Pipe terraform show -json PLAN into this command.');
     let plan;
     try { plan=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
     catch { fail('Expected Terraform plan JSON on stdin.'); }
     const {terraformChanges}=await import('./terraform-changes.mjs');
-    try { console.log(JSON.stringify(terraformChanges(plan,rest.length===1),null,2)); }
+    try { console.log(JSON.stringify(terraformChanges(plan,{addresses:rest.includes('--addresses'),replacePaths:rest.includes('--replace-paths')}),null,2)); }
     catch(error) { fail(error.message); }
     break;
   }

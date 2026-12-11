@@ -63,6 +63,8 @@ The local report lists planned managed resource actions in their original order.
 
 The default output omits addresses and before/after values. Add `--addresses` for local inspection when you need the resource names and instance keys. Counts exclude data sources, drift observations and deferred changes. Check the plan status, deferred changes, action invocations and unclassified count before interpreting zero deletions. An unrecognized action is reported by index with its action list withheld. Older plans can omit status flags, which appear as `null`. [Terraform plan JSON reference](https://developer.hashicorp.com/terraform/internals/json-format)
 
+To investigate why a replacement was selected, add `--replace-paths`. For example, `"replacePaths": [["node_config", 0, "oauth_scopes"]]` directs you to the first node configuration's scopes. The field appears only when Terraform supplied paths for a replacement. Taint and explicit replacement requests can have none. Path steps may contain private map keys, so review them locally before sharing.
+
 ### Check a Compose variable without sharing its value
 
 When an app cannot find a variable from your `.env` file, run this in the Compose project:

@@ -20,7 +20,7 @@ function validResourceChange(row) {
     row.change.actions.length > 0 && row.change.actions.every(a => typeof a === 'string' && a.length > 0);
 }
 
-export function terraformChanges(plan, includeAddresses) {
+export function terraformChanges(plan, {addresses=false, replacePaths=false}={}) {
   if (!isObject(plan) || typeof plan.format_version !== 'string' || !/^1\.\d+$/.test(plan.format_version) ||
       !isObject(plan.configuration)) throw Error('Expected a Terraform saved plan in JSON format version 1.x.');
   for (const field of ['complete', 'errored', 'applyable'])
@@ -57,9 +57,15 @@ export function terraformChanges(plan, includeAddresses) {
     const item = {index, actions:kind === 'unclassified' ? null : actions, moved};
     if (kind === 'unclassified') item.unclassified = true;
     if (imported) item.imported = true;
-    if (includeAddresses) {
+    if (addresses) {
       item.address = row.address;
       if (moved) item.previousAddress = row.previous_address;
+    }
+    if (replacePaths && kind === 'replace' && Object.hasOwn(row.change, 'replace_paths')) {
+      const paths = row.change.replace_paths;
+      if (!Array.isArray(paths) || !paths.every(path => Array.isArray(path) &&
+          path.every(step => typeof step === 'string' || Number.isSafeInteger(step)))) throw invalid();
+      item.replacePaths = paths;
     }
     if (reasons.has(row.action_reason)) item.reason = row.action_reason;
     changes.push(item);
