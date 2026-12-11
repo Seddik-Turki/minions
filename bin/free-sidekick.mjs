@@ -70,12 +70,14 @@ function saveSetting(name, value) {
 const isWindows = process.platform === 'win32';
 const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
-function parseArgs(argv) {
+function parseArgs(argv, allowedFlags) {
   const options = {_: []};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { options._.push(arg); continue; }
     const [name, inline] = arg.slice(2).split(/=(.*)/s);
+    if (allowedFlags && !allowedFlags.includes(name)) fail('Unknown discovery option: --' + name);
+    if (allowedFlags && Object.hasOwn(options, name)) fail('Repeated discovery option: --' + name);
     options[name] = inline ?? (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true);
   }
   return options;
@@ -814,7 +816,8 @@ const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
 const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isHelpFlag);
-const options = parseArgs(rest);
+const discoveryFlags = ['offline', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
+const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'serve':
@@ -1135,6 +1138,7 @@ else switch (command) {
     break;
   }
   case 'discover': {
+    if ('json' in options && options.json !== true) fail('--json takes no value');
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {discoverOpenRouter, assessOpenRouterBudget} = await import('../discovery.mjs');
     const withBudget = ['prompt-tokens', 'completion-tokens', 'input-modality'].some(key => key in options);

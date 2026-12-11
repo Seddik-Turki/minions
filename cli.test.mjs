@@ -2677,3 +2677,20 @@ test('offline OpenRouter discovery uses the bundled snapshot under a network ban
   const {assessOpenRouterBudget} = await import('./discovery.mjs');
   assert.deepEqual(report.budget, assessOpenRouterBudget(plain.models, 32768, 4096, 'image'));
 });
+
+test('ambiguous discovery flags fail before any catalog request', () => {
+  const guard = 'data:text/javascript,' + encodeURIComponent("globalThis.fetch = () => {throw Error('NETWORK_SENTINEL')};");
+  for (const [flags, message] of [
+    [['--offlien'], 'Unknown discovery option: --offlien'],
+    [['--offline', '--offline'], 'Repeated discovery option: --offline'],
+    [['--prompt-tokens=8', '--prompt-tokens', '12'], 'Repeated discovery option: --prompt-tokens'],
+    [['--json=false'], '--json takes no value'],
+    [['--_=bad'], 'Unknown discovery option: --_']
+  ]) {
+    const result = spawnSync(process.execPath, ['--import', guard, bin, 'discover', 'openrouter', ...flags], {encoding: 'utf8'});
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.ok(result.stderr.includes(message), result.stderr);
+    assert.ok(!result.stderr.includes('NETWORK_SENTINEL'));
+  }
+});
