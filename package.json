@@ -506,6 +506,7 @@
     "bench/receipts/chartqa-second-blind-pair.json",
     "bench/receipts/chartqa-operand-recovery.json",
     "bench/receipts/chartqa-paired-legend.json",
+    "bench/receipts/chartqa-device-increase.json",
     "bench/receipts/chart-team-increase.json",
     "bench/receipts/chart-team-increase.png",
     "bench/receipts/chartqa-cell-lookup.json",

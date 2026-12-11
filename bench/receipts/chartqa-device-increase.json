@@ -1,0 +1,55 @@
+{
+  "revision": "044eabfc306abfe9340c5741f0093aefc5973d06",
+  "split": "test",
+  "image": "multi_col_60422.png",
+  "imageSha256": "9944ae416aa956845465a67c45f0cb27275e51a7f55e5503dd84adc61f9a4539",
+  "task": "Read the attached chart. Extract the displayed ownership percentages for each device for 2011 and 2014. Return only a JSON array of [device label, 2011 value, 2014 value] rows, using numbers on the 0–100 scale. If a value cannot be read, use null.",
+  "run": {
+    "delegationId": "c8364f19-bcfb-4061-a8ea-c46c0dc221a1",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b"
+    },
+    "switched": false,
+    "answer": "```json\n[\n  [\"Laptop\", 39, 70],\n  [\"Smartphone\", 29, 63],\n  [\"Tablets\", 5, 40]\n]\n```",
+    "attempts": [
+      {
+        "delegationId": "c8364f19-bcfb-4061-a8ea-c46c0dc221a1",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "image",
+        "platform": "groq",
+        "route": "groq-vision",
+        "model": "qwen/qwen3.8-27b",
+        "requests": 1,
+        "inputTokens": 1945,
+        "outputTokens": 50,
+        "usageComplete": true,
+        "tools": [],
+        "httpAttempts": 1,
+        "rateLimits": {
+          "observedAt": "2026-12-11T11:32:35.986Z",
+          "requestsPerDay": {
+            "limit": 1000,
+            "remaining": 999,
+            "resetAt": "2026-12-11T11:34:02.386Z"
+          },
+          "tokensPerMinute": {
+            "limit": 8000,
+            "remaining": 5764,
+            "resetAt": "2026-12-11T11:32:52.756Z"
+          }
+        },
+        "elapsedMs": 1533
+      }
+    ],
+    "turn": 1
+  },
+  "review": {
+    "counts": "6/6",
+    "verdict": "accepted",
+    "rawJson": false
+  }
+}

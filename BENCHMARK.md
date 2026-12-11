@@ -97387,3 +97387,40 @@ for kind, pin in [("human","5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2
             assert winner(lambda p: (p[2]-p[1])/p[1]) == gain
         print(i,gain,final)
 ```
+
+### Does an image worker recover the one-point lead in the device ownership chart?
+
+For ChartQA human test row 1177, a worker saw the chart image and a request for the 2011 and 2014 percentages by device. The request omitted the CSV, the reference label and the expected ranking. Groq served `qwen/qwen3.8-27b` on the `groq-vision` route. All six values matched the source CSV after removing one enclosing Markdown fence. The worker used one request, 1,945 input tokens and 50 output tokens. The [receipt](bench/receipts/chartqa-device-increase.json) preserves the prompt and response.
+
+The coordinator computed gains of 31 points for laptops, 34 for smartphones and 35 for tablets. A one-point error in a single displayed percentage can tie the two leaders. A two-point error can give smartphones sole first place. If a downstream decision requires a unique winner, a reviewer can reopen the four values for the top two devices when their one-point margin is in doubt. This replay measures single-cell perturbations; it does not estimate how frequently the worker misreads a chart.
+
+```python
+import csv, hashlib, io, json
+from pathlib import Path
+from urllib.request import urlopen
+
+trial = json.loads(Path("bench/receipts/chartqa-device-increase.json").read_text(encoding="utf-8"))
+root = f"https://raw.githubusercontent.com/vis-nlp/ChartQA/{trial['revision']}/ChartQA%20Dataset/test/"
+with urlopen(root + "png/" + trial["image"], timeout=30) as f:
+    assert hashlib.sha256(f.read()).hexdigest() == trial["imageSha256"]
+with urlopen(root + "tables/" + Path(trial["image"]).with_suffix(".csv").name, timeout=30) as f:
+    table = {r.pop("Characteristic"): r for r in csv.DictReader(io.StringIO(f.read().decode()))}
+answer = trial["run"]["answer"].splitlines()
+assert answer[0] == "```json" and answer[-1] == "```"
+rows = json.loads("\n".join(answer[1:-1]))
+truth = {k: [int(table[y][k].rstrip("%")) for y in ("2011","2014")] for k in table["2011"]}
+assert len(rows) == len(truth) and {row[0]:row[1:] for row in rows} == truth
+assert all(type(n) is int for _,a,b in rows for n in (a,b))
+for distance in (0,1,2):
+    outcomes = []
+    for label in truth:
+        for year in (0,1):
+            for change in {-distance,distance}:
+                scores = {k:b-a for k,(a,b) in truth.items()}
+                scores[label] += change if year == 1 else -change
+                outcomes.append(tuple(sorted(k for k in scores if scores[k] == max(scores.values()))))
+    observed = set(outcomes)
+    assert (("Smartphone","Tablets") in observed) == (distance == 1)
+    assert (("Smartphone",) in observed) == (distance == 2)
+    print(distance, sorted(observed))
+```
