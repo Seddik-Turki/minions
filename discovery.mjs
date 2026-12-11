@@ -397,8 +397,13 @@ export async function providerSummary({vision=false,offline=false}={}) {
     p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
   }
   const summary={source:report.source,observedAt:report.observedAt,stale,byAccess:counts,providers:[...providers.values()]};
-  if(vision) return {...summary,inputModality:'image',unknownModalityModels,
-    unknownApiLocationModels:summary.providers.reduce((n,p)=>n+p.unknownApiLocationModels,0)};
+  if(vision) {
+    const matched=new Set(summary.providers.flatMap(p=>p.namedVisionRoutes.map(r=>r.route)));
+    const namedRoutesOutsideShortlist=routes.filter(r=>r.capabilities?.includes('vision') && r.tier!=='local' && !matched.has(r.id))
+      .map(r=>({platform:r.platform,model:r.model,route:r.id,tier:r.tier}));
+    return {...summary,inputModality:'image',unknownModalityModels,namedRoutesOutsideShortlist,
+      unknownApiLocationModels:summary.providers.reduce((n,p)=>n+p.unknownApiLocationModels,0)};
+  }
   return {...summary,
     addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null,
     changedSincePreviousRefresh:report.changed?.length??null};

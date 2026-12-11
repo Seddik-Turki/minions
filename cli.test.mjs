@@ -3334,6 +3334,9 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.deepEqual([row('visionlab').models,row('visionlab').candidates,row('visionlab').byAccess],[['gemini-3.5-flash'],1,{unverified:1}]);
   assert.deepEqual(row('google').namedVisionRoutes,[{model:'gemini-3.5-flash',route:'gemini-flash'}]);
   assert.equal(row('google').namedVisionRouteMatches,1);
+  assert.ok(vision.namedRoutesOutsideShortlist.every(r=>r.route!=='gemini-flash'));
+  assert.deepEqual(vision.namedRoutesOutsideShortlist.find(r=>r.route==='groq-vision'),
+    {platform:'groq',model:'qwen/qwen3.8-27b',route:'groq-vision',tier:'free-account'});
   assert.deepEqual(row('visionlab').namedVisionRoutes,[]);
   assert.deepEqual(row('openrouter').exactIdCandidates,['lab/see:free']);
   assert.equal(row('visionlab').exactIdCandidates,undefined);

@@ -98,6 +98,8 @@ From a terminal, `free-sidekick providers vision` returns the same shortlist as 
 
 Each provider’s `namedVisionRoutes` lists matching model IDs alongside their Minions route IDs. Use the `route` value as `onlyRoute` to request that worker. A match identifies a configured route definition; account access, quota and image handling still need verification on the intended task. When OpenRouter lists additional image models with free IDs, its row includes `exactIdCandidates`. Pass an ID as `onlyRoute` on an image task. Minions checks the current OpenRouter listing for tool support, pricing and image input before using a newly discovered model.
 
+The report also lists hosted image routes from the Minions registry under `namedRoutesOutsideShortlist` when their provider and model have no match in the filtered snapshot. Check the reported tier and provider setup before trying a route. Registry membership alone gives no evidence of current availability.
+
 In the vision shortlist, `unknownApiLocationModels` counts displayed image candidates whose snapshot has no usable HTTP address classification. The count appears per provider and across the shortlist. `unknownModalityModels` counts a different set: listings omitted because their input types are unknown. A non-loopback address still needs verification before use.
 
 Catalog entries with `loopbackApi: true` advertise an HTTP API on the machine making the request. Check that machine for the provider's runtime or proxy. A loopback address alone gives no information about upstream charges or where inference runs.
