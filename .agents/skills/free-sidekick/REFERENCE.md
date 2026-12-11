@@ -173,6 +173,20 @@ For disjoint batches, tell each worker which records belong in the denominator a
 
 When rounded reports are already available, use each batch size and rounding rule to bound its possible counts. For an inclusive minimum of K records, accept at a pooled lower bound of K or more and reject at an upper bound below K. If the interval still crosses K, ask a worker for its exact counts and recompute. In the nine-participant activity replay, asking for the two counts up front used 81 message-body tokens. Sending all six exact counts cost 135 and supported later questions. Starting with rounded reports and following up cost 265. [Activity count handoff replay](sidekick://benchmarks/topics/can-a-held-out-activity-window-come-from-a-training-participant/when-do-rounded-reports-save-handoff-tokens)
 
+### Checking percentages copied from a dashboard
+
+When a worker can read the records, ask for the qualifying count and denominator under the agreed inclusion rule. Sum those counts across disjoint assignments. If the worker can see only a dashboard, ask for the percentage exactly as displayed (including trailing zeros), its denominator, and how the dashboard formats percentages.
+
+From the Minions package root, this example checks a dashboard that drops decimal places. Of 1,080 observations, 60% qualified and 40% fell in the complementary category. Each tile was calculated from its own count.
+
+```sh
+python bench/check-rounded-accuracy.py --threshold 60.5 --rounding truncate --shard JFK 60 1080 --complement JFK 40
+```
+
+The two tiles fix the count at 648, below the required 654. With only the first tile, the compatible count ranges from 648 to 658 and the verdict is unresolved. Use `--complement` only when both categories cover the same denominator, exhaust the possible outcomes, and the second percentage was independently formatted from its count. A tile computed as 100 minus the first displayed percentage adds no evidence.
+
+When different workers use different rules, repeat `--shard-rounding ID RULE` for the exceptions. Use `either` when rounding to nearest is established but the half-up versus half-even convention is unknown. If truncation is also possible, obtain the formatting rule or an exact count before applying that bound.
+
 ### Stopping early on a pooled count threshold
 
 When the user needs a yes/no decision and the coordinator knows the eligible row count in every disjoint shard, keep two numbers for each group: confirmed matches and eligible rows still outstanding. For an inclusive target of K matches, pass as soon as confirmed matches reach K. Fail as soon as confirmed matches plus outstanding rows fall below K. Equality at the upper bound is still possible. For example, with 18 confirmed matches and a target of 20, two outstanding rows leave the decision open. One outstanding row settles it as a failure. For a percentage target, compute K from the full denominator before requesting counts. Keep an empty denominator explicit and follow the user's rule for it.
