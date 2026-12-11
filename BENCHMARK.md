@@ -91759,3 +91759,78 @@ for (path, question), labels in conflicts.items():
 print(len(conflicts), len(paths), counts)
 assert len(conflicts) == len(paths) == 74 and counts == {"all": 58, "some": 5, "none": 11}
 ```
+
+#### Do renamed charts reappear across ChartQA splits?
+
+The three splits share zero referenced filenames pairwise. Comparing pinned Git blobs and then checking the raw SHA-256 of every cross-split match found 16 pairs of byte-identical images. For instance, train `1184.png` and test `848.png` match exactly.
+
+| Earlier and later split | Shared images | Later question rows on those images | Later rows repeating an earlier question verbatim on the same image |
+| --- | ---: | ---: | ---: |
+| Train to validation | 5 | 12 | 6 |
+| Train to test | 10 | 19 | 3 |
+| Validation to test | 1 | 2 | 0 |
+
+A coordinator can key an attachment cache by digest and keep the original split, filename and row ID for scoring. In an independent evaluation, a worker with access to earlier reviewed answers could encounter three test rows where both the image and exact question appeared in training. This measures overlap in the inputs. Model exposure, accuracy effects and visually equivalent re-encodings were outside the replay.
+
+```python
+import json
+from collections import defaultdict
+from hashlib import sha256
+from itertools import combinations
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+pin = "044eabfc306abfe9340c5741f0093aefc5973d06"
+repo = "vis-nlp/ChartQA"
+def fetch(url):
+    with urlopen(Request(url, headers={"User-Agent": "Minions-ChartQA-replay"}), timeout=60) as f:
+        return json.load(f)
+
+indexes = {}
+references = defaultdict(list)
+for split in ("train", "val", "test"):
+    directory = f"ChartQA%20Dataset/{split}"
+    entries = fetch(f"https://api.github.com/repos/{repo}/contents/{directory}?ref={pin}")
+    png = next(e for e in entries if e["name"] == "png")
+    tree = fetch(png["git_url"])
+    assert not tree["truncated"]
+    blobs = {e["path"]: e["sha"] for e in tree["tree"] if e["type"] == "blob"}
+    names = set()
+    for source in ("human", "augmented"):
+        rows = fetch(f"https://raw.githubusercontent.com/{repo}/{pin}/{directory}/{split}_{source}.json")
+        for row in rows:
+            names.add(row["imgname"])
+            references[split, row["imgname"]].append(row["query"])
+    assert names <= blobs.keys()
+    indexes[split] = {name: blobs[name] for name in sorted(names)}
+    print(split, len(names), len(set(indexes[split].values())))
+cross = defaultdict(list)
+for split, index in indexes.items():
+    for name, blob in index.items():
+        cross[blob].append((split, name))
+for left, right in combinations(indexes, 2):
+    a, b = indexes[left], indexes[right]
+    common = a.keys() & b.keys()
+    same = sum(a[n] == b[n] for n in common)
+    content = set(a.values()) & set(b.values())
+    matches = 0
+    touched = 0
+    for blob in content:
+        old = {q for ref in cross[blob] if ref[0] == left for q in references[ref]}
+        new = [q for ref in cross[blob] if ref[0] == right for q in references[ref]]
+        touched += len(new)
+        matches += sum(q in old for q in new)
+    print(left, right, len(common), same, len(content), touched, matches)
+shared = [refs for refs in cross.values() if len({split for split, _ in refs}) > 1]
+def digest(ref):
+    split, name = ref
+    url = f"https://raw.githubusercontent.com/{repo}/{pin}/ChartQA%20Dataset/{split}/png/{quote(name)}"
+    with urlopen(url, timeout=60) as f:
+        return sha256(f.read()).hexdigest()
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor(max_workers=5) as pool:
+    for refs in shared:
+        assert len(set(pool.map(digest, refs))) == 1
+print("verified groups and files", len(shared), sum(map(len,shared)))
+print("example", shared[0])
+```
