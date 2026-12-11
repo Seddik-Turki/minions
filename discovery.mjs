@@ -363,7 +363,7 @@ export async function providerSummary({vision=false}={}) {
   const counts=accessCounts([]);
   for(const m of report.models) {
     if(vision) {
-      if(m.access==='paid_subscription' || m.access==='local_runtime') continue;
+      if(m.access==='paid_subscription' || m.access==='local_runtime' || m.loopbackApi === true) continue;
       if(!Array.isArray(m.inputModalities) || !m.inputModalities.length) {
         unknownModalityModels++;
         continue;

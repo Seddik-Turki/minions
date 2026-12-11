@@ -3289,6 +3289,7 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
     openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text'])}},
     'opencode-go':{id:'opencode-go',models:{a:m('go-vision',['image']),b:m('go-unknown')}},
     lmstudio:{id:'lmstudio',models:{a:m('local-vision',['image']),b:m('local-unknown')}},
+    loopproxy:{id:'loopproxy',api:'http://127.0.0.1:8080/v1',models:{a:m('proxy-vision',['image']),b:m('proxy-unknown')}},
     textonly:{id:'textonly',models:{a:m('only-text',['text'])}},
     paid:{id:'paid',models:{a:m('pricey-vision',['image'],2)}}};
   await writeFile(path.join(home,'catalog.mjs'),`
@@ -3337,7 +3338,8 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   // The generic summary keeps its prior shape and counts every free candidate, whatever its inputs.
   const free=read(2);
   assert.equal(free.inputModality,undefined);
-  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:5});
+  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:7});
+  assert.equal(free.providers.find(p=>p.provider==='loopproxy').loopbackApiCandidates,2);
   assert.ok(free.providers.some(p=>p.provider==='textonly'));
   assert.deepEqual(free.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:2});
   assert.equal(free.stale,false);
