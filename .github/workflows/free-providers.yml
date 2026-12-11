@@ -30,13 +30,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/refresh-provider-catalog.mjs
-          git add -- docs/free-provider-catalog.json
-          if git diff --cached --quiet; then
-            echo 'Catalog is current.'
-            exit 0
-          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Refresh free provider catalog'
-          git push origin HEAD:master
+          summary=$(mktemp)
+          trap 'rm -f "$summary"' EXIT
+          for attempt in 1 2 3; do
+            base=$(git rev-parse HEAD)
+            GITHUB_STEP_SUMMARY="$summary" node scripts/refresh-provider-catalog.mjs
+            git add -- docs/free-provider-catalog.json
+            if git diff --cached --quiet; then
+              git fetch --no-tags origin refs/heads/master
+              if [[ $(git rev-parse FETCH_HEAD) == "$base" ]]; then
+                echo 'Catalog is current.'
+                cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            else
+              git commit -m 'Refresh free provider catalog'
+              if git push origin HEAD:master; then
+                cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              git fetch --no-tags origin refs/heads/master
+              if [[ $(git rev-parse FETCH_HEAD) == "$base" ]]; then
+                echo 'Catalog push failed and master has not moved.' >&2
+                exit 1
+              fi
+            fi
+            echo "Master changed during attempt $attempt. Refreshing from its latest commit."
+            git checkout --detach FETCH_HEAD
+            : > "$summary"
+          done
+          echo 'Master kept changing during catalog publication.' >&2
+          exit 1
