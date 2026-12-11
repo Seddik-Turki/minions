@@ -92644,3 +92644,76 @@ assert counts == dict(catalogs=98, keys=27738, labels=25978, ambiguous_labels=12
                       at_risk=2964, first_only_misses=1760, misses_with_context=388)
 print(dict(counts))
 ```
+
+#### Which cached UI-label lookups need another review after a Django upgrade?
+
+For a coordinator caching the candidate source keys for each (locale, exact translated template), a catalog digest can skip entire unchanged locales. A changed digest alone gives a coarse retry queue. Starting with Django 5.1.4, compare the exact sets of singular source keys returned for every label in either release.
+
+| Target | Core catalog digests changed | Old positive lookups in changed catalogs | Old lookups now empty | Old misses now positive | Shared labels with changed candidates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5.1.5 | 0 | 0 | 0 | 0 | 0 |
+| 5.2 | 22 | 6,816 | 134 | 161 | 0 |
+
+Of the 6,816 old positive lookups in the changed 5.2 catalogs, 6,682 still return exactly the same candidate keys. A coordinator can retain those reviews and retire the 134 stale results. For example, in Afrikaans the old label ending in “bestaan nie.” for the model-instance validation message disappears, and a new label ending in “geldige keuse nie.” appears. Checking only previously positive lookups misses the 161 newly recognized labels. A cached empty result for any of those labels also needs updating. These counts concern stored singular templates in the 98 core catalogs, with no locale fallback or interpolation.
+
+Run the replay with the Django 5.1.4, 5.1.5 and 5.2 wheels as positional arguments in that order. It rebuilds the full target lookup index by changing only entries whose candidate sets differ.
+
+```python
+from collections import Counter, defaultdict
+from gettext import GNUTranslations
+from hashlib import sha256
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+def index(wheel, digest):
+    assert sha256(Path(wheel).read_bytes()).hexdigest() == digest
+    labels = defaultdict(set)
+    catalog_hashes = {}
+    with ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            parts = path.split("/")
+            if len(parts) != 6 or parts[:3] != ["django", "conf", "locale"] or parts[4:] != ["LC_MESSAGES", "django.mo"]:
+                continue
+            catalog_hashes[parts[3]] = sha256(archive.read(path)).digest()
+            with archive.open(path) as stream:
+                catalog = GNUTranslations(stream)._catalog
+            for key, text in catalog.items():
+                if isinstance(key, str) and key:
+                    labels[parts[3], text].add(key)
+    return labels, catalog_hashes
+
+pins = ["236e023f021f5ce7dee5779de7b286565fdea5f4ab86bae5338e3f7b69896cf0",
+        "c46eb936111fffe6ec4bc9930035524a8be98ec2f74d8a0ff351226a3e52f459",
+        "91ceed4e3a6db5aedced65e3c8f963118ea9ba753fc620831c77074e620e7d83"]
+first, patch, minor = [index(path, pin) for path, pin in zip(sys.argv[1:], pins, strict=True)]
+first, old_hashes = first
+for (target, hashes), expected in zip((patch, minor), ((0, 0, 0, 0), (22, 6816, 134, 161))):
+    counts = Counter()
+    rebuilt = dict(first)
+    for key in sorted(first.keys() | target.keys()):
+        old, new = first.get(key, set()), target.get(key, set())
+        if old == new:
+            state = "unchanged"
+        elif not old:
+            state = "appeared"
+        elif not new:
+            state = "vanished"
+        elif len(old) == len(new):
+            state = "same size"
+        else:
+            state = "different size"
+        counts[state] += 1
+        if old != new:
+            if new:
+                rebuilt[key] = new
+            else:
+                del rebuilt[key]
+    touched = {loc for loc in old_hashes.keys() | hashes.keys() if old_hashes.get(loc) != hashes.get(loc)}
+    rechecks = sum(loc in touched for loc, text in first)
+    assert rebuilt == target
+    assert (len(touched), rechecks, counts["vanished"], counts["appeared"]) == expected
+    assert counts["same size"] == counts["different size"] == 0
+    assert len(first) == 25978 and counts["unchanged"] + counts["vanished"] == len(first)
+    print(expected, counts["unchanged"])
+```
