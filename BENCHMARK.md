@@ -102334,3 +102334,52 @@ For an end-of-snapshot correction, the packaged CSV checker can combine all batc
 ```sh
 python bench/audit-csv-cursor.py snapshot.csv --id-column id --time-column updated --partition-time-column time --daily-corrections --expect-csv-sha256 88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b
 ```
+
+## Does a daily count correction preserve the breakdown by reporting network?
+
+On April 2, 2024, switching from update date to occurrence date adds **10 events** to the dashboard total. The `ak` network actually loses one event and `us` gains eleven. A worker returning only the net gain leaves the coordinator unable to tell which network to update.
+
+In the pinned earthquake snapshot, **591 network-day counts changed across 515 UTC dates**. Five dates had both gains and losses across networks. No date had complete cancellation in this snapshot. A coordinator that already has counts by network can apply signed deltas keyed by both date and network. A flat list of triples took 13,613 bytes. Grouping network deltas under each date took 13,503 bytes, only 110 bytes less. Both replies reproduced the full per-network recount. The 9,335-byte daily reply above suffices for a dashboard that displays only totals.
+
+Run this independent replay with the pinned CSV path as its sole argument. It compares compact JSON bodies with one final LF.
+
+```python
+import csv, hashlib, io, json, sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+def utc_day(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc).date().isoformat()
+
+before, after = Counter(), Counter()
+for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
+    before[utc_day(row["updated"]), row["net"]] += 1
+    after[utc_day(row["time"]), row["net"]] += 1
+by_day = defaultdict(dict)
+for day, net in sorted(before.keys() | after.keys()):
+    delta = after[day, net] - before[day, net]
+    if delta:
+        by_day[day][net] = delta
+hidden = {day: row for day, row in by_day.items() if sum(row.values()) == 0}
+mixed = {day: row for day, row in by_day.items() if min(row.values()) < 0 < max(row.values())}
+def wire(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
+flat = wire([[d, n, k] for d, row in sorted(by_day.items()) for n, k in row.items()])
+grouped = wire([[d, row] for d, row in sorted(by_day.items())])
+for body, layout in [(flat, "flat"), (grouped, "grouped")]:
+    result = before.copy()
+    for entry in json.loads(body):
+        day = entry[0]
+        pairs = [entry[1:]] if layout == "flat" else entry[1].items()
+        for net, delta in pairs:
+            result[day, net] += delta
+    assert result == after
+print(len(by_day), sum(map(len, by_day.values())), len(hidden), len(mixed), len(flat), len(grouped))
+print(next(iter(hidden.items()), None), next(iter(mixed.items()), None))
+assert (len(by_day), sum(map(len, by_day.values())), len(hidden), len(mixed)) == (515, 591, 0, 5)
+assert by_day["2024-04-02"] == {"ak": -1, "us": 11}
+assert (len(flat), len(grouped)) == (13613, 13503)
+```
