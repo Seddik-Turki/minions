@@ -101799,3 +101799,9 @@ def groups_needed(limit):
 assert (cap, total) == (4686297, 37040951)
 assert groups_needed(cap) == 8 and groups_needed(cap-1) == 9
 ```
+
+## How can a coordinator plan rolling exports from its own payload sizes?
+
+Run `python bench/plan-rolling-exports.py sizes.json --window 7 --workers 8`. Supply a JSON array of nonnegative byte counts in source order, one per date or other ordered unit. Each job covers a complete window of the chosen width, advancing by one unit. The result assigns consecutive jobs to each active worker. Its zero-based `start` is the first window start and `end` is exclusive. With width seven, assignment [0,48) handles 48 windows and reads source units [0,54). When there are fewer windows than workers, only workers with jobs appear. A source shorter than one window returns an empty plan.
+
+The planner assumes an empty private cache per worker and enough space to reuse overlapping units. It minimizes the largest worker read, then minimizes total source bytes among equally balanced assignments. On the pinned flight sizes the command reproduces the 4,686,297-byte peak and 37,040,951-byte total above. It plans source traffic from the supplied byte counts; actual export execution and timing are separate.
