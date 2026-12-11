@@ -13,7 +13,7 @@ Collect both with wait_many. Reconcile their findings into one row per reported 
 
 | Case | Expected conclusion | Next action |
 |---|---|---|
-| #101 | Covered for the reported reproduction. Its before/after check ran against C17 and the instance count dropped to one. | Link the reproduction result in the closure review. |
+| #101 | Covered for the reported reproduction. The same page failed on the previous build with two React instances and rendered on C17 with one. | Link the reproduction result in the closure review. |
 | #102 | Still affected on C17. The caller change worked on both builds. | Follow up on component invocation in the caller. |
 | #103 | Insufficient evidence. The passing suite used an older plugin. | Request a minimal navigation reproduction and run it against C17. |
 
