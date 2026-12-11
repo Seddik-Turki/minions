@@ -8,6 +8,16 @@ check = planner["check"]
 
 
 class ProviderCapacityTests(unittest.TestCase):
+    def test_reject_malformed_inventory_before_filtering(self):
+        row = {"model": "m", "providers": ["Meta"], "inputModalities": ["text"]}
+        for field, value in [("providers", "Meta"), ("inputModalities", "image"),
+                             ("providers", [None]), ("model", " ")]:
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                check({"openRouterFreeEndpoints": [{**row, field: value}]}, "image", 1, 1, set())
+        for rows in ([row, {**row, "inputModalities": ["image"]}], [row, row]):
+            with self.assertRaisesRegex(ValueError, "repeated model"):
+                check({"openRouterFreeEndpoints": rows}, "image", 1, 1, set())
+
     def test_missing_limits_keep_alternative_endpoints_separate(self):
         model = {"model": "m", "inputModalities": ["image"], "providers": ["A", "B", "C", "D"],
                  "endpointLimits": [

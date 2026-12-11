@@ -11,8 +11,21 @@ def check(catalog, modality, prompt, completion, offline, show_missing=False):
     if min(prompt, completion) < 0:
         raise ValueError("Token requirements must be nonnegative")
     required_inputs = {modality} if isinstance(modality, str) else set(modality)
-    models = catalog["openRouterFreeEndpoints"]
-    reported = {host for model in models for host in model["providers"]}
+    models = catalog.get("openRouterFreeEndpoints") if isinstance(catalog, dict) else None
+    if not isinstance(models, list):
+        raise ValueError("Expected openRouterFreeEndpoints array")
+    seen = set()
+    reported = set()
+    for model in models:
+        name = model.get("model") if isinstance(model, dict) else None
+        if not isinstance(name, str) or not name.strip() or name in seen:
+            raise ValueError(f"Missing or repeated model ID: {name!r}")
+        seen.add(name)
+        for field in ("providers", "inputModalities"):
+            names = model.get(field)
+            if not isinstance(names, list) or not all(isinstance(s, str) and s.strip() for s in names):
+                raise ValueError(f"Expected a list of names in {field} for {name}")
+        reported.update(model["providers"])
     unknown = offline - reported
     if unknown:
         raise ValueError("Unknown offline provider: " + ", ".join(sorted(unknown)))
@@ -21,8 +34,6 @@ def check(catalog, modality, prompt, completion, offline, show_missing=False):
              ("maxCompletionTokens", completion))
     for model in models:
         name = model["model"]
-        if name in result:
-            raise ValueError(f"Repeated model: {name}")
         if not required_inputs.issubset(model["inputModalities"]):
             continue
         active = set(model["providers"]) - offline
