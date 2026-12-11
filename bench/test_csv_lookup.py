@@ -11,6 +11,21 @@ audit = runpy.run_path(str(Path(__file__).with_name("check-csv-lookup.py")))["au
 
 
 class LookupTest(unittest.TestCase):
+    def test_verify_field_checks_only_unique_rows_and_preserves_literal_values(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"
+            queue.write_text("k,claim\na,01\na,1\na,\nb,\nc,x\nd,x\n,x\n")
+            lookup.write_text("k,value\na,01\nb,\nc,x\nc,x\n,x\n")
+            for indexed in (False, True):
+                report = audit(queue, lookup, ["k"], verify_field=("claim", "value"), index_queue=indexed)
+                self.assertEqual(report.pop("uniqueMatchEvidence"), {"agree": 1, "differ": 1, "missingValue": 2})
+                self.assertEqual(report, audit(queue, lookup, ["k"], index_queue=indexed))
+            script = Path(__file__).with_name("check-csv-lookup.py")
+            args = [sys.executable, script, queue, lookup, "--key", "k", "--verify-field", "claim", "value"]
+            self.assertEqual(subprocess.run(args, capture_output=True).returncode, 3)
+            queue.write_text("k,claim\na,01\n")
+            self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
+
     def test_component_diagnosis_preserves_exact_counts_in_both_index_modes(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"

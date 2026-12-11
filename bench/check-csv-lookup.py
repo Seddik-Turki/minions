@@ -36,7 +36,7 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False, reviewed_keys=None, diagnose_components=False):
+          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False, reviewed_keys=None, diagnose_components=False, verify_field=None):
     if reviewed_keys is not None and not top_unmatched and cover_unmatched is None:
         raise ValueError("--reviewed-keys requires --top-unmatched or --cover-unmatched")
     if cover_unmatched is not None and cover_unmatched < 1:
@@ -105,6 +105,25 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
     report = {"queueRows": empty + zero + one + many, "lookupRows": lookup_rows,
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
+    if verify_field is not None:
+        claimed_field, source_field = verify_field
+        source_values = {}
+        for row in keys(lookup, [*lookup_fields, source_field]):
+            key = row[:-1]
+            if candidates[key] == 1:
+                source_values[key] = row[-1]
+        verified = {"agree": 0, "differ": 0, "missingValue": 0}
+        for row in keys(queue, [*fields, claimed_field]):
+            key, value = row[:-1], row[-1]
+            if key in source_values:
+                source_value = source_values[key]
+                if not value or not source_value:
+                    verified["missingValue"] += 1
+                elif value == source_value:
+                    verified["agree"] += 1
+                else:
+                    verified["differ"] += 1
+        report["uniqueMatchEvidence"] = verified
     if distinct_keys:
         report["distinctKeys"] = {"queue": len(matched_keys) + len(unmatched), "lookup": len(candidates),
                                   "matched": len(matched_keys)}
@@ -236,6 +255,8 @@ if __name__ == "__main__":
     parser.add_argument("--key", action="append", default=[], help="shared column name; repeat for composite keys")
     parser.add_argument("--key-pair", nargs=2, action="append", default=[], metavar=("QUEUE", "LOOKUP"),
                         help="match differently named columns; repeat for composite keys")
+    parser.add_argument("--verify-field", nargs=2, metavar=("CLAIM_COLUMN", "SOURCE_COLUMN"),
+                        help="compare literal nonempty values after a unique key match; exit 3 unless every queue row agrees")
     parser.add_argument("--diagnose-components", action="store_true",
                         help="split exact misses by whether every component occurs in its column of a complete lookup key")
     parser.add_argument("--diagnose-padding", action="store_true",
@@ -280,10 +301,12 @@ if __name__ == "__main__":
                        diagnose_components=args.diagnose_components, reviewed_keys=args.reviewed_keys, diagnose_padding=args.diagnose_padding, distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
-                       one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts)
+                       one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts, verify_field=args.verify_field)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
+    if args.verify_field and report["uniqueMatchEvidence"]["agree"] != report["queueRows"]:
+        parser.exit(3)
     if args.require_at_most_one_match and report["multipleMatches"]:
         parser.exit(3)
     if args.require_one_match and report["oneMatch"] != report["queueRows"]:

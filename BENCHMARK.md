@@ -103418,3 +103418,11 @@ assert (len(exceptions), len(pairs), len(wide), packet_size()) == (29, 52, 756, 
 assert [row[1:] for row in table] == [(1072,0,28),(938,0,0),(946,0,0),(932,0,0),
                                      (923,3,29),(931,0,0),(953,44,609),(945,52,756)]
 ```
+
+To verify a worker queue containing `carrier,month,day,flight,dep_delay` against the source CSV, run:
+
+```sh
+python bench/check-csv-lookup.py tickets.csv flights.csv --index-queue --key carrier --key month --key day --key flight --verify-field dep_delay dep_delay
+```
+
+The command exits 0 when every ticket resolves to one source row and both evidence cells contain the same nonempty text. Exit 3 includes the lookup counts and an evidence breakdown for unique matches. On the 29 original tickets all values agreed. On the 756 date substitutions, 737 source delays differed and 19 source delays were blank. All 756 required review. Keep both files fixed during verification because the checker reads them in multiple passes.
