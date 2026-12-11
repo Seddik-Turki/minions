@@ -9,21 +9,37 @@
       "providers": [
         "Google AI Studio"
       ],
-      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it:free/endpoints",
+      "inputModalities": [
+        "image",
+        "text",
+        "video"
+      ],
+      "contextLength": 262144
     },
     {
       "model": "google/gemma-4-31b-it:free",
       "providers": [
         "Google AI Studio"
       ],
-      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints",
+      "inputModalities": [
+        "image",
+        "text",
+        "video"
+      ],
+      "contextLength": 262144
     },
     {
       "model": "liquid/lfm-3-1.7b:free",
       "providers": [
         "Liquid"
       ],
-      "source": "https://openrouter.ai/api/v1/models/liquid/lfm-3-1.7b:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/liquid/lfm-3-1.7b:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 262144
     },
     {
       "model": "meta/muse-ember-1.1:free",
@@ -31,49 +47,86 @@
         "Google",
         "Meta"
       ],
-      "source": "https://openrouter.ai/api/v1/models/meta/muse-ember-1.1:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/meta/muse-ember-1.1:free/endpoints",
+      "inputModalities": [
+        "audio",
+        "file",
+        "image",
+        "text",
+        "video"
+      ],
+      "contextLength": 1048576
     },
     {
       "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "providers": [
         "Nvidia"
       ],
-      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints",
+      "inputModalities": [
+        "audio",
+        "image",
+        "text",
+        "video"
+      ],
+      "contextLength": 256000
     },
     {
       "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
       "providers": [
         "Nvidia"
       ],
-      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-ultra-550b-a55b:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-ultra-550b-a55b:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 1000000
     },
     {
       "model": "nvidia/nemotron-3.5-lightning:free",
       "providers": [
         "Nvidia"
       ],
-      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-lightning:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-lightning:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 1000000
     },
     {
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "providers": [
         "Nvidia"
       ],
-      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints",
+      "inputModalities": [
+        "image",
+        "text",
+        "video"
+      ],
+      "contextLength": 1000000
     },
     {
       "model": "recursive/flint-v1.1:free",
       "providers": [
         "Recursive"
       ],
-      "source": "https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 262144
     },
     {
       "model": "scaledown/toolcall:free",
       "providers": [
         "ScaleDown"
       ],
-      "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall:free/endpoints"
+      "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 1000000
     }
   ],
   "openRouterProviderCoverage": {

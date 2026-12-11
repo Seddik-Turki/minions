@@ -49,7 +49,7 @@ export async function discoverOpenRouter(onlyModel,signal) {
       const endpoints=detail.endpoints.filter(e=>plainObject(e) && supportsTools(e) && freeInference(e.pricing));
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
-        inputModalities:modalityList(model.architecture?.input_modalities),contextLength:model.context_length??null,
+        inputModalities:modalityList(model.architecture?.input_modalities),contextLength:contextLimit(model.context_length),
         providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }

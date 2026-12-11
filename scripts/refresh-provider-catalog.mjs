@@ -3,8 +3,8 @@ import { advertisedFreeModels, discoverOpenRouter, openRouterProviderCoverage } 
 
 const [directory, gateway] = await Promise.all([advertisedFreeModels(), discoverOpenRouter()]);
 if (gateway.lookupErrors.length) throw new Error('Incomplete OpenRouter endpoint lookup. Retry the refresh.');
-const endpoints = gateway.models.map(({model, providers, source}) => ({
-  model, providers: [...new Set(providers)].sort(), source
+const endpoints = gateway.models.map(({model, providers, source, inputModalities, contextLength}) => ({
+  model, providers: [...new Set(providers)].sort(), source, inputModalities, contextLength
 }));
 const candidates = Object.create(null);
 for (const row of directory.models) {

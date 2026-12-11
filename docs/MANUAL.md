@@ -208,3 +208,13 @@ Use the same workspace root for the hook and the Minions server. The hook takes 
 ## Checking free endpoint fallback coverage
 
 The [daily provider catalog](https://github.com/Seddik-Turki/minions/blob/master/docs/free-provider-catalog.json) shows which OpenRouter models depend on a single named upstream. Under `openRouterProviderCoverage.singleProviderOutages`, find the upstream you want to exclude. Each row lists the models that would lose their last named provider and counts those with a named alternative or an unaffected provider. Models with no named upstream appear separately. The calculation uses the provider names exactly as listed and assumes all other listed endpoints remain available. Actual service availability and account quotas can vary.
+
+### Shortlisting a worker for an image task
+
+For example, to find models advertising image input and at least 262,144 tokens of total context, run this from the repository root against the saved daily catalog:
+
+```sh
+node -p "require('./docs/free-provider-catalog.json').openRouterFreeEndpoints.filter(m => m.inputModalities.includes('image') && m.contextLength >= 262144).map(m => m.model).join('\n')"
+```
+
+An empty modality list or a null context length means the catalog did not supply usable evidence for that filter. These fields describe the model. Check the selected endpoint with a representative image and tool call before relying on it. Prompt, image and output tokens share the context budget.
