@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtemp,readFile,writeFile,mkdir,rm,access} from 'node:fs/promises';
+import {mkdtemp,realpath,readFile,writeFile,mkdir,rm,access} from 'node:fs/promises';
 import {statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -142,7 +142,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.match(retryReplay,/partial 24 correct/);
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
-    const cli=path.join(installed,'bin','free-sidekick.mjs');
+    const cli=await realpath(path.join(installed,'bin','free-sidekick.mjs'));
     assert.equal(execFileSync(process.execPath,[cli,'--version'],{env,cwd:dir,encoding:'utf8'}).trimEnd(),manifest.version);
     // Exercise the account helper and probe child from the installed package in a credential-free profile.
     const isolated={...env,PATH:path.dirname(process.execPath),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0'};
