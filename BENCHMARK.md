@@ -100583,3 +100583,73 @@ assert traffic == {"packet plans": 92758, "question plans": 178118, "changed pac
 ```
 
 To serve the follow-up with the CLI, repeat the paper's original split command and add `--question-digests-for PACKET_SHA256`. It recomputes the plan for that archive and budget, and writes the matching group's question-to-digest mapping as UTF-8 JSON with one final LF. A well-formed digest missing from the plan gives exit 3 and empty stdout. The command reproduced all 18 mappings above in 7,858 reply bytes on the reordered archive.
+
+## Can a coordinator recover a pooled flight rate from rounded airport summaries?
+
+One worker per NYC origin counts flights arriving no more than 15 minutes late, among rows with a recorded arrival delay. The coordinator decides whether a carrier reached a target across all origins in a month. At an 80% target, averaging the exact airport percentages with equal weights produced eight wrong decisions across 185 carrier-months: four false passes and four false failures. For 9E in February, EWR reported 61/67, JFK 904/1,209, and LGA 53/65. Their unweighted average clears 80%, but pooling all 1,341 flights gives 1,018 qualifying arrivals, about 75.9%.
+
+If an existing dashboard exposes only each airport's denominator and its percentage rounded to the nearest whole percent (half up), the coordinator can still bound each integer numerator. Sum the smallest and largest compatible numerators across airports. At 80%, this settled 182 carrier-months correctly and left three needing finer information. Exact numerators and denominators from the start reproduced all 185 direct counts. Missing delays are excluded from both the numerator and denominator throughout.
+
+| Target | False passes from equal weighting | False failures from equal weighting | Pass from rounded shares and sizes | Fail from rounded shares and sizes | Unresolved |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 75% | 5 | 1 | 106 | 74 | 5 |
+| 80% | 4 | 4 | 72 | 110 | 3 |
+| 85% | 2 | 0 | 36 | 145 | 4 |
+| 90% | 1 | 0 | 14 | 168 | 3 |
+
+Replay with the pinned flights CSV as the argument. An airport with no observed arrival delay for the carrier-month contributes zero weight and reports no rate. The bounds assume the reports use the same inclusion rule and cover disjoint flights.
+
+```python
+import csv
+from collections import Counter, defaultdict
+from fractions import Fraction
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+parts = defaultdict(lambda: defaultdict(Counter))
+direct = defaultdict(Counter)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"] == "":
+            continue
+        key = (row["carrier"], int(row["month"]))
+        outcome = int(row["arr_delay"]) <= 15
+        parts[key][row["origin"]][outcome] += 1
+        direct[key][outcome] += 1
+
+for target in (75, 80, 85, 90):
+    tally = Counter()
+    examples = []
+    for key, airports in sorted(parts.items()):
+        shares = [(a, c[True], c.total()) for a, c in sorted(airports.items())]
+        yes = sum(y for _, y, n in shares)
+        n = sum(size for _, y, size in shares)
+        assert (yes, n) == (direct[key][True], direct[key].total())
+        truth = 100 * yes >= target * n
+        mean = sum(Fraction(y, size) for _, y, size in shares) / len(shares)
+        if (100 * mean >= target) != truth:
+            tally["false pass" if not truth else "false fail"] += 1
+            examples.append((key, shares, yes, n))
+        low = high = 0
+        for _, y, size in shares:
+            pct = (200*y + size) // (2*size)
+            # An integer count k rounds to pct when (2*pct-1)*size <= 200*k < (2*pct+1)*size.
+            low += max(0, ((2*pct-1)*size + 199)//200)
+            high += min(size, ((2*pct+1)*size - 1)//200)
+        assert low <= yes <= high
+        if 100*low >= target*n:
+            assert truth
+            tally["pass"] += 1
+        elif 100*high < target*n:
+            assert not truth
+            tally["fail"] += 1
+        else:
+            tally["unresolved"] += 1
+    print(target, dict(tally), examples[:1])
+    expected = {75: (5, 1, 106, 74, 5), 80: (4, 4, 72, 110, 3),
+                85: (2, 0, 36, 145, 4), 90: (1, 0, 14, 168, 3)}
+    assert tuple(tally[k] for k in ("false pass", "false fail", "pass", "fail", "unresolved")) == expected[target]
+```
