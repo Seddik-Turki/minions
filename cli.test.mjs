@@ -1846,6 +1846,15 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
       assert.doesNotMatch(String(error.stderr)+String(error.stdout),/synthetic-dpapi/);
       return true;
     });
+  await writeFile(path.join(keyDir,'OpenRouter.dpapi'),'damaged-synthetic-credential');
+  for (const args of [['account','status','openrouter'],['connect','openrouter','--workspace',home]]) {
+    const trial=spawnSync(process.execPath,[bin,...args],{env:{...env,NODE_OPTIONS:'--import='+pathToFileURL(mock).href},
+      cwd:home,encoding:'utf8',timeout:75000});
+    assert.equal(trial.status,1,trial.error?.message ?? trial.stderr);
+    if (args[0]==='account') assert.equal(JSON.parse(trial.stdout).state,'key_unreadable');
+    else assert.match(trial.stderr,/Saved OpenRouter key could not be read/);
+    assert.doesNotMatch(trial.stderr+trial.stdout,/synthetic-dpapi|damaged-synthetic-credential/);
+  }
 });
 test('first-run connect and doctor point to keyless OpenCode before account sign-in',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-keyless-hint-'));
