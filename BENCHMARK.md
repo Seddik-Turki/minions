@@ -91832,6 +91832,30 @@ for (const split of ["train", "val", "test"]) {
 }
 ```
 
+#### Can a worker preserve both the lookup key and the question ticket?
+
+Two fresh Cerebras GPT-OSS-120B calls read the same synthetic CSV and two-question template packet. Station `7` had 381 passengers on line 3; station `07` had 619 on line 2. The first reply contained both correct counts and line numbers, but it dropped the row number from each question ticket and escaped its quotation marks, so a strict JSON consumer rejected it. The second prompt explicitly requested the complete `[source, row]` ticket and ordinary JSON quotes. That reply decoded to both original tickets, counts and lines in order. Each run used two requests and called `read_file`. Reported worker input/output tokens were 550/1,248 and 606/652 respectively. This pair tests text-table lookup and reply validation. It supplies no estimate of vision accuracy, prompt reliability, or savings against direct execution. [Tasks, input and worker replies](bench/receipts/chartqa-numeric-ticket-lookup.json)
+
+```python
+import csv, json
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/chartqa-numeric-ticket-lookup.json").read_bytes())
+lines = receipt["terminalOutput"].splitlines()
+table = {row["station"]: (int(row["passengers"]), i)
+         for i, row in enumerate(csv.DictReader(lines[:-1]), 2)}
+_, parts, tickets = json.loads(lines[-1])
+assert parts == ["How many passengers at station ", "?"]
+expected = [[ticket, *table[station]] for ticket, [station] in tickets]
+for run in receipt["runs"]:
+    try:
+        actual = json.loads(run["answer"])
+    except json.JSONDecodeError:
+        actual = None
+    assert (actual == expected) == (run["verdict"] == "accepted")
+assert [r["verdict"] for r in receipt["runs"]] == ["incorrect", "accepted"]
+```
+
 #### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
 
 All 74 conflicting chart-and-question keys in the preceding replay have an upstream table. For 58, **every** candidate label occurs in the table. For five, some candidates occur, and for 11 none occur. The lookup checks whole cells, including headers, after stripping outer whitespace and folding case. It neither parses numeric units nor computes derived values. A worker that simply cites a matching cell would therefore find support for competing answers on 58 of the 74 questions.

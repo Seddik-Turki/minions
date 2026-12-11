@@ -1,0 +1,79 @@
+{
+  "terminalOutput": "station,passengers\n07,619\n7,381\n70,914\n[\"stations.png\",[\"How many passengers at station \",\"?\"],[[[\"human\",4],[\"7\"]],[[\"augmented\",2],[\"07\"]]]]",
+  "runs": [
+    {
+      "task": "Read the synthetic table and packet in the capture. The packet is [image, literal segments, [[ticket, digit strings], ...]]. Interleave segments and digit strings verbatim. Look up each resulting question against the table; identifiers are exact strings. Return only a JSON array of [ticket, numeric answer, one-based table line number] triples in packet order.",
+      "delegationId": "7debe0d4-13b7-4a3c-8647-2d1cab17de53",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "[[\\\"human\\\",381,3],[\\\"augmented\\\",619,2]]",
+      "attempts": [
+        {
+          "delegationId": "7debe0d4-13b7-4a3c-8647-2d1cab17de53",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "cerebras",
+          "route": "sidekick-cerebras-gptoss",
+          "model": "gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 550,
+          "outputTokens": 1248,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1320
+        }
+      ],
+      "turn": 1,
+      "verdict": "incorrect"
+    },
+    {
+      "task": "Read the synthetic table and packet in the capture. The packet is [image, literal segments, [[ticket, digit strings], ...]]. Interleave segments and digit strings verbatim. Look up each resulting question against the table; identifiers are exact strings. Return only a JSON array of [ticket, numeric answer, one-based table line number] triples in packet order. Copy the entire ticket array [source, row] unchanged into position 0 of each triple. Use ordinary JSON double quotes without backslashes.",
+      "delegationId": "33f2b0a9-48a2-4aa5-a5d3-5bcc5f0d73b3",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "[[[\"human\",4],381,3],[[\"augmented\",2],619,2]]",
+      "attempts": [
+        {
+          "delegationId": "33f2b0a9-48a2-4aa5-a5d3-5bcc5f0d73b3",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "cerebras",
+          "route": "sidekick-cerebras-gptoss",
+          "model": "gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 606,
+          "outputTokens": 652,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 963
+        }
+      ],
+      "turn": 1,
+      "verdict": "accepted"
+    }
+  ]
+}

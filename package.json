@@ -493,6 +493,7 @@
     "bench/audit-chartqa-labels.py",
     "bench/replay-chartqa-images.py",
     "bench/receipts/chartqa-pilot.json",
+    "bench/receipts/chartqa-numeric-ticket-lookup.json",
     "bench/receipts/chartqa-three-image-reply.json",
     "bench/receipts/chartqa-blind-conflict.json",
     "bench/receipts/chartqa-validation-conflicts.json",
