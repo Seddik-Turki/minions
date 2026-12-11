@@ -102536,3 +102536,50 @@ assert unique == {1:3077, 2:4008, 3:4075} and widest == {1:7, 2:3, 3:1}
 ```
 
 Run `python bench/check-monthly-totals.py REPORT.json --weighted-swap` with the twelve observed counts in `monthly` and the three trusted sums in `weighted`, ordered by powers one, two and three. The command reports a one-based month pair for a unique reversal, or an empty list if the controls already agree or no single swap fits.
+
+## Is a saved digest cheaper than retaining twelve monthly counts?
+
+A coordinator with a trusted SHA-256 digest of an ordered report can try reversing each unequal month pair and hash the candidate. Across the 4,075 value-changing swaps in the flights replay, this found exactly one matching pair every time. Checking every candidate for uniqueness took 252,863 hashes in total, from 11 to 66 per damaged report, plus one initial hash per observed report. The coordinator and the producer used identical compact JSON and a final LF.
+
+If the coordinator is choosing what to retain in the first place, **the twelve original counts were smaller than the hex digest for every one of the 70 series**. As separate JSON replies their sizes summed to 2,872 bytes for the counts, 4,690 for quoted hex digests, and 1,389 for the three weighted controls. Keeping the original counts also gives the coordinator the correct values directly, even if several entries are damaged. The digest search is useful when a trusted digest already exists and the original report is unavailable. These totals measure serialized bodies and assume the coordinator already knows the series and calendar year. An unencoded binary SHA-256 digest takes 32 bytes per series, or 2,240 bytes across the 70, before any framing.
+
+Continue the preceding flight replay.
+
+```python
+import json
+from hashlib import sha256
+
+def wire(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
+
+sizes = Counter()
+attempts = []
+for days in daily.values():
+    totals = [sum(days[a:b]) for a, b in zip(bounds, bounds[1:])]
+    pin = sha256(wire(totals)).hexdigest()
+    sizes["counts"] += len(wire(totals))
+    sizes["hex"] += len(wire(pin))
+    sizes["moments"] += len(wire(controls(totals)))
+    sizes["counts shorter than hex"] += len(wire(totals)) < len(wire(pin))
+    for a, b in combinations(range(12), 2):
+        observed = totals.copy()
+        observed[a], observed[b] = observed[b], observed[a]
+        if sha256(wire(observed)).hexdigest() == pin:
+            assert observed == totals
+            continue
+        found = []
+        tried = 0
+        for i, j in combinations(range(12), 2):
+            if observed[i] == observed[j]:
+                continue
+            trial = observed.copy()
+            trial[i], trial[j] = trial[j], trial[i]
+            tried += 1
+            if sha256(wire(trial)).hexdigest() == pin:
+                found.append((i, j))
+        assert found == [(a, b)]
+        attempts.append(tried)
+print(sizes, len(attempts), sum(attempts), min(attempts), max(attempts))
+assert sizes == {"counts":2872, "hex":4690, "moments":1389, "counts shorter than hex":70}
+assert (len(attempts), sum(attempts), min(attempts), max(attempts)) == (4075,252863,11,66)
+```
