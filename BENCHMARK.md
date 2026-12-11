@@ -55889,7 +55889,7 @@ If a reviewer needs to quote each eligible overload, the coordinator can use its
 
 The replay merges touching ranges within each worker/file assignment. Four of the 994 resulting ranges exceeded the 4,096-token limit. Splitting those four at their middle line left the largest returned body at 2,355 tokens. We parsed each dedented declaration excerpt and compared its complete syntax tree with the indexed node before merging. All 2,255 distinct locations were covered. The coordinator already holds the index and the target conditions. Excerpts omit surrounding imports, guards and class context that a type-resolution task may need.
 
-For an individual citation, add `--show-source` to `bench/locate-stub-overload.py BEFORE.pyi AFTER.pyi NAME ORDINAL`. The JSON includes the earlier excerpt and each matching current excerpt, with inclusive one-based line bounds. The text preserves indentation, comments and original line endings.
+For an individual citation, add `--show-source` to `bench/locate-stub-overload.py BEFORE.pyi AFTER.pyi NAME ORDINAL`. The JSON includes the earlier excerpt and each matching current excerpt, with inclusive one-based line bounds. The text preserves indentation, comments and original line endings. To bind the citation to specific snapshots, pass `--expect-sha256 BEFORE_SHA AFTER_SHA` using the raw file digests in argument order. A mismatch exits 2 with empty stdout, including when the changed bytes are outside the cited declaration.
 
 Continue the token-balanced assignment replay with the same tokenizer:
 

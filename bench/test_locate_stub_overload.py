@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import sys
@@ -7,6 +8,25 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_snapshot_pins_reject_stale_files_before_returning_matches(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        with TemporaryDirectory() as directory:
+            old, new = (Path(directory) / f for f in ("old.pyi", "new.pyi"))
+            old.write_bytes(b"@overload\ndef f() -> int: ...\n")
+            new.write_bytes(b"# relocated\r\n" + old.read_bytes())
+            cmd = [sys.executable, str(tool), str(old), str(new), "f", "1", "--show-source"]
+            pins = [sha256(p.read_bytes()).hexdigest().upper() for p in (old, new)]
+            expected = subprocess.check_output(cmd)
+            self.assertEqual(subprocess.check_output(cmd + ["--expect-sha256", *pins]), expected)
+            for pair in (pins[::-1], [pins[1], pins[1]], [pins[0], "x" * 64]):
+                run = subprocess.run(cmd + ["--expect-sha256", *pair], capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (2, b""))
+            new.write_bytes(new.read_bytes().replace(b"\r\n", b"\n"))
+            run = subprocess.run(cmd + ["--expect-sha256", *pins], capture_output=True)
+            self.assertEqual((run.returncode, run.stdout), (2, b""))
+            self.assertIn(b"SHA-256 differs", run.stderr)
+            self.assertEqual(subprocess.check_output(cmd), expected)
+
     def test_show_source_preserves_decorators_encoding_and_line_endings(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         excerpt = "@(\r\n    overload\r\n)\r\n@extra(a @ b)\r\ndef f(x: int) -> str: ...  # caf\xe9"
