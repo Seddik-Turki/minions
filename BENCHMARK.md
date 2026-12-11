@@ -83254,3 +83254,59 @@ assert tuple(map(sum, zip(*rows))) == (3557, 10036193, 6298177, 6290200)
 assert all(bound <= b < a for _, a, b, bound in rows)
 assert sum(b == bound for _, _, b, bound in rows) == 5
 ```
+
+#### How much source would a retry reissue after half a worker’s files were reviewed?
+
+Take each of the eight workers offline in turn on each of the 26 pip upgrades above. Suppose the coordinator has accepted results for the first half of the unavailable worker’s assigned files, rounded down. Reissuing that worker’s entire queue across these 208 separate scenarios would dispatch 3,557 files totaling 48,510,873 uncompressed bytes. Honoring the confirmed prefixes leaves 1,831 files and 7,098,399 bytes to redistribute. The prefixes account for 48.5% of files and 85.4% of bytes because each worker receives its largest files first.
+
+To reproduce a recovery in the CLI, use the same pinned archive, worker count and exact pending roster as the original plan. For example, append `--unavailable-worker 3 --completed-prefix 4` after accepting the first four results from worker 3 in assignment order. A count of four out-of-order completions does not establish that prefix. The replay checks every surviving queue retains its original ordered prefix and every unfinished file appears exactly once. The byte totals cover reassigned source only. The scenarios model separate outages, with no measured time or token savings.
+
+Pass the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+seen = set()
+cases = files_done = bytes_done = files_assigned = bytes_assigned = 0
+for release, (name, pin) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        versions = {(p, hashlib.sha256(archive.read(p)).digest())
+                    for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")}
+        pending = sorted(p for p, digest in versions - seen)
+        seen.update(versions)
+        if release == 0:
+            continue
+        base = plan(archive, "*", 8, member_names=pending)
+        for owner in base["assignments"]:
+            worker = owner["worker"]
+            members = owner["members"]
+            k = len(members) // 2
+            finished = set(members[:k])
+            report = plan(archive, "*", 8, unavailable_worker=worker,
+                          completed_prefix=k, member_names=pending)
+            queues = {a["worker"]: a["members"] for a in report["assignments"]}
+            assert worker not in queues
+            paths = [p for group in queues.values() for p in group]
+            assert sorted(paths) == sorted(set(pending) - finished)
+            for survivor in base["assignments"]:
+                if survivor["worker"] != worker:
+                    original = survivor["members"]
+                    assert queues[survivor["worker"]][:len(original)] == original
+            saved = sum(archive.getinfo(p).file_size for p in finished)
+            assert base["totalBytes"] - report["totalBytes"] == saved
+            cases += 1
+            files_assigned += len(members)
+            bytes_assigned += owner["bytes"]
+            files_done += k
+            bytes_done += saved
+print(cases, files_done, files_assigned, bytes_done, bytes_assigned)
+assert (cases, files_done, files_assigned, bytes_done, bytes_assigned) == (208, 1726, 3557, 41412474, 48510873)
+```
