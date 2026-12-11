@@ -86403,3 +86403,46 @@ for workers in (2, 4):
         4: (2131634, None),
     }[workers])
 ```
+
+#### What is the least source a four-worker coordinator can resend to meet the fresh peak?
+
+For the same npm upgrade, the exact minimum is **4,858 extra source bytes** beyond the five new packages. Keep 184 of 186 cached reviews with their owners. Move `string-width` (2,973 bytes) from worker 2 to worker 4 and `common-ancestor-path` (1,885 bytes) from worker 2 to worker 1. With the five new packages assigned as in the replay, worker loads are 2,126,872 / 2,126,776 / 2,124,855 / 2,126,542 bytes. All four fit the fresh schedule's peak of 2,126,875.
+
+That gives the coordinator a seven-package dispatch costing **358,452 source bytes**, compared with 1,202,910 bytes for fresh scheduling. The minimum covers any number of whole-package moves under the preceding worker-local cache assumptions. The three smallest shared packages already total 4,977 bytes. To check every plan that could tie or beat the witness, enumerate zero, one and two moves over the five new packages' placements. Skip a placement when its total excess over the cap exceeds the transfer budget, since moving one source byte can remove at most one byte of excess.
+
+Continue the preceding replay, using its final four-worker case. Worker indices below start at zero.
+
+```python
+from itertools import combinations
+
+assert workers == 4 and cap == 2126875
+keys_by_path = {second[k][0]: k for k in shared}
+a = keys_by_path["package/node_modules/string-width"]
+b = keys_by_path["package/node_modules/common-ancestor-path"]
+budget = sizes[a] + sizes[b]
+assert budget == 4858 and sum(sorted(sizes[k] for k in shared)[:3]) == 4977
+
+def trial(placement, moved, destinations):
+    owners = {k: previous[k] for k in shared}
+    owners.update(zip(added, placement, strict=True))
+    owners.update(zip(moved, destinations, strict=True))
+    return [sum(sizes[k] for k in second if owners[k] == w) for w in range(workers)]
+
+placement = (1, 1, 2, 0, 3)
+assert trial(placement, (a, b), (3, 0)) == [2126872, 2126776, 2124855, 2126542]
+cheapest = None
+for placement, initial in zip(product(range(workers), repeat=len(added)), options, strict=True):
+    if sum(max(0, load - cap) for load in initial) > budget:
+        continue
+    for count in range(3):
+        for moved in combinations(sorted(shared), count):
+            weight = sum(sizes[k] for k in moved)
+            if weight > budget:
+                continue
+            choices = [[w for w in range(workers) if w != previous[k]] for k in moved]
+            for destinations in product(*choices):
+                if max(trial(placement, moved, destinations)) <= cap:
+                    cheapest = weight if cheapest is None else min(cheapest, weight)
+print(cheapest, sum(sizes[k] for k in added) + cheapest)
+assert cheapest == 4858
+```
