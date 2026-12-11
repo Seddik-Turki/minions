@@ -84403,3 +84403,50 @@ print(totals)
 assert totals == dict(occurrences=82, added=21, unchanged=58, changed=3, removed=1,
                       same_size_edits=2, new_bodies=23, fresh_bytes=66293, all_bytes=250518)
 ```
+
+#### Does a persistent notice dictionary still pay after sending all release paths?
+
+For the same 27 wheels, complete path-to-text inventories cost 261,522 UTF-8 bytes or 58,088 tokens. Keeping an ordered dictionary of notice bodies and sending a fresh path-to-index inventory for each wheel cost 73,477 bytes or 17,081 tokens. The 41,007-token reduction (70.6%) includes the wheel filename, its pinned SHA-256, all paths and all newly encountered notice texts. Both policies sent one reply per wheel, including the 23 wheels with empty inventories. Counts use compact JSON with a final LF and a separate `o200k_base` encoding per reply.
+
+The receiver starts with an empty dictionary, extends it in delivery order and replaces its path inventory at every release. That replacement also retires paths absent in the new wheel. All 27 decoded inventories matched the original file bytes at every path. The index protocol assumes exactly-once delivery in order and a retained dictionary. The wheel pin identifies the intended archive. The replay checks reconstruction against the archive independently. Request messages, transport and model usage are outside the measurement.
+
+Add this helper before the wheel loop in the preceding replay. Initialize `pairs, indices, received = [], {}, []` before the loop. After loading each wheel's `current` inventory, append `notice_packets(filename, pins[filename], current, indices, received)` to `pairs`. After the loop, write `Path("notice-pairs.json").write_text(json.dumps(pairs), encoding="utf-8")`.
+
+```python
+import json
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+def notice_packets(filename, pin, current, indices, received):
+    fresh, roster = [], {}
+    for path, body in sorted(current.items()):
+        if body not in indices:
+            indices[body] = len(indices)
+            fresh.append(body.decode("utf-8"))
+        roster[path] = indices[body]
+    full = encode([filename, pin, {p: b.decode("utf-8") for p, b in sorted(current.items())}])
+    shared = encode([filename, pin, fresh, roster])
+    archived_name, archived_pin, additions, references = json.loads(shared)
+    assert (archived_name, archived_pin) == (filename, pin)
+    received.extend(text.encode("utf-8") for text in additions)
+    restored = {p: received[i] for p, i in references.items()}
+    assert restored == current
+    return full, shared
+```
+
+Run the following CommonJS script with `js-tiktoken@1.0.21` installed and the pairs file as its first argument.
+
+```js
+const fs = require("node:fs");
+const { getEncoding } = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const totals = [[0,0],[0,0]];
+for (const pair of JSON.parse(fs.readFileSync(process.argv[2],"utf8"))) {
+  for (const [i, body] of pair.entries()) {
+    totals[i][0] += Buffer.byteLength(body);
+    totals[i][1] += enc.encode(body).length;
+  }
+}
+require("node:assert/strict").deepEqual(totals, [[261522, 58088], [73477, 17081]]);
+```
