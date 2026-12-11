@@ -86446,3 +86446,65 @@ for placement, initial in zip(product(range(workers), repeat=len(added)), option
 print(cheapest, sum(sizes[k] for k in added) + cheapest)
 assert cheapest == 4858
 ```
+
+#### Which compiled Python modules need another look after a patch release?
+
+A release reviewer can delegate a byte comparison of the standard library inside the Windows x86-64 embeddable Python distribution. The Python 3.12.0 and 3.12.1 archives both contain `python312.zip`, with the same 589 compiled module paths. In 538, the entire `.pyc` file is identical. The other 51 differ in both their 16-byte header and their serialized payload, including `ast.pyc` and `asyncio/base_events.pyc`. This selects files for inspection. Determining what behavior changed requires further review.
+
+A worker with both pinned archives can send the 51 paths as a 977-byte JSON reply, or identify the same paths in 103 bytes using a Base64 bitmap. Both sizes include the JSON framing and final newline. The bitmap requires the coordinator to reconstruct the same sorted 589-path roster from the assigned archives. The 51 selected payloads in 3.12.1 total 2,564,495 bytes and stay out of either dispatch reply. Comparing only headers happens to select the same paths here. A one-byte payload change in the control below demonstrates why a worker verifying payload equality must compare the payloads themselves.
+
+Pass the official [Python 3.12.0 archive](https://www.python.org/ftp/python/3.12.0/python-3.12.0-embed-amd64.zip) and [Python 3.12.1 archive](https://www.python.org/ftp/python/3.12.1/python-3.12.1-embed-amd64.zip) as the two arguments in release order. The replay reads the nested ZIP in memory without loading or executing a module from it.
+
+```python
+import hashlib, io, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+pins = ["c87f000e3dae1a572e98e81daeb622f8bc6f22664093fc9c70989b5f0018d49b",
+        "7a77c7471f5ceee88831a29b9460eddd784adf31b0230f188149ef0c588642d1"]
+def module_inventory(path, pin):
+    raw = Path(path).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == pin
+    with zipfile.ZipFile(io.BytesIO(raw)) as outer:
+        assert outer.namelist().count("python312.zip") == 1
+        inner = outer.read("python312.zip")
+    with zipfile.ZipFile(io.BytesIO(inner)) as archive:
+        names = [p for p in archive.namelist() if p.endswith(".pyc")]
+        assert len(names) == len(set(names))
+        bodies = {p: archive.read(p) for p in names}
+    assert all(len(b) > 16 for b in bodies.values())
+    return bodies
+
+old, new = [module_inventory(p, h) for p,h in zip(sys.argv[1:], pins, strict=True)]
+counts = Counter()
+examples = {}
+for name in sorted(old.keys() & new.keys()):
+    a, b = old[name], new[name]
+    key = (a[:16] == b[:16], a[16:] == b[16:])
+    counts[key] += 1
+    examples.setdefault(key, name)
+assert old.keys() == new.keys() and len(old) == 589
+assert counts == {(True, True): 538, (False, False): 51}
+assert all(b[4:8] == bytes([1, 0, 0, 0]) for inv in (old, new) for b in inv.values())
+import base64, json
+names = sorted(old)
+changed = [p for p in names if old[p][16:] != new[p][16:]]
+bits = bytearray((len(names) + 7) // 8)
+for i, p in enumerate(names):
+    if p in changed:
+        bits[i // 8] |= 1 << (i % 8)
+def wire(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+literal = wire(changed)
+bitmap = wire(base64.b64encode(bits).decode("ascii"))
+decoded = base64.b64decode(json.loads(bitmap), validate=True)
+assert len(decoded) == (len(names) + 7) // 8
+assert int.from_bytes(decoded, "little") >> len(names) == 0
+assert [p for i, p in enumerate(names) if decoded[i // 8] & (1 << (i % 8))] == changed
+print(len(literal), len(bitmap), changed[:3],sum(len(new[p][16:]) for p in changed))
+assert (len(literal), len(bitmap)) == (977, 103)
+# A payload-only change escapes a header-only comparison.
+sample = new["ast.pyc"]
+altered = sample[:-1] + bytes([sample[-1] ^ 1])
+assert altered[:16] == sample[:16] and altered[16:] != sample[16:]
+```
