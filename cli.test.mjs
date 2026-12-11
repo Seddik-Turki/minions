@@ -2658,3 +2658,22 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   const reply=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...opts,input}));
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
+
+test('offline OpenRouter discovery uses the bundled snapshot under a network ban', async t => {
+  const {createHash} = await import('node:crypto');
+  const dir = await mkdtemp(path.join(tmpdir(), 'minions-offline-discovery-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const guard = path.join(dir, 'offline.mjs');
+  await writeFile(guard, "globalThis.fetch = () => { throw Error('unexpected catalog request'); };");
+  const raw = await readFile(new URL('./docs/free-provider-catalog.json', import.meta.url));
+  const args = ['--import', pathToFileURL(guard).href, bin, 'discover', 'openrouter', '--offline'];
+  const run = (...extra) => JSON.parse(execFileSync(process.execPath, [...args, ...extra], {cwd: dir}));
+  const plain = run();
+  assert.equal(plain.source, 'bundled-catalog');
+  assert.equal(plain.snapshotSha256, createHash('sha256').update(raw).digest('hex'));
+  assert.deepEqual(plain.models, JSON.parse(raw).openRouterFreeEndpoints);
+  assert.equal(plain.budget, undefined);
+  const report = run('--prompt-tokens', '32768', '--completion-tokens', '4096', '--input-modality', 'image');
+  const {assessOpenRouterBudget} = await import('./discovery.mjs');
+  assert.deepEqual(report.budget, assessOpenRouterBudget(plain.models, 32768, 4096, 'image'));
+});

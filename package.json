@@ -29,6 +29,7 @@
     "assets/",
     "README.md",
     "docs/MANUAL.md",
+    "docs/free-provider-catalog.json",
     "BENCHMARK.md",
     "build-log-pilot.json",
     "retry-delay-pilot.json",

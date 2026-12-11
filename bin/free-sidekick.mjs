@@ -800,7 +800,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter                          List current free tool-capable endpoints
+  discover openrouter [--offline]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
@@ -1153,10 +1153,19 @@ else switch (command) {
       modality = options['input-modality'] ?? 'text';
       if (typeof modality !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(modality)) fail('Expected a lowercase input modality');
     }
-    const inventory = await discoverOpenRouter();
+    let inventory;
+    if ('offline' in options) {
+      if (options.offline !== true) fail('--offline takes no value');
+      const bytes = readFileSync(path.join(packageRoot, 'docs/free-provider-catalog.json'));
+      const snapshot = JSON.parse(bytes.toString('utf8'));
+      inventory = {source: 'bundled-catalog', snapshotSha256: createHash('sha256').update(bytes).digest('hex'),
+        models: snapshot.openRouterFreeEndpoints};
+    } else {
+      inventory = await discoverOpenRouter();
+    }
     if (withBudget) inventory.budget = assessOpenRouterBudget(inventory.models, prompt, completion, modality);
     console.log(JSON.stringify(inventory, null, 2));
-    if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
+    if (!inventory.models.length && inventory.lookupErrors?.length) process.exitCode = 1;
     break;
   }
   case 'probe':
