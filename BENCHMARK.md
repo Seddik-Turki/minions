@@ -104863,3 +104863,103 @@ for step in map(Decimal, ("0.1","1")):
         assert final["candidateIds"] == final["guaranteedIds"] == truth and not final["requestIds"]
     print(step, len(days), requested)
 ```
+
+## Can reporting networks send their daily top three without losing tied events?
+
+Suppose each worker owns one reporting network's events for a UTC date. The coordinator needs every event at or above the day's third-highest magnitude, including ties. Across the 6,397 records in the pinned USGS snapshot, taking exactly three rows per network (breaking ties by event ID) lost 177 qualifying events on 117 of 366 dates. The first loss was January 5, when both `us6000m21w` and `us6000m246` were omitted.
+
+Using `--group-by day --group-by net --value mag --id id --top-with-ties 3` on a CSV with the UTC date in `day` preserved all 1,279 qualifying IDs. The workers returned 1,342 rows across 414 network-day assignments. The coordinator pooled these rows and applied the same top-three rule per day. Any event below its network's third-highest value already has three strictly greater events in that network, so it can be discarded before the merge.
+
+| Protocol | First replies | Follow-up requests | Follow-up replies | Total body bytes |
+|---|---:|---:|---:|---:|
+| Send magnitude bands with their IDs | 28,107 | 0 | 0 | 28,107 |
+| Send band counts, then request IDs at or above the daily cutoff | 10,608 | 2,136 | 17,395 | 30,139 |
+
+The count-first protocol saved transmitting 63 losing IDs but needed 380 follow-ups. Both protocols assume disjoint assignments, complete replies and a coordinator that knows which date and network each reply belongs to. Sizes use compact JSON bodies with one final LF and exclude assignment framing. The replay checks the exported magnitude bands against an independent sort, and checks both merges against a full scan. From the research package root, pass the pinned CSV as the first argument.
+
+```python
+import csv, hashlib, json, sys
+from collections import Counter, defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+days = defaultdict(lambda: defaultdict(list))
+with path.open(encoding="utf-8", newline="") as f:
+    for row in csv.DictReader(f):
+        days[row["time"][:10]][row["net"]].append((Decimal(row["mag"]), row["id"]))
+
+def winners(rows):
+    cutoff = sorted((v for v, _ in rows), reverse=True)[min(3, len(rows))-1]
+    return {i for v,i in rows if v >= cutoff}
+
+def size(body):
+    return len((json.dumps(body, separators=(",",":")) + "\n").encode())
+
+from runpy import run_path
+top = run_path("bench/group-csv-maxima.py")["top_with_ties"]
+import io
+stream = io.StringIO()
+writer = csv.writer(stream)
+writer.writerow(["day","net","mag","id"])
+for day, networks in days.items():
+    for net, rows in networks.items():
+        writer.writerows((day,net,v,i) for v,i in rows)
+stream.seek(0)
+reports = top(stream, ["day","net"], "mag", "id", 3)
+exported = {r["group"]:{Decimal(b["value"]):set(b["ids"]) for b in r["ranked"]} for r in reports}
+counts = Counter()
+first = None
+for day, networks in sorted(days.items()):
+    all_rows = [r for rows in networks.values() for r in rows]
+    truth = winners(all_rows)
+    strict, sent = [], []
+    counts["source"] += len(all_rows)
+    counts["winners"] += len(truth)
+    hist = Counter()
+    offers = {}
+    for net, rows in networks.items():
+        ranked = sorted(rows, key=lambda r:(-r[0],r[1]))
+        strict.extend(ranked[:3])
+        cutoff = ranked[min(3,len(ranked))-1][0]
+        groups = defaultdict(list)
+        for mag, event in ranked:
+            if mag < cutoff:
+                break
+            groups[mag].append(event)
+            sent.append((mag,event))
+        assert exported[day,net] == {v:set(ids) for v,ids in groups.items()}
+        offers[net] = groups
+        counts["worker-days"] += 1
+        # The coordinator associates each reply with its (date, network) assignment.
+        counts["eager bytes"] += size([[str(v),ids] for v,ids in groups.items()])
+        counts["count bytes"] += size([[str(v),len(ids)] for v,ids in groups.items()])
+        hist.update({v:len(ids) for v,ids in groups.items()})
+    counts["sent"] += len(sent)
+    counts["strict sent"] += len(strict)
+    assert winners(sent) == truth
+    missed = truth - winners(strict)
+    if missed:
+        counts["affected dates"] += 1
+        counts["lost IDs"] += len(missed)
+        if first is None:
+            first = day, sorted(missed)
+    remaining = min(3,len(all_rows))
+    for threshold in sorted(hist, reverse=True):
+        remaining -= hist[threshold]
+        if remaining <= 0:
+            break
+    joined = []
+    for net, groups in offers.items():
+        if max(groups) >= threshold:
+            counts["requests"] += 1
+            counts["request bytes"] += size(str(threshold))
+            reply = [i for v,ids in groups.items() if v >= threshold for i in ids]
+            counts["id bytes"] += size(reply)
+            joined.extend(reply)
+    assert len(joined) == len(truth) and set(joined) == truth
+print(dict(sorted(counts.items())), first)
+assert (counts["sent"],counts["lost IDs"],counts["affected dates"]) == (1342,177,117)
+assert (counts["eager bytes"],counts["count bytes"]+counts["request bytes"]+counts["id bytes"]) == (28107,30139)
+```
