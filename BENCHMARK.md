@@ -104749,3 +104749,73 @@ assert summary == Counter({"eager rows":1342, "selected":1279, "fixed rows":1153
 Run `python bench/group-csv-maxima.py events.csv --group-by date --group-by net --value mag --id id --top-with-ties 3` on an event export with a UTC date column. Each group returns descending numeric value bands with all source IDs at each selected value. Equal decimal spellings compare numerically; IDs within a tie retain source order. Groups with only blank values return an empty ranked list. Omitting the network grouping on this replay gives the 1,279 daily selections directly. Including the network returns the 1,342 candidates that workers can send in one round.
 
 When workers can only give independent closed score intervals, use `--bounds lo hi --top-with-ties 3` in place of `--value mag`. The checker reports the possible range of the Kth score, every ID that could qualify in some completion, and every ID guaranteed to qualify in all completions. Ties count as qualifying. For the pinned daily groups, rounding to the nearest tenth and supplying a conservative closed interval of plus or minus 0.05 around each display yielded 953 guaranteed IDs and 1,713 candidates, enclosing all 1,279 true selections. This interval describes rounding only. Some exact half-unit endpoints admitted by the closed model would round to the neighboring display under half-even rounding.
+
+## Can a guaranteed top-three event still need a precision check?
+
+Yes, when the review must include everyone tied for third. In the March 11 group, three guaranteed events had exact magnitudes 5, 4.6 and 4.9. Their whole-unit displays each permitted 4.5 under the conservative closed-interval model. Seven other events were still possible after their own values had been reopened. A guaranteed event's membership was already settled, but its exact score determined whether other events could tie it.
+
+| Display precision | Days settled before rereading | First reads of uncertain candidates | Days still open after first reads | Extra reads of guaranteed candidates | Days settled at end |
+|---|---:|---:|---:|---:|---:|
+| Tenth | 108 | 760 | 0 | 0 | 366 |
+| Whole unit | 1 | 5,886 | 3 | 9 | 366 |
+
+The coordinator first replaces every possible-but-unguaranteed candidate's interval with its exact score. On the three remaining whole-unit dates, 17 membership decisions still depended on other events. It then reopens guaranteed events whose intervals contain any still-uncertain event's known score. Nine further reads settled all three dates. This is a measured two-round policy; the counts do not establish a minimum number of reads. The closed intervals model display rounding conservatively and the output includes boundary ties.
+
+Run from the research package root with the pinned USGS CSV. The final assertion on each date compares both membership bounds with a full exact sort.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+from runpy import run_path
+
+rank = run_path("bench/group-csv-maxima.py")["interval_maxima"]
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+days = defaultdict(dict)
+with path.open(encoding="utf8", newline="") as source:
+    for r in csv.DictReader(source):
+        days[r["time"][:10]][r["id"]] = Decimal(r["mag"])
+
+def classify(bounds):
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow(["group","id","lo","hi"])
+    writer.writerows(("day",event,lo,hi) for event,(lo,hi) in bounds.items())
+    stream.seek(0)
+    report, = rank(stream, ["group"], ["lo","hi"], "id", 3)
+    return set(report["guaranteedIds"]), set(report["candidateIds"])
+
+for step in map(Decimal, ("0.1","1")):
+    counts, example = Counter(), None
+    for day, values in sorted(days.items()):
+        half = step / 2
+        bounds = {e:(q-half,q+half) for e,v in values.items()
+                  for q in [v.quantize(step, rounding=ROUND_HALF_EVEN)]}
+        certain, possible = classify(bounds)
+        remaining = possible - certain
+        counts["first reads"] += len(remaining)
+        if not remaining:
+            counts["settled initially"] += 1
+        for e in remaining:
+            bounds[e] = values[e], values[e]
+        g, p = classify(bounds)
+        if g != p:
+            counts["still open"] += 1
+            counts["uncertain after reads"] += len(p-g)
+            # A guaranteed row strictly above every ambiguous score cannot cross it.
+            relevant = {e for e in certain if any(bounds[e][0] <= values[x] <= bounds[e][1] for x in p-g)}
+            counts["extra reads"] += len(relevant)
+            if example is None: example = day, sorted(relevant), sorted(p-g)
+            for e in relevant:
+                bounds[e] = values[e], values[e]
+            g, p = classify(bounds)
+        cutoff = sorted(values.values(),reverse=True)[min(3,len(values))-1]
+        assert g == p == {e for e,v in values.items() if v >= cutoff}
+    print(step, counts, example)
+    expected = {"0.1":(108,760,0,0,0), "1":(1,5886,3,17,9)}
+    fields = ("settled initially","first reads","still open","uncertain after reads","extra reads")
+    assert tuple(counts[f] for f in fields) == expected[str(step)]
+assert len(days) == 366 and sum(map(len,days.values())) == 6397
+```
