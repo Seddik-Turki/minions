@@ -1,4 +1,4 @@
-import {isEntrypoint} from './is-entrypoint.mjs';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 
 export function matchingInstants(zone, date, clock) {
   const formatter = new Intl.DateTimeFormat("sv-SE", {

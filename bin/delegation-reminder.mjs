@@ -11,7 +11,7 @@ import {createHash} from 'node:crypto';
 import {mkdir, readFile, rename, rmdir, stat, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 
 const MIN_CALLS = 5;
 const MIN_BYTES = 40000;
@@ -214,7 +214,6 @@ async function main() {
   if (additionalContext) console.log(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse', additionalContext}}));
 }
 
-const entry = process.argv[1] && path.resolve(process.argv[1]);
-if (entry && entry.toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()) {
+if (isEntrypoint(import.meta)) {
   main().catch(() => {}).finally(() => { process.exitCode = 0; });
 }

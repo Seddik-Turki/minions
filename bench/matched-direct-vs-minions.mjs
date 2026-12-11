@@ -19,7 +19,7 @@ import {homedir, tmpdir} from 'node:os';
 import {isDeepStrictEqual, parseArgs} from 'node:util';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {isEntrypoint} from './is-entrypoint.mjs';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 import {fixtureNames, lineOffset, paddedTrace} from './fixtures/padded-trace.mjs';
 import {prompt as scorerPrompt, score} from './request-trace-score.mjs';
 

@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {isEntrypoint} from './is-entrypoint.mjs';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./receipts/release-audit-claims.json', import.meta.url), 'utf8'));
 const verdicts = new Set(['supported', 'contradicted', 'unknown']);

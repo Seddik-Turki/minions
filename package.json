@@ -116,7 +116,7 @@
     "bench/reconcile-snapshot-ids.py",
     "bench/plan-block-reads.py",
     "bench/replay-schema-dialects.py",
-    "bench/is-entrypoint.mjs",
+    "is-entrypoint.mjs",
     "bench/request-trace-score.mjs",
     "bench/sample-aces-pairs.py",
     "bench/survey-django-translations.py",

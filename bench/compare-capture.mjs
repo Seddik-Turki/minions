@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {isEntrypoint} from './is-entrypoint.mjs';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 import {score} from './request-trace-score.mjs';
 
 function summarizeArm(report) {

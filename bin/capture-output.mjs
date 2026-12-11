@@ -13,7 +13,7 @@ import {randomBytes} from 'node:crypto';
 import {constants as fsConstants} from 'node:fs';
 import {lstat, mkdir, open, readdir, readFile, realpath, rm} from 'node:fs/promises';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {isEntrypoint} from '../is-entrypoint.mjs';
 
 const KIB = 1024;
 const CAPTURE_MIN_BYTES = 16 * KIB;          // combined stdout+stderr at or above this is captured
@@ -451,7 +451,6 @@ async function main() {
   }
 }
 
-const entry = process.argv[1] && path.resolve(process.argv[1]);
-if (entry && entry.toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()) {
+if (isEntrypoint(import.meta)) {
   main().catch(() => {}).finally(() => { process.exitCode = 0; });
 }
