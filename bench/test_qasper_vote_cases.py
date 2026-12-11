@@ -414,6 +414,34 @@ class CombinedHandoffTest(unittest.TestCase):
                 result = subprocess.run(cli + args, capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
 
+    def test_passage_page_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = 'a"\n\U0001f600' * 11
+            cli = self.single_question_cli(folder, text) + ["--read-passage", "p/S1P1", "--passage-offset"]
+            offset = 0
+            cap = 91
+            pieces = []
+            while offset < len(text):
+                raw = subprocess.check_output(cli + [str(offset), "--max-reply-bytes", str(cap)])
+                page = json.loads(raw)
+                end = page["end"]
+                self.assertEqual(page, {"id": "p/S1P1", "start": offset, "end": end, "length": len(text),
+                                        "text": text[offset:end]})
+                self.assertGreater(end, offset)
+                self.assertLessEqual(len(raw), cap)
+                if end < len(text):
+                    longer = {**page, "end": end + 1, "text": text[offset:end+1]}
+                    self.assertGreater(len((json.dumps(longer) + "\n").encode()), cap)
+                pieces.append(page["text"])
+                offset = end
+            self.assertEqual("".join(pieces), text)
+            eof = json.loads(subprocess.check_output(cli + [str(offset), "--max-reply-bytes", str(cap)]))
+            self.assertEqual((eof["end"], eof["text"]), (offset, ""))
+            for args in (["0"], ["0", "--max-reply-bytes", "1"], ["-1", "--max-reply-bytes", "100"],
+                         [str(offset+1), "--max-reply-bytes", "100"]):
+                bad = subprocess.run(cli + args, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_archive_pin_rejects_reused_coordinates(self):
         with tempfile.TemporaryDirectory() as folder:
             cli = self.single_question_cli(folder)

@@ -718,6 +718,30 @@ def read_passage(papers, citation):
     return {"id": citation, "text": sections[section - 1]["paragraphs"][paragraph - 1]}
 
 
+def passage_page(passage, offset, cap):
+    text = passage["text"]
+    if not 0 <= offset <= len(text):
+        raise ValueError(f"Passage offset must be between 0 and {len(text)}")
+
+    def page(end):
+        return {"id": passage["id"], "start": offset, "end": end, "length": len(text),
+                "text": text[offset:end]}
+
+    # At a fixed start, appending a code point always increases the JSON byte count.
+    low, high = min(offset + 1, len(text)), len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if len(passage_reply_bytes(page(mid))) <= cap:
+            low = mid
+        else:
+            high = mid - 1
+    return page(low)
+
+
+def passage_reply_bytes(result):
+    return (json.dumps(result) + "\n").encode("utf-8")
+
+
 def section_passages(papers, paper_id, section_id):
     if paper_id not in papers:
         raise ValueError(f"unknown paper ID: {paper_id}")
@@ -2141,6 +2165,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="Verify the compressed Qasper archive before reading it")
+    parser.add_argument("--passage-offset", type=int, metavar="N",
+                        help="read the longest fitting page from zero-based Unicode code point N")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
@@ -2273,6 +2299,8 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.passage_offset is not None and (args.read_passage is None or args.max_reply_bytes is None):
+        parser.error("--passage-offset requires --read-passage and --max-reply-bytes")
     if args.max_reply_bytes is not None:
         if args.max_reply_bytes < 0 or not (args.section_passages or args.read_passage is not None or args.read_passages):
             parser.error("--max-reply-bytes requires a nonnegative cap and a source passage or section lookup")
@@ -2459,10 +2487,12 @@ if __name__ == "__main__":
                 result = section_passages(papers, *args.section_passages)
             else:
                 result = read_passage(papers, args.read_passage)
+                if args.passage_offset is not None:
+                    result = passage_page(result, args.passage_offset, args.max_reply_bytes)
             if args.max_reply_bytes is None:
                 print(json.dumps(result))
             else:
-                payload = (json.dumps(result) + "\n").encode("utf-8")
+                payload = passage_reply_bytes(result)
                 if len(payload) > args.max_reply_bytes:
                     raise ValueError(f"Reply requires {len(payload)} bytes (limit {args.max_reply_bytes})")
                 sys.stdout.buffer.write(payload)

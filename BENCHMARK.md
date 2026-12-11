@@ -87484,3 +87484,34 @@ print(largest, sizes[largest])
 assert len(sizes) == 20221 and sizes[largest] == 19051
 assert [sum(n <= c for n in sizes.values()) for c in (512, 1024, 4096)] == [12170, 18657, 20219]
 ```
+
+#### Can the worker recover both oversized citations under the same 4 KiB reply cap?
+
+Start a single-passage lookup with `--passage-offset 0 --max-reply-bytes 4096`. Each page returns the passage ID, zero-based start, exclusive end, total length and text. Offsets count Unicode code points. Request the returned end offset until it equals the total length. Use the same archive digest on each request. If even one code point plus framing cannot fit, the command exits with empty stdout and reports the minimum required bytes at that offset.
+
+Both oversized paragraphs from the preceding scan reconstruct exactly. The 5,620-byte reply takes two pages (4,096 and 1,647 bytes). The 19,051-byte reply takes five (four at 4,096 bytes and one at 3,050). Paging trades additional calls and framing for a bounded individual reply. Continue the preceding replay from the repository root:
+
+```python
+import subprocess, sys
+for key, size in sizes.items():
+    if size <= 4096:
+        continue
+    pid, coordinate = key.split("/")
+    section, para = map(int, coordinate[1:].split("P"))
+    original = papers[pid]["full_text"][section-1]["paragraphs"][para-1]
+    parts, counts = [], []
+    start = 0
+    while start < len(original):
+        cmd = [sys.executable, "bench/survey-qasper.py", str(archive), "--read-passage", key,
+               "--expect-archive-sha256", "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+               "--passage-offset", str(start), "--max-reply-bytes", "4096"]
+        raw = subprocess.check_output(cmd)
+        page = json.loads(raw)
+        assert (page["id"], page["start"], page["length"]) == (key, start, len(original))
+        assert start < page["end"] <= len(original) and len(raw) <= 4096
+        start = page["end"]
+        parts.append(page["text"])
+        counts.append(len(raw))
+    assert "".join(parts) == original
+    print(key, size, counts)
+```
