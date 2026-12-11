@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 
 
-def plan(rows, limit):
+def plan(rows, limit, max_questions=None):
+    if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
+        raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
         raise ValueError("Image limit must be a positive integer")
     if not isinstance(rows, list):
@@ -44,7 +46,20 @@ def plan(rows, limit):
                 slots.setdefault(batch, []).append(index)
             for batch, indices in slots.items():
                 batches[batch]["questions"].append([question, indices])
-        packets.extend(batches)
+        for packet in batches:
+            entries = packet["questions"]
+            if max_questions is None or len(entries) <= max_questions:
+                packets.append(packet)
+                continue
+            for start in range(0, len(entries), max_questions):
+                chunk = entries[start:start + max_questions]
+                used = sorted({slot for _, slots in chunk for slot in slots})
+                remap = {old: new for new, old in enumerate(used)}
+                packets.append({
+                    "paper": paper,
+                    "images": [packet["images"][slot] for slot in used],
+                    "questions": [[q, [remap[slot] for slot in slots]] for q, slots in chunk],
+                })
     return packets
 
 
@@ -159,6 +174,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
     parser.add_argument("--max-images", type=int, default=3)
+    parser.add_argument("--max-questions", type=int, metavar="COUNT",
+                        help="Split packets after this many question IDs and attach only the images they use")
+    parser.add_argument("--previous-max-questions", type=int, metavar="COUNT",
+                        help="Question limit used for the previous roster (default: unlimited)")
     parser.add_argument("--previous-max-images", type=int, metavar="COUNT",
                         help="Image limit used for the previous roster (defaults to --max-images)")
     parser.add_argument("--finish-questions-first", action="store_true",
@@ -184,15 +203,17 @@ if __name__ == "__main__":
         parser.error("--retry-image-budget requires --pending-after and a nonnegative count")
     if args.finish_questions_first and args.pending_after is None:
         parser.error("--finish-questions-first requires --pending-after")
+    if args.previous_max_questions is not None and args.changed_since is None:
+        parser.error("--previous-max-questions requires --changed-since")
     if args.previous_max_images is not None and args.changed_since is None:
         parser.error("--previous-max-images requires --changed-since")
     try:
         rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
-        packets = plan(rows, args.max_images)
+        packets = plan(rows, args.max_images, args.max_questions)
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images
-            print(json.dumps(changes(plan(previous_rows, previous_limit), packets), separators=(",", ":")))
+            print(json.dumps(changes(plan(previous_rows, previous_limit, args.previous_max_questions), packets), separators=(",", ":")))
         elif args.pending_after is not None:
             entries = json.loads(args.pending_after.read_text(encoding="utf-8-sig"))
             if not isinstance(entries, list) or not all(

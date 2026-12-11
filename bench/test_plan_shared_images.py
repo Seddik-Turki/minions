@@ -14,6 +14,16 @@ class SharedImageTests(unittest.TestCase):
             {"paper": "B", "images": ["b"], "questions": [["one", [0]]]},
         ])
 
+    def test_question_cap_prunes_and_remaps_image_slots(self):
+        rows = [["p", "a", ["y", "x"]], ["p", "b", ["x"]], ["p", "c", ["z", "x"]]]
+        self.assertEqual(plan(rows, 3, 2), [
+            {"paper": "p", "images": ["y", "x"], "questions": [["a", [0, 1]], ["b", [1]]]},
+            {"paper": "p", "images": ["x", "z"], "questions": [["c", [1, 0]]]},
+        ])
+        self.assertEqual(plan(rows, 3, 3), plan(rows, 3))
+        with self.assertRaises(ValueError):
+            plan(rows, 3, 0)
+
     def test_bad_or_empty_roster(self):
         self.assertEqual(plan([], 3), [])
         row = ["A", "q", ["x"]]

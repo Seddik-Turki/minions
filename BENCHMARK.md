@@ -91578,6 +91578,8 @@ Across the human and augmented ChartQA test files, one attachment per question w
 
 With at most two questions per worker request, split each chart's question list into pairs and a final singleton if needed. That takes 1,651 attachments. A three-question cap takes 1,536. These counts assume one chart per request, one attachment per request, and no reuse between requests. They measure dispatch volume. Answer quality, image-token charges and latency require worker trials.
 
+To dispatch these batches from a saved visual roster, use `python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 2`. Each packet carries the chart and at most two question IDs.
+
 Run from the repository root with network access to the pinned ChartQA test files.
 
 ```python
@@ -91613,6 +91615,16 @@ sizes = Counter(len(p["questions"]) for p in packets)
 print(len(rows), len(charts["human"]), len(charts["augmented"]), len(charts["human"] & charts["augmented"]), len(packets), sorted(sizes.items()))
 for cap in (1, 2, 3, 4, 5):
     count = sum(((size + cap - 1) // cap) * freq for size, freq in sizes.items())
+    capped = plan(rows, 1, cap)
+    assert len(capped) == count
+    recovered = []
+    for packet in capped:
+        chart, = packet["images"]
+        assert 1 <= len(packet["questions"]) <= cap
+        for question, slots in packet["questions"]:
+            assert slots == [0]
+            recovered.append((question, chart))
+    assert sorted(recovered) == sorted(labels.items())
     print(cap, count)
 assert (len(rows), len(packets), sizes) == (2500, 1509, {1:687, 2:687, 3:108, 4:20, 5:7})
 ```
