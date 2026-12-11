@@ -87357,3 +87357,55 @@ for focus in ("all", "cited"):
     expected = (19817, 19710, 19645, 49) if focus == "all" else (2648, 2638, 2637, 1)
     assert (locations, paper_texts, len(active), len(cross)) == expected
 ```
+
+#### Can a worker reuse a yes/no answer when another question cites the same paragraph?
+
+In paper `1909.00369`, two questions ask whether Chinese and English are pro-drop languages. Both have annotations citing just `S2P2`. The recorded answers are yes for Chinese and no for English. A coordinator can send the paragraph once with both question IDs and require a separate labeled answer for each.
+
+The replay keeps questions whose annotations unanimously record a Boolean answer. Each distinct (paper, exact body text, question ID) counts once. The stricter row requires at least one annotation for that question to cite the paragraph as its sole distinct evidence string.
+
+| Evidence admitted | Paper/paragraph-text keys | Keys shared by questions | Shared keys with opposite answers | Distinct question pairs sharing evidence | Pairs with opposite answers |
+|---|---:|---:|---:|---:|---:|
+| Any exact body citation | 225 | 3 | 3 | 2 | 2 |
+| Sole exact body citation | 117 | 2 | 2 | 2 | 2 |
+
+The other pair, in `1901.03253/S2P12`, asks about Mechanical Turk for data collection (no) and The Onion as a dataset (yes). Even a cache that always chooses the majority answer for each paper/paragraph key would give at least two wrong question-level replies in the sole-citation replay. These are two observed pairs in the pinned archive, so they demonstrate a failure case without estimating how often it occurs elsewhere.
+
+```python
+from collections import defaultdict
+from itertools import combinations
+import hashlib, json, os, tarfile
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+for only in (False, True):
+    groups = defaultdict(dict)
+    for pid, paper in papers.items():
+        body = {t for s in paper["full_text"] for t in s["paragraphs"] if t.strip()}
+        for q in paper["qas"]:
+            answers = [a["answer"] for a in q["answers"]]
+            labels = {a["yes_no"] for a in answers}
+            if len(labels) != 1 or None in labels or any(a["unanswerable"] for a in answers):
+                continue
+            for a in answers:
+                evidence = set(a["evidence"])
+                if only and len(evidence) != 1:
+                    continue
+                for t in body & evidence:
+                    groups[pid,t][q["question_id"]] = a["yes_no"]
+    pairs = {}
+    floor = 0
+    for (pid,t), votes in groups.items():
+        for left,right in combinations(sorted(votes),2):
+            pairs[pid,left,right] = votes[left] != votes[right]
+        yes = sum(votes.values())
+        floor += min(yes,len(votes)-yes)
+    counts = (len(groups), sum(len(v) > 1 for v in groups.values()),
+              sum(len(set(v.values())) > 1 for v in groups.values()),
+              len(pairs), sum(pairs.values()), floor)
+    print("sole citation" if only else "any citation", counts)
+    assert counts == ((117, 2, 2, 2, 2, 2) if only else (225, 3, 3, 2, 2, 3))
+    assert {pid for pid, left, right in pairs} == {"1901.03253", "1909.00369"}
+```
