@@ -102490,3 +102490,44 @@ assert first_ambiguity == (("scheduled","EWR","WN"), (3,8), [(3,8),(4,5)])
 ```
 
 Run `python bench/check-monthly-totals.py REPORT.json --month-swap` to diagnose a suspected exchange. Each pair in `swaps` uses calendar month numbers (January is 1). The Newark example returns `{"status":"ambiguous","swaps":[[3,8],[4,5]]}` with exit 3. A unique pair exits 0. Already consistent counts return an empty swap list and exit 0, even if equal values might have traded labels. An inconsistent report with no feasible pair exits 3.
+
+## Can three weighted counts locate a single month-label swap without weekly reports?
+
+A coordinator can accumulate three integer totals during a trusted source scan. For a count in month `m` (January = 1), multiply by `m`, `m²` and `m³` respectively. Compare those totals with the same calculations on the twelve worker replies. In the pinned flight series, the first control detected every one of the 4,075 swaps that changed a value. It identified the exact pair in 3,077 cases and left up to seven candidates. Adding the second control identified 4,008 pairs, with at most three candidates. All three identified every pair. No weekly reports or January check enter this calculation.
+
+For a single exchange of unequal counts at months `i` and `j`, let D1, D2 and D3 be the trusted totals minus the observed totals. D1 is nonzero. Factoring the differences of powers gives `D2/D1 = i+j` and `D3/D1 = i²+ij+j²`. Subtracting the latter ratio from the square of the former gives `ij`. The sum and product determine the unordered pair uniquely. Equal counts leave every control unchanged. The guarantee assumes exactly one exchange and exact, independently obtained integer controls.
+
+Reuse the daily flight series and month boundaries from the annual-control replay. The enumeration below checks all 66 possible reversals directly using integer differences.
+
+```python
+def controls(values):
+    return tuple(sum(m**k * n for m, n in enumerate(values, 1)) for k in (1, 2, 3))
+
+unique = Counter()
+widest = Counter()
+for days in daily.values():
+    truth = [sum(days[a:b]) for a, b in zip(bounds, bounds[1:])]
+    trusted = controls(truth)
+    for a, b in combinations(range(12), 2):
+        if truth[a] == truth[b]:
+            continue
+        observed = truth.copy()
+        observed[a], observed[b] = observed[b], observed[a]
+        needed = tuple(t-v for t, v in zip(trusted, controls(observed)))
+        assert needed[0] != 0
+        matches = [[], [], []]
+        for i, j in combinations(range(12), 2):
+            gap = observed[j] - observed[i]
+            for k in (1, 2, 3):
+                change = ((i+1)**k - (j+1)**k) * gap
+                if change != needed[k-1]:
+                    break
+                matches[k-1].append((i,j))
+        for k, found in enumerate(matches, 1):
+            assert (a,b) in found
+            unique[k] += len(found) == 1
+            widest[k] = max(widest[k], len(found))
+        assert matches[2] == [(a,b)]
+print(unique, widest)
+assert unique == {1:3077, 2:4008, 3:4075} and widest == {1:7, 2:3, 3:1}
+```
