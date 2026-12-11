@@ -129,6 +129,18 @@ Safe: Minions and Node versions, platform, host, route IDs, status and reason co
 
 If the repository returns 404 the reporter lacks access, which for an invited beta means accepting the repository invitation. Guide them to do that signed in, and keep the preview text for when it works. In a non-interactive run there is nobody to consent, so print the preview and stop.
 
+## Reviewing several questions about one document
+
+Group questions that depend on the same source when the worker has room to answer each one. Give each question an ID so the coordinator can verify and retry answers independently. For example, with a migration guide in the project:
+
+```json
+{"files":["docs/migration.md"],"task":"Q1: Which configuration key was renamed? Q2: Can the old and new keys coexist during rollout? For each ID, give the answer and a file:line citation. If the guide leaves a question open, identify what evidence is missing."}
+```
+
+Reopen each cited passage. A line documenting a rename may settle Q1 while leaving Q2 open. Follow up on Q2 with terms such as `deprecated`, `precedence`, and the two key names. If a different worker takes over, give it the source path and the outstanding question. A passage reference is useful only when the receiver can reopen the same version or has retained its text.
+
+For longer papers, rank passages against the question and keep their original coordinates. In the QASPER replay, a second 4 KiB ranked read recovered all cited text for 525 additional annotations. Treat the first packet as a starting point and reserve room for each answer when batching questions. [Passage retrieval benchmark](https://github.com/Seddik-Turki/minions/commit/afd4445d)
+
 ## Verifying growth in a chart
 
 Ask a vision worker for each series label and its starting and ending percentages. Keep the dates and units. A rise from 9% to 21% is 12 percentage points or about 133% relative growth. If the operator asks which series grew most and the two rankings differ, report both or clarify the metric.
