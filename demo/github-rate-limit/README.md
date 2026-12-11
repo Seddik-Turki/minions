@@ -1,0 +1,25 @@
+# Find callers affected by a GitHub API upgrade
+
+The 2026-03-10 version of GitHub's REST API removes the top-level `rate` field from the response to `GET /rate_limit`. A team moving to that version needs to find callers that still read it. Callers already reading `resources.core` can keep doing so. [GitHub breaking changes](https://docs.github.com/en/rest/about-the-rest-api/breaking-changes?apiVersion=2026-03-10#version-2026-03-10)
+
+From the consumer checkout, save the output of this Python 3 script to a new file. Replace the path with the location of your Minions checkout.
+
+```sh
+python "/path/to/minions/demo/github-rate-limit/contract.py" > rate-limit-contract.txt
+```
+
+The script fetches two public specifications pinned to the same Git revision (29,013,000 bytes combined), follows the successful response's schema reference, and prints the declarations for the two fields. Open the output before continuing. Both fields refer to the rate-limit schema in the old contract. Only `resources.core` does in the new contract.
+
+Find candidate callers locally. Use the names of any SDK wrappers or aliases in your project to extend the search.
+
+```sh
+rg -n '/rate_limit|rateLimit\.get|rate\.remaining|resources\.core' .
+```
+
+For a caller whose intent needs checking, ask your host agent:
+
+```text
+Use Minions to review this caller against rate-limit-contract.txt for GitHub REST 2026-03-10. Give the worker the contract excerpt and the candidate source file. Trace where the response comes from. Cite the endpoint or SDK call and the field access. Mark a caller affected only if it reads the removed top-level rate field from this response. Mark ambiguous matches unresolved and give the next check. For each affected caller, suggest one regression test. Leave the code unchanged.
+```
+
+For example, a caller that reads `response.data.rate.remaining` after requesting this endpoint needs to read `response.data.resources.core.remaining`. Test it with a 200 response containing `resources.core.remaining: 0` and no top-level `rate`. A caller that already reads the nested field needs no change for this removal. A variable named `rate` from an unrelated function needs provenance before anyone proposes an edit.

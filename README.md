@@ -140,6 +140,8 @@ free-sidekick upgrade-check ci/runner-inventory.txt "actions/checkout v5" --guid
 
 Both files are available to the worker. With `--local`, Minions uses a local model and reads the guide from disk. Keep the guide revision with your project so others can reproduce the review.
 
+For an API version change, first narrow the published contract to the response fields your caller uses. The [GitHub rate-limit walkthrough](https://github.com/Seddik-Turki/minions/tree/master/demo/github-rate-limit) turns two pinned specifications into a short guide and shows how to check each caller against it.
+
 ### Verify a release note against shipped code
 
 Paste this into a connected Codex or Claude Code session to check what Pydantic 2.11 shipped. Both links point to the same release commit.
