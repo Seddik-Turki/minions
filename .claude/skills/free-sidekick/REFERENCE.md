@@ -1509,6 +1509,10 @@ For two groups, the difference between those rates is linear in `p`. For a full 
 
 For example, three groups each have 100 eligible records. Their (known events, missing) counts are A (20, 40), B (30, 10) and C (5, 70). With the lowest rate ranked first, A ranks second at both `p = 0` and `p = 1`. At `p = 0.4` the expected rates are A 36%, B 34% and C 33%, so A ranks third. [Flight-data replay](sidekick://benchmarks/topics/which-delay-rankings-survive-missing-outcomes)
 
+## Combining directional measurements
+
+For compass bearings, agree on units, angle convention, weighting and which observations count. For an equal-weight circular mean, have each shard sum the sine and cosine of its angles in radians. Pool the two component sums and use atan2(sine sum, cosine sum) to recover the direction. A worker's heading and sample count omit the length of its resultant. A zero pooled resultant has no direction. When rounded components could move the result across a requested compass-sector boundary, ask for greater precision before assigning that sector.
+
 ## Recovering an exact pooled percentile from workers
 
 For a one-round nearest-rank p95, assign each shard its largest `floor(N/20)+1` observed values, counting duplicates, where N is the pooled observed count or a known upper bound. A shard shorter than the requested width sends all its values. When N is only a bound, include each shard's exact observed count in its reply. Pool the tails and select the `floor(observed/20)+1`-th largest value using the total observed count. An empty observed population has no percentile.

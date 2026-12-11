@@ -105323,3 +105323,90 @@ print(wrong_pass, wrong_fail, rejected)
 assert wrong_pass + wrong_fail == 89 and rejected == 1095
 assert (wrong_pass, wrong_fail) == (48, 41)
 ```
+
+## Which airport summaries preserve the mean direction of hourly wind readings?
+
+For each exported calendar date, assign one worker per airport to summarize the directions recorded when wind speed is positive. Give each retained airport-hour equal weight. The pinned nycflights13 weather CSV has 26,115 rows; 24,399 have both a direction and a positive speed. These span 364 dates and 1,092 airport-day assignments. The target is the nearest of eight compass headings to the pooled circular mean, with north at zero. This is a summary of exported hourly directions, not a wind-speed-weighted transport vector.
+
+An arithmetic mean of the reported degrees picked the wrong sector on **113 of 364 dates**. On January 15 it gave 186.94 degrees across 72 readings, while the pooled circular mean was 11.46 degrees. Asking each worker for its circular mean heading and sample count improved the result but still missed nine sectors: the headings omit how tightly each airport's observations cluster.
+
+Instead return the sums of sine and cosine of the reported angles. Add like components across airports, then recover the bearing with `atan2(sumSin, sumCos)`. On this corpus the unrounded two-component merge matched the full-scan direction to within one billionth of a degree on every date. A zero resultant would leave the direction undefined.
+
+| Decimal places per component | Total compact reply bytes | Dates with wrong sector |
+|---:|---:|---:|
+| 0 | 13,458 | 4 |
+| 1 | 13,407 | 0 |
+| 2 | 15,358 | 0 |
+| 3 | 17,513 | 0 |
+| 6 | 24,075 | 0 |
+
+One decimal place happened to preserve every answer. A coordinator could certify **360 dates** from the rounded replies alone and request more precision on the other four. For m replies, rounding to the nearest tenth displaces the pooled vector by at most `m * sqrt(2) * 0.05`. If its reported length R exceeds that error E, the direction can shift by at most `asin(E/R)`. Certify only if this angle is smaller than the distance to the nearest sector boundary. The replay adds a small numerical cushion to E. Byte counts cover two JSON numbers and a final LF per assignment; Python may emit decimal points and negative zero even at zero decimal places.
+
+Pass the pinned NYC weather CSV as the first argument.
+
+```python
+import csv, hashlib, json, math, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "e69580cc3c18070692b6bf2f52e890803a313507c23283b15f06dbbae86451cf"
+days = defaultdict(lambda: defaultdict(list))
+counts = Counter()
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        counts["rows"] += 1
+        if not row["wind_dir"] or not row["wind_speed"] or float(row["wind_speed"]) <= 0:
+            continue
+        bearing = float(row["wind_dir"])
+        assert 0 <= bearing <= 360
+        days[int(row["month"]),int(row["day"])][row["origin"]].append(bearing)
+        counts["used"] += 1
+
+def vector(angles):
+    radians = list(map(math.radians, angles))
+    return math.fsum(map(math.sin,radians)), math.fsum(map(math.cos,radians))
+
+def direction(x,y):
+    assert math.hypot(x,y) > 1e-9
+    return math.degrees(math.atan2(x,y)) % 360
+
+def sector(deg):
+    return int((deg+22.5)//45) % 8
+
+def distance(a,b):
+    return abs((a-b+180) % 360 - 180)
+
+first = None
+for day, airports in sorted(days.items()):
+    angles = [a for local in airports.values() for a in local]
+    truth = direction(*vector(angles))
+    linear = math.fsum(angles)/len(angles)
+    counts["linear wrong sector"] += sector(linear) != sector(truth)
+    if first is None and distance(linear,truth) > 150:
+        first = day, len(angles), round(linear,2), round(truth,2)
+    parts = [vector(local) for local in airports.values()]
+    counts["assignments"] += len(parts)
+    # Each heading is weighted by its shard's sample count but loses its resultant length.
+    worker_angles = [direction(*p) for p in parts]
+    angle_only = [a for a,local in zip(worker_angles,airports.values()) for _ in local]
+    counts["heading only wrong sector"] += sector(direction(*vector(angle_only))) != sector(truth)
+    for digits in (0,1,2,3,6):
+        bodies = [json.dumps([round(x,digits),round(y,digits)],separators=(",",":"))+"\n" for x,y in parts]
+        merged = list(zip(*(json.loads(b) for b in bodies)))
+        guess = direction(*map(math.fsum,merged))
+        if digits == 1:
+            radius = math.hypot(*map(math.fsum,merged))
+            error = len(parts)*math.sqrt(2)*0.05 + 1e-10
+            margin = abs((guess % 45)-22.5)
+            if radius > error and margin > math.degrees(math.asin(error/radius)):
+                counts["certified tenths"] += 1
+                assert sector(guess) == sector(truth)
+        counts[f"bytes {digits}"] += sum(len(b.encode()) for b in bodies)
+        counts[f"errors {digits}"] += sector(guess) != sector(truth)
+    assert distance(direction(*map(math.fsum,zip(*parts))),truth) < 1e-9
+print(len(days),counts,first)
+assert (len(days),counts["used"],counts["assignments"]) == (364,24399,1092)
+assert (counts["linear wrong sector"],counts["heading only wrong sector"]) == (113,9)
+assert (counts["errors 0"],counts["errors 1"],counts["certified tenths"]) == (4,0,360)
+```
