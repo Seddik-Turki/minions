@@ -96324,6 +96324,47 @@ assert [tokens[k] for k in ("rows", "full", "minimum", "by_bytes", "suboptimal",
 assert worst[0] == 54
 ```
 
+#### Does citing a single chart cell always save tokens over citing its row?
+
+Across all 7,959 series cells in the 625 pinned tables, the number of series gave an exact decision rule for these two reply formats. In single-series tables the row reply was smaller on 1,927 lookups and tied on five. It already carried the only value and its heading. In tables with multiple series the cell reply was smaller on all 6,027 lookups. For example, a coordinator requesting one year from a five-series row can specify its column and retain both the year heading and row identity.
+
+Sending the full cited row for every cell lookup used 417,835 o200k_base tokens. Sending the cell format every time used 296,224. Choosing the row for one series and the cell for multiple series used 290,447. These totals give every series cell one independent request, including cells with missing-value markers. They measure response bodies only and assume no reuse between requests.
+
+Continue the preceding token replay with the same pinned inputs. Both encodings carry the source table and one-based data-row position. The cell format also carries the column position.
+
+```python
+packets = []
+widths = []
+for (_, bodies), (_, row_sizes) in zip(pairs, sizes, strict=True):
+    for body, row_size in zip(bodies, row_sizes, strict=True):
+        item = json.loads(body)
+        header, values = item["header"], item["values"]
+        cells = [dict(table=item["table"], dataRow=item["dataRow"], column=i+1,
+                      entity=values[0], series=header[i], raw=values[i]) for i in range(1,len(header))]
+        packets.extend(json.dumps(c, separators=(",", ":")) + "\n" for c in cells)
+        widths.extend([(len(cells),row_size)] * len(cells))
+encode_cells = """
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const rows = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+process.stdout.write(JSON.stringify(rows.map(s => enc.encode(s, [], []).length)));
+"""
+counts = json.loads(subprocess.check_output(["node","-e",encode_cells],cwd=tokenizer,
+                                            input=json.dumps(packets).encode()))
+by_width = Counter()
+by_cost = Counter()
+for (width, row), cell in zip(widths, counts, strict=True):
+    group = "one" if width == 1 else "multiple"
+    outcome = "smaller" if cell < row else "equal" if cell == row else "larger"
+    by_width[group, outcome] += 1
+    by_cost["row"] += row
+    by_cost["cell"] += cell
+    by_cost["minimum"] += min(row,cell)
+print(by_width, by_cost)
+assert by_width == {("one","larger"):1927, ("one","equal"):5, ("multiple","smaller"):6027}
+assert by_cost == {"row":417835, "cell":296224, "minimum":290447}
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
