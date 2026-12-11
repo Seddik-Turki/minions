@@ -99224,3 +99224,60 @@ assert tokens == dict(literal=207707, indexed=187648, by_bytes=186024, by_tokens
                       indexed_wins=105, ties=0)
 assert differences == []
 ```
+### Which paper assignments can be split at question boundaries under 4 KiB?
+
+Of the 384 nonempty paper assignments, **355 fit in one 4,096-byte packet and 27 more fit after splitting**. Those 27 papers contained 120 questions. Keeping each paper's question order required 56 packets totalling 144,384 bytes, compared with 140,405 bytes for the 27 oversized originals. That is 3,979 extra bytes to finish those reviews on workers with smaller input allowances.
+
+Two questions exceeded the cap even when exported individually. Paper `1704.06851`, question `b78bb6fe817c2d4bc69236df998f546e94c3ee21`, required 4,456 bytes. Paper `1907.10676`, question `cbb3c1c1e6e1818b6480f929f1c299eaa5ffd07a`, required 4,555. Sending either assignment unchanged requires a larger allowance. Switching to passage paging would change the handoff protocol.
+
+From the repository root, continue with the pinned `papers` mapping. The replay exports every contiguous group using the same function as `--corroborated-review-packet`, then checks that decoding restores the original questions and their evidence. At each question boundary it minimizes packet count first and total bytes second. Sizes include JSON framing and the final LF. Host instructions and worker replies are outside the allowance.
+
+```python
+import runpy
+from pathlib import Path
+export = runpy.run_path(str(Path("bench/survey-qasper.py")))["corroborated_review_packet"]
+
+def unpack(payload):
+    packet = json.loads(payload)
+    if len(packet) == 2:
+        return packet[1]
+    return [[qid, prompt, [packet[1][i] for i in slots]] for qid, prompt, slots in packet[2]]
+
+cap = 4096
+totals = Counter()
+oversized = []
+for pid, paper in papers.items():
+    whole = export(pid, paper)
+    rows = unpack(whole)
+    if not rows:
+        continue
+    best = {0: (0, 0)}
+    for end in range(1, len(rows) + 1):
+        for start in range(end):
+            ids = [row[0] for row in rows[start:end]]
+            payload = export(pid, paper, ids)
+            assert unpack(payload) == rows[start:end]
+            if len(payload) > cap:
+                if start + 1 == end:
+                    oversized.append((len(payload), pid, ids[0]))
+                continue
+            if start in best:
+                packets, size = best[start]
+                candidate = (packets + 1, size + len(payload))
+                if end not in best or candidate < best[end]:
+                    best[end] = candidate
+    if len(whole) <= cap:
+        assert best[len(rows)] == (1, len(whole))
+        totals["whole_fit"] += 1
+    elif len(rows) in best:
+        count, size = best[len(rows)]
+        totals.update(split_papers=1, split_questions=len(rows), packets=count,
+                      unsplit_bytes=len(whole), split_bytes=size)
+    else:
+        totals["blocked_papers"] += 1
+print(totals, sorted(oversized))
+assert totals == dict(whole_fit=355, split_papers=27, split_questions=120, packets=56,
+                      unsplit_bytes=140405, split_bytes=144384, blocked_papers=2)
+assert sorted(oversized) == [(4456, "1704.06851", "b78bb6fe817c2d4bc69236df998f546e94c3ee21"),
+                             (4555, "1907.10676", "cbb3c1c1e6e1818b6480f929f1c299eaa5ffd07a")]
+```
