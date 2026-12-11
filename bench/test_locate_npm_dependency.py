@@ -16,7 +16,7 @@ TARGET = "package/node_modules/demo/package.json"
 
 
 class ManifestCitationTest(unittest.TestCase):
-    def locate(self, root, target, *options, extra=()):
+    def locate(self, root, target, *options, extra=(), lookup_args=(ROOT, "demo")):
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "fixture.tar"
             with tarfile.open(archive, "w") as tar:
@@ -26,8 +26,24 @@ class ManifestCitationTest(unittest.TestCase):
                     entry.size = len(raw)
                     tar.addfile(entry, io.BytesIO(raw))
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-            return subprocess.run([sys.executable, str(SCRIPT), str(archive), ROOT, "demo",
+            return subprocess.run([sys.executable, str(SCRIPT), str(archive), *lookup_args,
                                    "--expect-archive-sha256", digest, *options], capture_output=True, text=True)
+
+    def test_digest_cites_archived_bytes_and_finds_every_installation_copy(self):
+        root = '{"dependencies":{"demo":"1"}}'
+        body = '{"name":"demo","version":"1"}'
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        nested = "package/node_modules/@scope/alias/package.json"
+        copies = [(nested, body), ("package/example/package.json", body),
+                  ("package/node_modules/spaced/package.json", body + " ")]
+        result = self.locate(root, body, "--show-manifest-sha256", extra=copies)
+        self.assertEqual(json.loads(result.stdout)["manifestSha256"], digest)
+        for query, expected in [(digest.upper(), [nested, TARGET]), ("0" * 64, [])]:
+            result = self.locate(root, body, "--find-manifest-sha256", query, extra=copies, lookup_args=())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), expected)
+        conflict = self.locate(root, body, "--find-manifest-sha256", digest)
+        self.assertEqual((conflict.returncode, conflict.stdout), (2, ""))
 
     def test_duplicate_fields_do_not_produce_a_citation(self):
         root = '{"dependencies":{"demo":"1"}}'

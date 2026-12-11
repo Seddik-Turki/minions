@@ -19,7 +19,7 @@ def unique_fields(pairs):
     return fields
 
 
-def load_manifests(filename, expected_sha256=None, *, regular_members=None):
+def load_manifests(filename, expected_sha256=None, *, regular_members=None, manifest_digests=None):
     manifests = {}
     with open(filename, "rb") as raw:
         if expected_sha256 is not None:
@@ -40,11 +40,14 @@ def load_manifests(filename, expected_sha256=None, *, regular_members=None):
                 if not member.isfile() or member.name in manifests:
                     raise ValueError(f"Expected one regular manifest at {member.name}")
                 try:
-                    manifest = json.load(archive.extractfile(member), object_pairs_hook=unique_fields)
+                    raw_manifest = archive.extractfile(member).read()
+                    manifest = json.loads(raw_manifest, object_pairs_hook=unique_fields)
                 except ValueError as error:
                     raise ValueError(f"{member.name}: {error}") from error
                 if not isinstance(manifest, dict):
                     raise ValueError(f"Expected a manifest object at {member.name}")
+                if manifest_digests is not None:
+                    manifest_digests[member.name] = hashlib.sha256(raw_manifest).hexdigest()
                 manifests[member.name] = manifest
     return manifests
 
@@ -94,8 +97,12 @@ def lookup(manifests, requester, dependency, include_optional=False, *, show_sea
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
-    parser.add_argument("requester", help="archive member path ending in package.json")
-    parser.add_argument("dependency")
+    parser.add_argument("requester", nargs="?", help="archive member path ending in package.json")
+    parser.add_argument("dependency", nargs="?")
+    parser.add_argument("--show-manifest-sha256", action="store_true",
+                        help="include the SHA-256 of each resolved manifest's archived bytes")
+    parser.add_argument("--find-manifest-sha256", metavar="HEX",
+                        help="list all installation manifests with this digest in archive-path order")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="verify the complete archive bytes before resolving a citation")
     parser.add_argument("--include-optional", action="store_true",
@@ -109,15 +116,31 @@ def main():
     parser.add_argument("--expect-hop-manifest", action="append", metavar="PATH",
                         help="verify every resolved manifest; supply one archive path per hop in order")
     args = parser.parse_args()
+    if args.find_manifest_sha256 is not None:
+        if any((args.requester is not None, args.dependency is not None, args.follow, args.include_optional,
+                args.show_search_paths, args.show_manifest_sha256, args.expect_target_manifest is not None,
+                args.expect_hop_manifest)):
+            parser.error("--find-manifest-sha256 takes only the archive and optional archive digest")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_manifest_sha256):
+            parser.error("--find-manifest-sha256 requires a 64-digit SHA-256 hex digest")
+    elif args.requester is None or args.dependency is None:
+        parser.error("dependency lookup requires a requester and dependency")
     names = [args.dependency, *args.follow]
     if args.expect_hop_manifest is not None and len(args.expect_hop_manifest) != len(names):
         parser.error("--expect-hop-manifest requires one path per dependency hop")
     try:
-        manifests = load_manifests(args.archive, args.expect_archive_sha256)
+        digests = {} if args.show_manifest_sha256 or args.find_manifest_sha256 is not None else None
+        manifests = load_manifests(args.archive, args.expect_archive_sha256, manifest_digests=digests)
+        if args.find_manifest_sha256 is not None:
+            wanted = args.find_manifest_sha256.lower()
+            print(json.dumps(sorted(path for path, digest in digests.items() if digest == wanted)))
+            return
         requester = args.requester
         hops = []
         for index, name in enumerate(names):
             hop = lookup(manifests, requester, name, args.include_optional, show_search_paths=args.show_search_paths)
+            if args.show_manifest_sha256:
+                hop["manifestSha256"] = digests[hop["manifest"]]
             hops.append(hop)
             requester = hop["manifest"]
             if args.expect_hop_manifest is not None:
