@@ -1745,7 +1745,8 @@ test('checked answers influence task-specific selection and revisions count once
   const a=await worker.delegate({...task,prefer:'groq'});
   const b=await worker.delegate({...task,prefer:'groq-vision'});
   const review={delegationId:a.delegationId,turn:1,verdict:'incorrect'};
-  await worker.reviewAnswer(review);
+  // Concurrent host and CLI submissions can append equivalent events; one turn contributes one scored review.
+  await Promise.all(Array.from({length:6},()=>worker.reviewAnswer(review)));
   await worker.reviewAnswer(review);
   const metrics=(await worker.catalog()).find(r=>r.id==='groq');
   assert.equal(metrics.performance.text.reviewed,1);

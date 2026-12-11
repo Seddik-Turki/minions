@@ -356,6 +356,9 @@ test('CI triage requires a source-backed finding and prints the served model',as
   assert.equal(receipt.nextCheck,answer.nextCheck);
   const review=(turn,verdict)=>spawnSync(process.execPath,[bin,'review-answer',receipt.delegationId,turn,verdict,'--workspace',dir],
     {env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir},encoding:'utf8'});
+  const memoryFile=env.SIDEKICK_MEMORY || path.join(dir,'.free-sidekick','observations.ndjson');
+  const originalHistory=await readFile(memoryFile,'utf8');
+  await writeFile(memoryFile,originalHistory.trimEnd());
   for(const verdict of ['accepted','accepted','incorrect']) {
     const checked=review('1',verdict);
     assert.equal(checked.status,0,checked.stderr);

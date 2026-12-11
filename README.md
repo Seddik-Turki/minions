@@ -37,7 +37,7 @@ Once you have checked a worker's answer against the source, use its delegation I
 free-sidekick review-answer DELEGATION_ID 1 accepted
 ```
 
-Use `incorrect` for a wrong answer. Turn 1 is the original answer; use the follow-up turn number when reviewing a revision. Recording a verdict again with a different outcome updates how that turn is scored. The command uses the same history as `capabilities show` and runs without a provider connection.
+Use `incorrect` for a wrong answer. Turn 1 is the original answer; use the follow-up turn number when reviewing a revision. Recording a verdict again with a different outcome updates how that turn is scored. Each turn contributes one reviewed result, including when two hosts submit feedback concurrently. The latest recorded verdict wins. The command uses the same history as `capabilities show` and runs without a provider connection.
 
 ### Check a file before an upgrade
 
