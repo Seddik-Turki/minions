@@ -92098,3 +92098,77 @@ assert replay() == (3856, 6133, 264, 21, 0, 90)
 assert replay(4) == (28769, 6341, 56, 83, 27, 1001)
 assert replay(1)[:4] == (36486, 6397, 0, 115)
 ```
+
+#### Can a coordinator recover missed updates without rereading the same event twice?
+
+Run the 90-day foreground scan every Sunday from March 10, 2024 through December 6, 2026, including weeks with no updates. It makes 4,390 date-worker reads and returns 6,133 of the 6,397 saved USGS versions on their due Sunday. At each backfill, ask each older date worker for the part of the block the foreground skipped. Its first skipped Sunday is the first Sunday on or after its occurrence date plus 90 days. The skipped weeks for that worker form one interval, so one request can cover them all. Flush the final partial block on the last Sunday.
+
+| Backfill interval in weeks | Extra reads | Total reads | Extra reads returning no IDs | Updates delivered after due Sunday | Longest extra wait in weeks |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 41,907 | 46,297 | 41,670 | 0 | 0 |
+| 2 | 21,045 | 25,435 | 20,808 | 99 | 1 |
+| 4 | 10,614 | 15,004 | 10,378 | 142 | 3 |
+| 8 | 5,405 | 9,795 | 5,170 | 171 | 7 |
+| 13 | 3,730 | 8,120 | 3,498 | 241 | 12 |
+
+All five policies recovered every ID exactly once. At a four-week interval, 122 of the 264 backfilled IDs still arrived on their due Sunday and 142 arrived later. Costs count one worker query per date and requested interval, including empty replies. They assume workers can filter saved updates by date range. The earlier lookback study charged reads only on the 115 nonempty weeks. This replay covers all 144 calendar weeks and measures delay from the Sunday a saved version was due, using one version per event.
+
+Pass the pinned USGS CSV path as the first argument.
+
+```python
+import csv, hashlib, io, sys
+from collections import defaultdict
+from datetime import date, timedelta
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+workers = defaultdict(list)
+due = {}
+def sunday(day):
+    return day + timedelta(days=6-day.weekday())
+for row in csv.DictReader(io.StringIO(raw.decode())):
+    assert row["time"].endswith("Z") and row["updated"].endswith("Z")
+    event, update = (date.fromisoformat(row[key][:10]) for key in ("time", "updated"))
+    assert event <= update and row["id"] not in due
+    workers[event].append((update, row["id"]))
+    due[row["id"]] = sunday(update)
+first, last = min(due.values()), max(due.values())
+week = timedelta(days=7)
+sundays = [first+i*week for i in range((last-first).days//7+1)]
+def deliver(received, end, items):
+    for key in items:
+        assert key not in received
+        received[key] = (end-due[key]).days//7
+weekly = {}
+reads = 0
+for end in sundays:
+    for event, records in workers.items():
+        if 0 <= (end-event).days < 90:
+            reads += 1
+            deliver(weekly, end, (key for updated,key in records if end-week < updated <= end))
+print(first, last, len(sundays), reads, len(weekly))
+assert (len(sundays), reads, len(weekly), len(due)) == (144, 4390, 6133, 6397)
+expected = {1: (41907,0,0), 2: (21045,99,1), 4: (10614,142,3),
+            8: (5405,171,7), 13: (3730,241,12)}
+for period in expected:
+    received = weekly.copy()
+    extra = 0
+    empty = 0
+    for i in range(0, len(sundays), period):
+        block = sundays[i:i+period]
+        end = block[-1]
+        for event, records in workers.items():
+            start = max(block[0], sunday(event+timedelta(days=90)))
+            if start > end:
+                continue
+            hits = [key for updated,key in records if start-week < updated <= end]
+            extra += 1
+            empty += not hits
+            deliver(received, end, hits)
+    assert received.keys() == due.keys() and min(received.values()) == 0
+    delays = sorted(received[key] for key in received.keys()-weekly.keys())
+    print(period, extra, reads+extra, empty, sum(d>0 for d in delays),
+          sum(delays), max(delays))
+    assert (extra, sum(d>0 for d in delays), max(delays)) == expected[period]
+```
