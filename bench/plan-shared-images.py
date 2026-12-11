@@ -35,7 +35,23 @@ def pack_single_image_questions(paper, questions, limit, cap):
     return packets
 
 
-def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None):
+def reviewer_answers(reply, papers):
+    if not isinstance(reply, list):
+        raise ValueError("Expected an array of reviewer answers")
+    answers = {}
+    for row in reply:
+        if not isinstance(row, list) or len(row) != 3 or not all(isinstance(v, str) and v.strip() for v in row):
+            raise ValueError("Expected nonblank [paper ID, question ID, answer string]")
+        paper, question, answer = row
+        if question not in papers.get(paper, {}):
+            raise ValueError(f"Unknown reviewer question: {paper}/{question}")
+        if (paper, question) in answers:
+            raise ValueError(f"Repeated reviewer question: {paper}/{question}")
+        answers[paper, question] = answer
+    return answers
+
+
+def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None, replies=None):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -56,6 +72,12 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False, dispute
             raise ValueError(f"Repeated question in {paper}: {question}")
         questions[question] = list(dict.fromkeys(images))
 
+    if replies is not None:
+        if disputes is not None or len(replies) != 2:
+            raise ValueError("Supply two reviewer replies or one dispute list")
+        left, right = (reviewer_answers(reply, papers) for reply in replies)
+        disputes = [[p, q] for p, questions in papers.items() for q in questions
+                    if (p, q) not in left or left[p, q] != right.get((p, q))]
     if disputes is not None:
         if not isinstance(disputes, list):
             raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
@@ -307,6 +329,8 @@ if __name__ == "__main__":
                       help="List changed current packet digests and paper-local filenames new to the roster")
     mode.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
                       help="pack all questions sharing a paper-local image with a disputed question")
+    mode.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
+                      help="build image review packets for missing or unequal answer strings")
     args = parser.parse_args()
     if args.minimize_attachments and args.max_lost_questions is not None:
         parser.error("--minimize-attachments is incompatible with replicated dispatch planning")
@@ -342,7 +366,9 @@ if __name__ == "__main__":
                 if disputes is None:
                     raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
             packets = plan(rows, args.max_images, args.max_questions,
-                           minimize_attachments=args.minimize_attachments, disputes=disputes)
+                           minimize_attachments=args.minimize_attachments, disputes=disputes,
+                           replies=([json.loads(path.read_text(encoding="utf-8-sig"))
+                                     for path in args.compare_reviewers] if args.compare_reviewers else None))
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images

@@ -7,6 +7,17 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_compare_reviewers_uses_original_strings_and_flags_missing_answers(self):
+        rows = [["p", q, [q]] for q in "abcde"]
+        left = [["p", "a", "3%"], ["p", "b", "OK"], ["p", "c", "yes"]]
+        right = [["p", "d", "yes"], ["p", "b", "OK"], ["p", "a", "3"]]
+        expected = plan(rows, 2, disputes=[["p", q] for q in "acde"])
+        self.assertEqual(plan(rows, 2, replies=[left, right]), expected)
+        self.assertEqual(plan(rows, 2, replies=[right, left]), expected)
+        for invalid in (left + left, [["p", "z", "ok"]], [["p", "a", " "]], None):
+            with self.assertRaises(ValueError):
+                plan(rows, 2, replies=[invalid, right])
+
     def test_disputes_expand_one_image_hop_within_the_paper(self):
         rows = [["p", "a", ["x"]], ["p", "b", ["x", "y"]], ["p", "c", ["y"]],
                 ["other", "a", ["x"]]]
