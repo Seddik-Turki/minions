@@ -84282,3 +84282,34 @@ print(stats)
 assert stats == dict(full_bytes=1474822, resume_bytes=1209830, reads=2979, reviewed_blocks=2333,
                      reused=646, unparseable=3, larger=0)
 ```
+
+#### Does retaining prompt setup reduce token counts as much as reply bytes?
+
+Across the same 2,979 Python 3.12.1 reads, full setup took 549,414 reply tokens and resuming from a cached prefix took 466,503. That saves 82,911 tokens (15.1%) under `o200k_base`, compared with 18.0% by bytes. Every one of the 646 resumed reads was smaller in tokens. The 2,333 first reads were identical. The largest single reply fell from 850 to 721 tokens. Each reply was encoded separately, including its final LF. These figures measure the CLI reply text alone. They do not include prompts, request arguments, provider framing or billing.
+
+To reproduce, add `pairs = []` before the archive loop above. Inside the target loop, immediately before `stats.update(reads=...)`, collect both original reply bodies:
+
+```python
+pairs.append([json.dumps(body) + "\n" for body in (full, reply)])
+```
+
+After the scan, write `Path("prompt-reply-pairs.json").write_text(json.dumps(pairs), encoding="utf-8")`. Run the following CommonJS script with `js-tiktoken@1.0.21` installed and the pairs file as its first argument.
+
+```js
+const fs = require("node:fs");
+const { getEncoding } = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const totals = [0, 0], peaks = [0, 0], wins = [0, 0, 0];
+for (const bodies of JSON.parse(fs.readFileSync(process.argv[2], "utf8"))) {
+  const counts = bodies.map(body => enc.encode(body).length);
+  for (let i = 0; i < 2; i++) {
+    totals[i] += counts[i];
+    peaks[i] = Math.max(peaks[i], counts[i]);
+  }
+  wins[Math.sign(counts[0] - counts[1]) + 1]++;
+}
+const assert = require("node:assert/strict");
+assert.deepEqual(totals, [549414, 466503]);
+assert.deepEqual(peaks, [850, 721]);
+assert.deepEqual(wins, [0, 2333, 646]);
+```
