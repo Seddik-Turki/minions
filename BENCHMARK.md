@@ -55412,6 +55412,50 @@ for name, signatures in old.items():
 assert lead_counts == {0: 55}
 ```
 
+#### How many times must workers reopen files for the 55 unresolved citations?
+
+The 55 earlier overloads needing review belong to 25 qualified callables in 13 current files. Suppose every assignment reads its complete current file once, with no cache shared across assignments. Dispatching by file lets a worker reuse the source while returning a separate verdict for each earlier ordinal. The busiest file, `configparser.pyi`, has 12 review tickets.
+
+| Assignment policy | Current-file reads | Current-file bytes |
+| --- | ---: | ---: |
+| One citation per assignment | 55 | 1,343,204 |
+| One callable per assignment | 25 | 609,429 |
+| One file, up to four citations per assignment | 19 | 385,603 |
+| One file, all its citations | 13 | 203,598 |
+
+These are raw file-body sizes for the pinned snapshots. Earlier excerpts, worker replies and model usage are outside the measurement. A worker using targeted line reads would have a different cost. Continue the cross-release replay above:
+
+```python
+from collections import defaultdict
+
+tickets = defaultdict(list)
+for name, signatures in old.items():
+    for ordinal, signature in enumerate(signatures, 1):
+        if signature not in new.get(name, ()):
+            tickets[name].append(ordinal)
+
+# Compare dispatch policies for workers reading the complete current file.
+by_file = defaultdict(list)
+for name, ordinals in tickets.items():
+    by_file[name[0]].extend((name, ordinal) for ordinal in ordinals)
+sizes = {member: (new_root / member).stat().st_size for member in by_file}
+single = sum(sizes[file] * len(rows) for file, rows in by_file.items())
+per_name = sum(sizes[name[0]] for name in tickets)
+per_file = sum(sizes.values())
+flat = [(name, ordinal) for rows in by_file.values() for name, ordinal in rows]
+assert len(flat) == len(set(flat)) == status["absent"]
+print(len(flat), len(tickets), len(by_file), single, per_name, per_file)
+print(max(by_file, key=lambda file: len(by_file[file])), max(map(len, by_file.values())))
+cap = 4
+batches = [(file, rows[i:i + cap]) for file, rows in by_file.items()
+           for i in range(0, len(rows), cap)]
+assert [ticket for _, batch in batches for ticket in batch] == flat
+print(len(batches), sum(sizes[file] for file, _ in batches))
+assert (len(flat), len(tickets), len(by_file)) == (55, 25, 13)
+assert (single, per_name, per_file) == (1343204, 609429, 203598)
+assert (len(batches), sum(sizes[file] for file, _ in batches)) == (19, 385603)
+```
+
 #### Is the target Python version enough to select overload citations?
 
 At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.
