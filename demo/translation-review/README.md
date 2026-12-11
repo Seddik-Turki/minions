@@ -40,6 +40,16 @@ node bin/free-sidekick.mjs locale-entries demo/translation-review/fr.json debug.
 
 Each packet records the original file name, SHA-256 of its bytes, and the requested entries in order. Ask the worker to quote the values and use the original `keyLine`, `valueLine` and `endLine` fields for citations. For an array, `valueLine` locates the opening bracket and `formLines` locates each translated string in order. An absent key has `missing: true`. Dots in keys are literal. This command reads top-level JSON strings and arrays of translated forms locally. Pass just the filenames and keys you intend to share.
 
+### Select a gettext PO message
+
+For a UTF-8 PO file, pass the exact English message ID. For example, from a Joplin checkout with Minions on your PATH, run:
+
+```sh
+free-sidekick po-entry packages/tools/locales/fr_FR.po "%d connection"
+```
+
+The output includes the source reference, comments and flags attached to the active entry, its context, singular and plural IDs, and each translation present in the file. Each field includes its decoded text and inclusive physical line range. The SHA-256 identifies the original file bytes. When several entries share an ID, add `--context "menu"` or `--no-context` for the entry without a context. Missing and ambiguous selections exit with an error before printing a packet. Review references and translator comments before sharing the packet. Keep your project's normal gettext validation in CI. [Pinned Joplin example](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/tools/locales/fr_FR.po#L148-L152)
+
 **Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Tell the worker how your catalog stores translations. In the Joplin example below, the key is the English message and the array contains translated forms. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
 
 For a real example, compare Joplin's English heading and Estonian string with the issue report. [Pinned locale entry](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/lib/locales/et_EE.json#L1947-L1949) · [Joplin issue](https://github.com/laurent22/joplin/issues/16832)

@@ -259,6 +259,28 @@ test('host-status distinguishes a listed launcher from a verified delegation', (
   }
 });
 
+test('po-entry selects one active gettext message with context and plural citations',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-po-');
+  const file=path.join(dir,'messages.po');
+  await writeFile(file,['#~ msgid "thing"','#~ msgstr "obsolete"','msgid "thing"','msgstr "plain"',
+    '#: src/menu.js:10','#, fuzzy','msgctxt "menu"','msgid ""','"thing"','msgid_plural "things"',
+    'msgstr[0] "un"','msgstr[1] ""','"deux"','msgid "other"','msgstr "private-neighbor"'].join('\r\n'));
+  const run=(...args)=>spawnSync(process.execPath,[bin,'po-entry',file,...args],{env,encoding:'utf8'});
+  for (const args of [['thing'],['missing'],['thing','--context','wrong']]) {
+    const result=run(...args);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
+  const result=run('thing','--context','menu');
+  assert.equal(result.status,0,result.stderr);
+  const packet=JSON.parse(result.stdout);
+  assert.deepEqual(packet.fields.msgid,{line:8,endLine:9,text:'thing'});
+  assert.deepEqual(packet.fields['msgstr[1]'],{line:12,endLine:13,text:'deux'});
+  assert.deepEqual(packet.comments,[{line:5,text:'#: src/menu.js:10'},{line:6,text:'#, fuzzy'}]);
+  assert.doesNotMatch(result.stdout,/obsolete|private-neighbor/);
+  assert.equal(JSON.parse(run('thing','--no-context').stdout).fields.msgstr.text,'plain');
+});
+
 test('locale-entries returns only selected strings and original physical line ranges',async t=>{
   const {dir}=await ownedTempDir(t,'minions-locale-');
   const file=path.join(dir,'messages.json');

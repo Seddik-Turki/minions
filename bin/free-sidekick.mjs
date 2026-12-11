@@ -906,6 +906,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick po-entry FILE MSGID [--context TEXT | --no-context]  Extract one UTF-8 gettext entry with source citations
   free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
@@ -951,7 +952,7 @@ Commands:
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // Locale extraction takes literal file and key names, including names that look like flags.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
-const literalLocaleArgs = command === 'locale-entries' && rest.length >= 2;
+const literalLocaleArgs = (command === 'locale-entries' || command === 'po-entry') && rest.length >= 2;
 const helpRequested = command === 'help' || isHelpFlag(command) || (!literalLocaleArgs && rest.some(isHelpFlag));
 const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
 const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
@@ -1028,6 +1029,14 @@ else switch (command) {
       const config = client === 'openclaw' ? {mcp:{servers}} : {mcpServers:servers};
       console.log(JSON.stringify(config, null, 2));
     }
+    break;
+  }
+  case 'po-entry': {
+    if (!rest[0] || !rest[1] || !(rest.length === 2 || (rest.length === 3 && rest[2] === '--no-context') || (rest.length === 4 && rest[2] === '--context')))
+      fail('Usage: free-sidekick po-entry FILE MSGID [--context TEXT | --no-context]');
+    const {poEntry} = await import('./po-entry.mjs');
+    try { console.log(JSON.stringify(poEntry(rest[0], rest[1], rest[2] === '--no-context' ? null : rest[3]),null,2)); }
+    catch(error) { fail(error.message); }
     break;
   }
   case 'locale-entries': {
