@@ -83041,3 +83041,55 @@ for pool, expected in [(texts, (201919, 78, 7607)), (band, (110, 60, 4))]:
     assert not rare_miss(hi - 1) and rare_miss(hi)
     assert (n, d, hi) == expected
 ```
+
+#### Can an added Python file reuse the previous release’s source review?
+
+For a content-only check, a coordinator can look for the new file’s exact bytes anywhere in the preceding wheel before assigning it to a worker. Across 26 adjacent pip upgrades, 311 Python paths appeared in a release after being absent from the previous one. Of those tickets, 304 had new bytes, two had a single matching old path that disappeared, and five had several matching old paths. All five ambiguous bodies were empty `__init__.py` files, with 8 to 11 possible old paths each.
+
+For example, pip 20.1 added `pip/_internal/distributions/sdist.py`. All 4,086 bytes matched the preceding `pip/_internal/distributions/source.py`. A reviewer who already checked that body can carry forward a whitespace verdict and still assign the new import path for an integration check. Matching bytes alone cannot establish rename history. The counts assume the prior wheel’s bodies have already been reviewed under the same content rule.
+
+Run from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+counts = Counter()
+matches = []
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        by_body = defaultdict(list)
+        for p, body in previous.items():
+            by_body[body].append(p)
+        for p in sorted(current.keys() - previous.keys()):
+            body = current[p]
+            sources = by_body.get(body, [])
+            if not sources:
+                category = "new bytes"
+            elif len(sources) > 1:
+                category = "multiple sources"
+            elif sources[0] in current:
+                category = "source path retained"
+            else:
+                category = "source path removed"
+            counts[category] += 1
+            if sources:
+                matches.append((name, p, len(body), sorted(sources)))
+    previous = current
+print(dict(counts))
+for name, path, size, sources in matches:
+    print(name, path, size, len(sources), sources[0] if len(sources) == 1 else "-")
+assert counts == {"new bytes": 304, "source path removed": 2, "multiple sources": 5}
+assert [len(s) for _, _, size, s in matches if size == 0] == [8, 8, 8, 10, 11]
+```
