@@ -94695,3 +94695,5 @@ print(dict(counts))
 assert counts == {"new command sequence": 10, "same commands, changed expected output": 5,
                   "same commands and expected output": 1}
 ```
+
+To send a worker both versions for comparison, run `python bench/plan-doctest-reviews.py PREVIOUS.zip CURRENT.zip --compare-commands`. Each queued job now includes `priorCommandMatches`, one entry per distinct earlier block with the identical sequence of parsed commands. Each entry carries its full-text SHA-256, all of its prior page/block locations, and whether the entire sequence of expected outputs matches. An empty list means no earlier block had those commands. These locations are comparison candidates even when `--accepted-digests` is supplied: the presence of a candidate says nothing about whether its review was accepted. Adding the comparison leaves the queue membership unchanged.

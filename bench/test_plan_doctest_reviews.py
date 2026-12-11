@@ -44,3 +44,21 @@ class ReviewQueueTests(unittest.TestCase):
                 history.write_text(json.dumps(invalid), encoding="utf8")
                 result = subprocess.run(cmd, capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
+
+    def test_command_matches_keep_conflicting_expectations_and_all_locations(self):
+        with TemporaryDirectory() as tmp:
+            before, after = [Path(tmp) / name for name in ("before.zip", "after.zip")]
+            base = "<pre>setup\n>>> f()\n1\n</pre>"
+            with ZipFile(before, "w") as z:
+                z.writestr("a.html", base + base.replace("1", "2"))
+                z.writestr("b.html", base)
+            with ZipFile(after, "w") as z:
+                z.writestr("a.html", base.replace("setup", "new setup") + "<pre>>>> g()\n2\n</pre>")
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-doctest-reviews.py")), str(before), str(after)]
+            original = json.loads(subprocess.check_output(cmd))
+            report = json.loads(subprocess.check_output(cmd + ["--compare-commands"]))
+            matches, none = [job.pop("priorCommandMatches") for job in report["jobs"]]
+            self.assertEqual(original, report)
+            self.assertEqual(none, [])
+            self.assertEqual([(m["expectedOutputMatches"], m["locations"]) for m in matches],
+                             [(True, [["a.html", 1], ["b.html", 1]]), (False, [["a.html", 2]])])
