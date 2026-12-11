@@ -2084,8 +2084,12 @@ def compare_license_files(wheels):
                 members.append({"path": entry.filename, "bytes": len(payload), "sha256": digest})
                 if entry.filename in (f"{directory}/LICENSE.txt", f"{directory}/licenses/LICENSE.txt"):
                     first_line, _, remainder = payload.replace(b"\r\n", b"\n").partition(b"\n")
+                    try:
+                        first_line_text = first_line.decode("utf-8")
+                    except UnicodeDecodeError:
+                        first_line_text = None
                     project_notices.append({
-                        "path": entry.filename, "sha256": digest, "firstLine": first_line.decode("utf-8"),
+                        "path": entry.filename, "sha256": digest, "firstLine": first_line_text,
                         "crlfCount": payload.count(b"\r\n"), "lfCount": payload.count(b"\n"),
                         "afterFirstLineLfSha256": hashlib.sha256(remainder).hexdigest(),
                     })
@@ -2818,7 +2822,7 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="for a source line, source span or --read-notice, cap compact UTF-8 JSON including its final LF")
     parser.add_argument("--notice-reply-sizes", action="store_true",
-                        help="with --group-notice-reviews --release, include each full compact reply size in bytes")
+                        help="with --group-notice-reviews --release, include each full compact reply size in bytes (null with replySizeError for non-UTF-8 text)")
     parser.add_argument("--notice-offset", type=int, metavar="N",
                         help="with --read-notice and --max-reply-bytes, fit a chunk from zero-based Unicode code point N")
     parser.add_argument("--fit-span", action="store_true",
@@ -3010,8 +3014,12 @@ if __name__ == "__main__":
                 with ZipFile(wheel) as archive:
                     for digest, group in result["bySha256"].items():
                         paths = sorted(member["path"] for member in group["members"])
-                        reply = notice_reply(archive, wheel, digest, paths)
-                        group["replyBytes"] = len(compact_json_line(reply))
+                        try:
+                            reply = notice_reply(archive, wheel, digest, paths)
+                        except UnicodeDecodeError:
+                            group.update(replyBytes=None, replySizeError="Notice text is not valid UTF-8")
+                        else:
+                            group["replyBytes"] = len(compact_json_line(reply))
         else:
             result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
     elif args.read_notice:
