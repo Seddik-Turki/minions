@@ -92263,3 +92263,72 @@ for prompt, reply in [(32768, 4096), (868928, 131072), (868929, 131072)]:
     observed.append((len(known), len(possible), floor(known), floor(possible)))
 assert observed == [(1,6,0,3), (1,3,0,1), (0,2,0,1)]
 ```
+
+#### How many chart attachments buy protection against one missing packet?
+
+A host must assign all 2,500 ChartQA test questions before dispatch. Each packet carries one chart and up to a fixed number of its questions. The host may repeat individual question IDs across packets. Suppose any one packet reply can disappear, every surviving reply answers all its IDs correctly, and no retry is allowed. For each distinct chart size, enumerate all nonempty question subsets under the cap and all multisets of packets in increasing packet count. Among the smallest valid plans prefer fewer dispatched question entries. Per-chart minima add because each request carries one chart and any chart could lose the reply.
+
+| Questions per packet | Minimum attachments for zero lost answers | At most one lost answer | At most two lost answers |
+| ---: | ---: | ---: | ---: |
+| 2 | 3,187 | 2,365 | 1,651 |
+| 3 | 3,052 | 2,338 | 1,644 |
+| 4 | 3,025 | 2,331 | 1,644 |
+| 5 | 3,018 | 2,331 | 1,644 |
+
+At cap three, duplicating all 1,536 ordinary packets takes 3,072 attachments. Repacking the same 5,000 question entries gives complete single-loss protection in 3,052. At cap four with one lost answer allowed, there is a different choice: two packets for a five-question chart can carry ABCD and ABCE. Either surviving reply answers four questions. Across the full test set this policy objective needs 2,331 attachments and 2,669 question entries. Reducing the maximum loss to zero at that cap needs 3,025 attachments and 5,000 entries. A worker outage that takes several packets down together requires a different fault model. These are offline dispatch counts.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from itertools import combinations_with_replacement
+import json
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test")
+counts = Counter()
+for source, pin in [("human","5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+                    ("augmented","9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1")]:
+    with urlopen(f"{root}/test_{source}.json", timeout=30) as response:
+        raw = response.read()
+    assert sha256(raw).hexdigest() == pin
+    counts.update(row["imgname"] for row in json.loads(raw))
+sizes = Counter(counts.values())
+def best(n, cap, loss):
+    full = (1 << n) - 1
+    allowed = [mask for mask in range(1, full+1) if mask.bit_count() <= cap]
+    for k in range(1, 2*n+1):
+        winner = None
+        for masks in combinations_with_replacement(allowed, k):
+            seen = twice = 0
+            for mask in masks:
+                twice |= seen & mask
+                seen |= mask
+            if seen != full or any((mask & ~twice).bit_count() > loss for mask in masks):
+                continue
+            candidate = sum(m.bit_count() for m in masks), masks
+            if winner is None or candidate < winner:
+                winner = candidate
+        if winner is not None:
+            return k, *winner
+    raise AssertionError("Duplicating singleton packets always suffices")
+results = {}
+for cap in (2,3,4,5):
+    for loss in (0,1,2):
+        total = entries = 0
+        for n,freq in sizes.items():
+            k, copies, masks = best(n,cap,loss)
+            total += k*freq
+            entries += copies*freq
+            for missing in range(k):
+                surviving = 0
+                for j,mask in enumerate(masks):
+                    if j != missing:
+                        surviving |= mask
+                assert n-surviving.bit_count() <= loss
+        results[cap,loss] = (total, entries)
+        print(cap, loss, total, entries)
+print("five questions", best(5,4,1))
+assert results[3,0] == (3052,5000) and results[4,1] == (2331,2669)
+assert results[4,2] == (1644,2507) and sum(counts.values()) == 2500
+```
