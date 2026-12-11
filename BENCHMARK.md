@@ -105410,3 +105410,80 @@ assert (len(days),counts["used"],counts["assignments"]) == (364,24399,1092)
 assert (counts["linear wrong sector"],counts["heading only wrong sector"]) == (113,9)
 assert (counts["errors 0"],counts["errors 1"],counts["certified tenths"]) == (4,0,360)
 ```
+
+## Can a cached compass heading recover the city's wind sector during an airport outage?
+
+Withhold each airport in turn on each of the 364 dates from the preceding wind study. Taking the surviving airports' mean direction at face value yielded the wrong eight-way heading in **123 of 1,092 outages**. Instead the coordinator can bound the missing airport's contribution to the pooled vector.
+
+| Cached information for the missing airport on the assigned date | Certified citywide sectors | Unresolved |
+|---|---:|---:|
+| Eligible observation count | 0 | 1,092 |
+| Count and local eight-way heading | 787 | 305 |
+| Count, local heading and resultant length rounded to the nearest integer | 838 | 254 |
+
+Every certified sector matched the full scan. The count bounds the length of the missing vector because each eligible observation contributed a unit vector. The cached heading confines its direction to a 45-degree sector; it does not give the length. For each possible citywide sector, project the surviving vector onto the two inward normals to its edges. Add the smallest possible projection of the missing vector onto each normal. Strictly positive lower bounds for both put the pooled vector inside the sector and exclude a zero resultant. The replay treats boundaries conservatively and allows any length consistent with the cache.
+
+The date on the cached evidence matters. Using the **previous calendar day's** local heading with the current count was possible on 1,089 outages. It yielded 429 apparently decisive answers, of which 36 were wrong. A worker should bind this cache to the date, airport, eligibility rule and source snapshot before using it to certify an answer.
+
+Continue the previous pinned weather replay in the same Python process.
+
+```python
+def inward(bearing):
+    angle = math.radians(bearing)
+    return math.sin(angle), math.cos(angle)
+
+def lower_projection(normal, cached, low, high):
+    if cached is None:
+        return -high
+    center = 45*cached
+    # Minimize cos(angle - normal) over the entire closed cached sector.
+    if distance(normal+180, center) <= 22.5:
+        cosine = -1
+    else:
+        cosine = min(math.cos(math.radians(center+edge-normal)) for edge in (-22.5,22.5))
+    return min(low*cosine, high*cosine)
+
+def certify(live, cached, low, high):
+    for candidate in range(8):
+        margins = []
+        for normal in (45*candidate-67.5,45*candidate+67.5):
+            nx,ny = inward(normal)
+            margins.append(live[0]*nx + live[1]*ny + lower_projection(normal,cached,low,high))
+        if min(margins) > 1e-9:
+            return candidate
+    return None
+
+results = Counter()
+from datetime import date, timedelta
+for (month,day), airports in days.items():
+    truth = sector(direction(*vector([a for angles in airports.values() for a in angles])))
+    for missing, angles in airports.items():
+        live = vector([a for net,rows in airports.items() if net != missing for a in rows])
+        naive = sector(direction(*live))
+        results["survivors wrong"] += naive != truth
+        stored = vector(angles)
+        m = len(angles)
+        cached = sector(direction(*stored))
+        r = round(math.hypot(*stored))
+        for mode, heading, low, high in [
+                ("count",None,0,m), ("sector",cached,0,m),
+                ("sector and length",cached,max(0,r-0.5),min(m,r+0.5))]:
+            answer = certify(live,heading,low,high)
+            if answer is not None:
+                assert answer == truth
+                results[mode] += 1
+        yesterday = date(2013,month,day) - timedelta(days=1)
+        prior = days.get((yesterday.month,yesterday.day), {}) if yesterday.year == 2013 else {}
+        if missing in prior:
+            old_sector = sector(direction(*vector(prior[missing])))
+            wrong_snapshot = certify(live,old_sector,0,m)
+            results["previous day available"] += 1
+            if wrong_snapshot is not None:
+                results["previous day decisive"] += 1
+                results["previous day wrong"] += wrong_snapshot != truth
+        results["outages"] += 1
+print(results)
+assert (results["outages"],results["survivors wrong"]) == (1092,123)
+assert [results[k] for k in ("count","sector","sector and length")] == [0,787,838]
+assert [results[k] for k in ("previous day available","previous day decisive","previous day wrong")] == [1089,429,36]
+```
