@@ -67,13 +67,26 @@ def changes(previous, current):
 
 def optimal_queue(questions, costs, needed, budget):
     """Maximize newly complete questions, then minimize attachment count."""
-    by_paper = defaultdict(list)
-    for index, keys in enumerate(questions):
-        by_paper[keys[0][0]].append(index)
-    # Each state stores the best score and packet indices at an exact cost.
+    # Only packets that share an unfinished question can affect one another's score.
+    unseen = set(range(len(questions)))
     states = {0: (0, ())}
-    for indices in by_paper.values():
-        keys = {key for i in indices for key in questions[i]}
+    for start in range(len(questions)):
+        if start not in unseen:
+            continue
+        unseen.remove(start)
+        stack = [start]
+        indices = []
+        keys = set()
+        while stack:
+            i = stack.pop()
+            indices.append(i)
+            for key in questions[i]:
+                if key not in keys:
+                    keys.add(key)
+                    neighbors = needed[key] & unseen
+                    unseen.difference_update(neighbors)
+                    stack.extend(neighbors)
+        indices.sort()
         local = {0: (0, ())}
         for width in range(1, min(len(indices), budget // min(costs[i] for i in indices)) + 1):
             for choice in combinations(indices, width):
@@ -92,7 +105,7 @@ def optimal_queue(questions, costs, needed, budget):
                     merged[total] = score + extra, prior + choice
         states = merged
     best = max(states, key=lambda cost: (states[cost][0], -cost))
-    return states[best][1]
+    return sorted(states[best][1])
 
 
 def pending_order(packets, completed, prioritize, image_budget=None, *, exact=False):
@@ -153,7 +166,7 @@ if __name__ == "__main__":
     parser.add_argument("--retry-image-budget", type=int, metavar="COUNT",
                         help="With --pending-after, maximize immediate question completions per image within this allowance")
     parser.add_argument("--exact-image-budget", action="store_true",
-                        help="Optimize the entire retry budget by enumerating affordable subsets per paper")
+                        help="Optimize the entire retry budget by searching sets of packets linked by shared questions")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")

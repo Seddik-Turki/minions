@@ -122,3 +122,16 @@ class SharedImageTests(unittest.TestCase):
         self.assertEqual(order(packets, set(), False, 2), ids[:2])
         self.assertEqual(order(packets, set(), False, 2, exact=True), ids[1:])
         self.assertEqual(order(packets, set(), False, 0, exact=True), [])
+
+    def test_optimal_queue_independent_questions_in_one_paper(self):
+        module = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))
+        questions = [[("p", str(i))] for i in range(40)]
+        # A shared question connects the first and last packets across the independent groups.
+        questions[0].append(("p", "both"))
+        questions[-1].append(("p", "both"))
+        needed = {("p", str(i)): {i} for i in range(40)}
+        needed["p", "both"] = {0, 39}
+        result = module["optimal_queue"](questions, [1]*40, needed, 20)
+        self.assertEqual(result, sorted(set(result)))
+        self.assertEqual(len(result), 20)
+        self.assertTrue({0, 39} <= set(result))
