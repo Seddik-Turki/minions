@@ -84704,3 +84704,45 @@ assert sum(len(releases) >= 2 for releases in providers.values()) == 25
 One live Cerebras gpt-oss-120b trial received four labelled rows from the cross-release review table above. The task required at least 20 texts available to both reviewers and at least 25 available to either, then minimized the total wheel count. Rows B and D qualified. B used two wheels and D used four. The worker chose B, cited capture row 3 and correctly limited the claim to availability of texts. The selection can also be computed locally from these four rows. This trial measures one worker answer, with no comparison of host cost or reviewer accuracy.
 
 The [saved trial](bench/receipts/wheel-review-coverage-choice.json) includes the task, exact table, answer and accepted review. The worker used read_file, two requests, 551 input tokens and 447 output tokens.
+
+#### Can command alias changes decide which pip entry modules a worker should reread?
+
+Treat each declared console command as a ticket to review the exact bytes of its entry module. All 71 tickets across the 27 pinned wheels point to `pip._internal.cli.main:main`. Caching by alias and module digest still issues 31 distinct reads. Caching by module digest and recording every release and alias separately needs 11. This covers entry-module text only. Runtime behavior can also depend on imports, interpreter state and the invocation name.
+
+The alias list alone makes a poor dispatch rule. In 26 adjacent upgrades, eight changed the module while retaining exactly the same aliases, seven changed aliases while retaining the module, two changed both, and nine changed neither. For example, 22.1 to 22.2 replaces the declaration `pip3.10` with `pip3.8` while retaining identical entry-module bytes. From 25.0 to 25.1 the declared names remain `pip` and `pip3` while the module changes. These are wheel declarations. Installers can generate additional command names.
+
+Run with the pinned wheel directory as the argument.
+
+```python
+import configparser
+import hashlib
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+rows = []
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')))):
+    pin = pins[name]
+    wheel = Path(sys.argv[1], name)
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        member, = [p for p in archive.namelist() if p.endswith(".dist-info/entry_points.txt")]
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.optionxform = str
+        cfg.read_string(archive.read(member).decode())
+        aliases = dict(cfg["console_scripts"])
+        assert len(set(aliases.values())) == 1
+        target = aliases["pip"]
+        module, symbol = target.split(":")
+        body = archive.read(module.replace(".", "/") + ".py")
+        rows.append((name.split("-")[1], tuple(sorted(aliases)), target, hashlib.sha256(body).hexdigest()))
+from collections import Counter
+grid = Counter((a[1] != b[1], a[3] != b[3]) for a, b in zip(rows, rows[1:]))
+tasks = [(alias, target, digest) for _, aliases, target, digest in rows for alias in aliases]
+print(grid, len(tasks), len({(a,d) for a,_,d in tasks}), len({d for _,_,d in tasks}))
+assert grid == {(False, False): 9, (False, True): 8, (True, False): 7, (True, True): 2}
+assert len(tasks) == 71 and len({(a,d) for a,_,d in tasks}) == 31
+assert len({d for _,_,d in tasks}) == 11 and len({t for _,t,_ in tasks}) == 1
+```
