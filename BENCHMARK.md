@@ -84746,3 +84746,69 @@ assert grid == {(False, False): 9, (False, True): 8, (True, False): 7, (True, Tr
 assert len(tasks) == 71 and len({(a,d) for a,_,d in tasks}) == 31
 assert len({d for _,_,d in tasks}) == 11 and len({t for _,t,_ in tasks}) == 1
 ```
+
+#### Can npm launcher reviews be shared by relative target path?
+
+Across npm 11.0.0 and 11.1.0, the root and bundled package manifests each release exposes declare 17 command entries. Resolving each target against its declaring package produces 17 archive paths and 16 distinct launcher bodies per release. Every path and digest stayed the same across the upgrade. A coordinator reviewing only the launcher text can assign 16 body reads for the 34 release-specific entries and retain the package path and command name for each occurrence.
+
+Grouping by the normalized relative target alone yields 13 keys per release and merges unrelated sources. Three distinct launchers are declared as `bin/index.js` (arborist, installed-package-contents and pacote), and two are declared as `dist/esm/bin.mjs` (glob and rimraf). By contrast, the two copies declaring the mkdirp command really do contain identical launcher bytes. Shared bytes justify reusing a source excerpt. Dependency resolution at the two locations and installed command behavior require separate evidence.
+
+Run with the two pinned npm archives in the temporary directory shown below.
+
+```python
+import hashlib
+import json
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
+from tarfile import open as open_tar
+
+def command_inventory(archive_path, pin):
+    assert hashlib.sha256(archive_path.read_bytes()).hexdigest() == pin
+    rows = []
+    with open_tar(archive_path) as tar:
+        files = {m.name: m for m in tar if m.isfile()}
+        for path in sorted(files):
+            directory = PurePosixPath(path).parent
+            # Only the root and actual bundled package roots, including scoped packages.
+            if PurePosixPath(path).name != "package.json":
+                continue
+            if str(directory) != "package" and not (directory.parent.name == "node_modules" or
+                    (directory.parent.name.startswith("@") and directory.parent.parent.name == "node_modules")):
+                continue
+            pkg = json.load(tar.extractfile(files[path]))
+            bins = pkg.get("bin", {})
+            if isinstance(bins, str):
+                bins = {pkg["name"].split("/")[-1]: bins}
+            for command, target in bins.items():
+                assert not target.startswith("/") and ".." not in PurePosixPath(target).parts
+                resolved = str(directory / target)
+                data = tar.extractfile(files[resolved]).read()
+                rows.append((path, command, str(PurePosixPath(target)), resolved, hashlib.sha256(data).hexdigest()))
+    return rows
+
+import os
+root = Path(os.environ["TEMP"])
+inventories = []
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    rows = command_inventory(root / f"minions-npm-{version}.tgz", pin)
+    inventories.append(rows)
+    by_target = defaultdict(list)
+    for path, command, target, resolved, digest in rows:
+        by_target[target].append((command, resolved, digest))
+    conflicts = {target: values for target, values in by_target.items() if len({v[2] for v in values}) > 1}
+    assert (len(rows),len(by_target),len({r[3] for r in rows}),len({r[4] for r in rows})) == (17,13,17,16)
+    assert set(conflicts) == {"bin/index.js", "dist/esm/bin.mjs"}
+    print(version, [(k,[v[0] for v in vs]) for k,vs in conflicts.items()])
+before,after = inventories
+assert [r[:4] for r in before] == [r[:4] for r in after]
+assert before == after
+by_hash = defaultdict(list)
+for path, command, target, resolved, digest in before:
+    by_hash[digest].append((command, resolved))
+shared, = [items for items in by_hash.values() if len(items) > 1]
+assert [name for name, _ in shared] == ["mkdirp", "mkdirp"]
+print("identical mkdirp launchers", shared)
+```
