@@ -104085,3 +104085,58 @@ assert {gap: count for (label,gap),count in stats.items() if label == "gap"} == 
 assert [stats["gap bytes",d] for d in (2,3,4,10)] == [2879946,5324,8169,441]
 assert stats["different path in last match","added"] == 1 and stats["different path in last match","modified"] == 0
 ```
+
+## Which displaced wheel reviews are worth keeping for one more release?
+
+Suppose a coordinator keeps the current release's content reviews and has a limited number of slots for reviews whose contents just disappeared. Before seeing the next wheel, it can rank the displaced reviews by source-file size, breaking ties by SHA-256. Each slot holds a reference to an existing review. The reference expires after the next sampled release.
+
+| Extra slots | Largest first: returning tickets | Largest first: returning source bytes | Smallest first: returning tickets | Smallest first: returning source bytes |
+|---:|---:|---:|---:|---:|
+| 16 | 20 | 1,492,569 | 12 | 1,543 |
+| 64 | 49 | 2,245,012 | 45 | 37,634 |
+| 256 | 138 | 2,829,259 | 142 | 888,366 |
+| All displaced reviews | 197 | 2,879,946 | 197 | 2,879,946 |
+
+With 256 slots, retaining the largest displaced files covered 98.2% of the returning source bytes, while retaining the smallest covered four more tickets. The result is concentrated: 181 of the 197 tickets came from pip 21.1, and only four upgrades supplied any returns after a one-release absence. The choice of policy depends on whether the work scales with file size or ticket count. The replay measures neither review time nor storage bytes.
+
+From the research package root, pass the directory of pinned wheels. Content present in the immediately previous wheel is excluded from both policies' scores. The comparison counts every returning path, including a file that returns under another name.
+
+```python
+import ast, hashlib, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+policies = [(order, cap) for order in ("largest", "smallest") for cap in (16,64,256)]
+retained = {p: set() for p in policies}
+prev = older = set()
+scores = Counter()
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(path) as archive:
+        files = [archive.read(i) for i in archive.infolist()
+                 if i.filename.startswith("pip/") and i.filename.endswith(".py")]
+    tickets = Counter((hashlib.sha256(b).hexdigest(), len(b)) for b in files)
+    current = set(tickets)
+    returning = (current - prev) & older
+    if returning:
+        print(name, sum(tickets[k] for k in returning), sum(tickets[k]*k[1] for k in returning))
+    for policy, cache in retained.items():
+        hits = returning & cache
+        scores[policy, "rows"] += sum(tickets[key] for key in hits)
+        scores[policy, "bytes"] += sum(tickets[key]*key[1] for key in hits)
+    scores["all", "rows"] += sum(tickets[key] for key in returning)
+    scores["all", "bytes"] += sum(tickets[key]*key[1] for key in returning)
+    older, prev = prev, current
+    displaced = older - prev
+    for policy in policies:
+        order, cap = policy
+        ranked = sorted(displaced, key=lambda k: (-k[1] if order == "largest" else k[1], k[0]))
+        retained[policy] = set(ranked[:cap])
+print([(p, scores[p,"rows"], scores[p,"bytes"]) for p in [*policies,"all"]])
+assert [(scores[p,"rows"], scores[p,"bytes"]) for p in [*policies,"all"]] == [
+    (20,1492569),(49,2245012),(138,2829259),(12,1543),(45,37634),(142,888366),(197,2879946)]
+```
