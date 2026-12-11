@@ -83762,3 +83762,63 @@ assert tuple(map(sum, zip(*(r[1:] for r in rows)))) == (1033, 990, 234, 191, 143
 assert ("howto/enum.html", 91, 91, 52, 52, 48) in rows
 assert sum(r[4] == 0 for r in rows) == sum(r[3] == 0 for r in rows) == 3
 ```
+
+#### Can two changed npm manual pages share one example review?
+
+The npm 11.0.0 and 11.1.0 tarballs contain 84 and 85 HTML manual pages respectively. Use page scope here: the generated pages lack a main landmark. Three existing pages changed their ordered `pre` text. In `npm-ls.html`, only the second of two blocks changed. Both `npm-json.html` and `package-json.html` contain 52 blocks and give the same review window, blocks 1 through 43. They have identical ordered example text in each release. A coordinator can assign one comparison for the pair and attach its text-only verdict to both paths. Keep separate page citations for any findings about surrounding prose.
+
+The two configuration pages differ at the same 23 positions between releases. Including the `npm-ls.html` edit, that gives 47 changed positions across three shared pages, or 24 positions to review after sharing the identical page comparison. The newly added `npm-undeprecate.html` has one block and needs its own first review. All three existing pages kept their block counts, so a count comparison alone would miss every edit.
+
+Run from the repository root with the two pinned npm tarballs in release order.
+
+```python
+import hashlib
+import runpy
+import sys
+import tarfile
+from pathlib import Path
+
+Reader = runpy.run_path("bench/audit-html-headings.py")["BlockReader"]
+def pages(filename, pin):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    inventory = {}
+    with tarfile.open(filename) as tar:
+        for m in tar:
+            if not (m.isfile() and m.name.startswith("package/docs/output/") and m.name.endswith(".html")):
+                continue
+            reader = Reader("page", None, collect=True)
+            reader.feed(tar.extractfile(m).read().decode("utf-8"))
+            reader.close()
+            assert m.name not in inventory
+            inventory[m.name] = reader.digests
+    return inventory
+
+old = pages(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = pages(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+changes = []
+for p in sorted(old.keys() & new.keys()):
+    a, b = old[p], new[p]
+    if a == b:
+        continue
+    first = 0
+    while first < min(len(a), len(b)) and a[first] == b[first]:
+        first += 1
+    i, j = len(a), len(b)
+    while min(i, j) > first and a[i-1] == b[j-1]:
+        i -= 1
+        j -= 1
+    assert a[:first] + b[first:j] + a[i:] == b
+    changes.append((p, len(a), len(b), first+1, i-first, j-first))
+print(len(old), len(new), sum(map(len,old.values())), sum(map(len,new.values())))
+print(changes, [(p,len(new[p])) for p in sorted(new.keys()-old.keys())])
+config = "package/docs/output/configuring-npm/"
+for version in (old, new):
+    assert version[config + "npm-json.html"] == version[config + "package-json.html"]
+print([i+1 for i,(a,b) in enumerate(zip(old[config+"npm-json.html"], new[config+"npm-json.html"])) if a!=b])
+assert (len(old), len(new), len(changes)) == (84, 85, 3)
+assert [(p.rsplit("/",1)[-1], f, x, y) for p, _, _, f, x, y in changes] == [
+    ("npm-ls.html", 2, 1, 1), ("npm-json.html", 1, 43, 43), ("package-json.html", 1, 43, 43)]
+assert sum(a != b for a,b in zip(old[config+"npm-json.html"], new[config+"npm-json.html"], strict=True)) == 23
+assert new.keys()-old.keys() == {"package/docs/output/commands/npm-undeprecate.html"}
+assert len(new["package/docs/output/commands/npm-undeprecate.html"]) == 1
+```
