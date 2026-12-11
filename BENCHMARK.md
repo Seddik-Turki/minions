@@ -88432,3 +88432,86 @@ for h in (16384, first - 1, first):
 assert first == 20144
 assert (winner, peak, ties, cost(original, first)[0] - peak) == ((5, 10, 18), 46256613, 1, 6)
 ```
+
+#### Does balancing decoded wheel payloads also balance compressed member reads?
+
+With four workers and private two-release caches, both objectives choose 6 / 5 / 8 / 8 releases. Across all worker counts from one to 27, however, the selected cuts differ at 18 counts. Seven workers is the first divergence. For eight workers, optimizing compressed payload bytes cuts the busiest worker’s compressed reads by 372,825 bytes while increasing aggregate compressed reads by 905,761 bytes. A coordinator facing a shared bandwidth cap should consider both figures.
+
+This model lets a worker fetch an individual compressed ZIP member after receiving a verified inventory. Each cache miss costs the stored compressed size of one copy in the current wheel. Where several paths have the same decoded SHA-256 and length, take the smallest compressed copy. Cache reuse follows decoded content across releases. The costs exclude directory and local-header reads, range-request framing, archive verification and elapsed time.
+
+Replay from the repository root with the 27 pinned wheels. Both optimizations minimize peak first, then total, then the ordered cuts. An exhaustive check covers every two- through six-worker assignment.
+
+```python
+import hashlib, os, runpy
+from functools import lru_cache
+from itertools import combinations
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+root = Path(os.environ["TEMP"]) / "minions-pip-vendor-study"
+names = sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split("."))))
+encoded = []
+for name in names:
+    wheel = root / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    sizes = {}
+    with ZipFile(wheel) as archive:
+        for info in archive.infolist():
+            if info.is_dir() or info.filename.endswith(".dist-info/RECORD"):
+                continue
+            body = archive.read(info)
+            key = hashlib.sha256(body).digest(), len(body)
+            sizes[key] = min(sizes.get(key, info.compress_size), info.compress_size)
+    encoded.append(sizes)
+
+@lru_cache(None)
+def fetch_sizes(start, end):
+    decoded = compressed = 0
+    history = []
+    for sizes in encoded[start:end]:
+        for key in sizes.keys() - set().union(*history):
+            decoded += key[1]
+            compressed += sizes[key]
+        history = (history + [sizes.keys()])[-2:]
+    return decoded, compressed
+
+def score(cuts, field):
+    loads = [fetch_sizes(a, b)[field] for a, b in zip((0, *cuts), (*cuts, len(names)))]
+    return max(loads), sum(loads), cuts
+
+def best(field, workers):
+    # First minimize peak. Then minimize the sum and cuts under that peak.
+    peaks = {0: 0}
+    for k in range(1, workers+1):
+        peaks = {b: min(max(v, fetch_sizes(a,b)[field]) for a,v in peaks.items() if a < b)
+                 for b in range(k, len(names)-workers+k+1)}
+    limit = peaks[len(names)]
+    plans = {0: (0, ())}
+    for k in range(1, workers+1):
+        following = {}
+        for b in range(k, len(names)-workers+k+1):
+            eligible = [(total+fetch_sizes(a,b)[field], cuts+(b,))
+                        for a,(total,cuts) in plans.items() if a < b and fetch_sizes(a,b)[field] <= limit]
+            if eligible:
+                following[b] = min(eligible)
+        plans = following
+    return plans[len(names)][1][:-1]
+
+changed = []
+for workers in range(1,len(names)+1):
+    raw, wire = (best(field, workers) for field in (0,1))
+    if raw != wire:
+        changed.append(workers)
+        print(workers, score(raw,1)[0]-score(wire,1)[0], score(raw,1)[1]-score(wire,1)[1])
+print(changed)
+raw, wire = best(0,8), best(1,8)
+print(raw, wire, score(raw,1), score(wire,1))
+assert len(changed) == 18 and changed[0] == 7
+assert best(0,4) == best(1,4) == (6,11,19)
+assert score(raw,1)[0] - score(wire,1)[0] == 372825
+assert score(wire,1)[1] - score(raw,1)[1] == 905761
+for workers in range(2,7):
+    for field in (0,1):
+        assert best(field,workers) == min(combinations(range(1,len(names)),workers-1), key=lambda c: score(c,field))
+```
