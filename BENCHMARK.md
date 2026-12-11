@@ -88283,6 +88283,7 @@ def grouped_runs(runs):
     return spans[::-1]
 
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+export_rows = []
 previous, sizes, winners = {}, Counter(), Counter()
 for name, pin in pins.items():
     wheel = Path(sys.argv[1]) / name
@@ -88302,6 +88303,8 @@ for name, pin in pins.items():
         packets = {"full": [target, encoded(new)]}
         for strategy, spans in [("span", [(runs[0][0], runs[-1][1])]), ("runs", runs), ("grouped", grouped_runs(runs))]:
             packets[strategy] = [base, target, [[i, encoded(new[i:j])] for i, j in spans]]
+        if len(sys.argv) > 2:
+            export_rows.append([wire(p).decode('ascii') for p in packets.values()])
         lengths = {}
         for strategy, packet in packets.items():
             body = wire(packet)
@@ -88330,6 +88333,52 @@ print(dict(sizes), dict(winners))
 assert sizes == {"full": 1315896, "span": 112331, "runs": 46378, "grouped": 43755,
                  "previousShortest": 44094, "shortest": 43241}
 assert winners == {"span": 191, "full": 11, "runs": 24, "grouped": 25, "improved": 25}
+if len(sys.argv) > 2:
+    with open(sys.argv[2], "x", encoding="utf8", newline="\n") as stream:
+        for row in export_rows:
+            print(json.dumps(row), file=stream)
+```
+
+#### Does selecting a wheel patch by bytes also save tokens?
+
+On the 251 same-size changed members, choosing the smallest serialized reply by bytes used **24,332 tokens**. Counting all four candidate replies before choosing would have saved just **three more tokens**. The byte rule therefore gives a worker a way to choose a patch without loading a tokenizer for this corpus and encoding.
+
+| Selection | Reply tokens, o200k_base |
+|---|---:|
+| Full member every time | 770,778 |
+| Single replacement span every time | 65,782 |
+| Separate changed runs every time | 25,834 |
+| Byte-optimized grouped runs every time | 24,598 |
+| Select by bytes per member | 24,332 |
+| Select by tokens per member | 24,329 |
+
+The only strict disagreement was `pip/_vendor/certifi/__init__.py` in pip 21.2. The full reply took 156 bytes and 94 tokens. The single-span reply took 158 bytes and 91 tokens. Each count includes one final LF and the digests in the reply. The four candidates use the same format as the preceding replay. Other patch encodings and end-to-end model usage are outside this comparison.
+
+Run the preceding Python block with a second argument naming a new JSONL file, then save this counter as `count.cjs` and run `node count.cjs packets.jsonl` with js-tiktoken 1.0.21 installed.
+
+```js
+const fs = require("node:fs");
+const { getEncoding } = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const totals = [0, 0, 0, 0];
+let members = 0, byteChoice = 0, tokenChoice = 0, mismatches = 0;
+for (const row of fs.readFileSync(process.argv[2], "utf8").trimEnd().split("\n")) {
+    const bodies = JSON.parse(row);
+    const bytes = bodies.map(body => Buffer.byteLength(body));
+    const tokens = bodies.map(body => enc.encode(body).length);
+    tokens.forEach((n, i) => { totals[i] += n; });
+    const chosen = tokens[bytes.indexOf(Math.min(...bytes))];
+    const best = Math.min(...tokens);
+    byteChoice += chosen;
+    tokenChoice += best;
+    mismatches += Number(chosen > best);
+    members++;
+}
+console.log({members, totals, byteChoice, tokenChoice, mismatches});
+require("node:assert/strict").deepEqual(
+    [members, totals, byteChoice, tokenChoice, mismatches],
+    [251, [770778, 65782, 25834, 24598], 24332, 24329, 1]
+);
 ```
 
 #### How should four workers with private caches divide a wheel review?
