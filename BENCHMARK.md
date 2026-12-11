@@ -87312,3 +87312,48 @@ for mode, expected_counts in [
 ```
 
 When workers cache passages across dataset updates, include the archive digest with the paper and paragraph IDs. Pass `--expect-archive-sha256 HEX` to `bench/survey-qasper.py` when reopening a citation. The reader hashes the compressed archive before returning any paragraphs. A changed paragraph can keep the same coordinate across two snapshots.
+
+#### Can workers share paragraph reviews across QASPER papers?
+
+For a review whose result depends only on the exact paragraph text, a coordinator can compute the result once and retain a list of source coordinates. How much does sharing across papers add beyond deduplication inside each paper?
+
+| Input to review | Source coordinates | Distinct (paper, text) pairs | Distinct texts | Texts shared across papers |
+|---|---:|---:|---:|---:|
+| All nonblank body paragraphs | 19,817 | 19,710 | 19,645 | 49 |
+| Paragraphs exactly matching evidence in their own paper | 2,648 | 2,638 | 2,637 | 1 |
+
+Across the full test archive, a cross-paper cache avoids 65 additional text reviews after within-paper deduplication. On the evidence subset it avoids just one. The shared text there is the formatting marker `[leftmargin=*]`, which occurs at two matching coordinates in paper 1901.09501 and seven in 1905.10039. The evidence strings alone cannot identify which occurrence the annotator intended. Preserve all matching coordinates for attribution and include the question in the cache key for question-dependent judgments. These counts measure distinct review inputs, with no inference or token savings assumed.
+
+Replay with the pinned archive in `TEMP`:
+
+```python
+import collections, hashlib, json, os, tarfile
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+groups = collections.defaultdict(list)
+cited = set()
+for pid, paper in papers.items():
+    evidence = {text for q in paper["qas"] for a in q["answers"] for text in a["answer"]["evidence"]}
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                key = (pid, s, p)
+                groups[text].append(key)
+                if text in evidence:
+                    cited.add(key)
+for focus in ("all", "cited"):
+    active = {t: [k for k in ks if focus == "all" or k in cited] for t, ks in groups.items()}
+    active = {t: ks for t, ks in active.items() if ks}
+    locations = sum(map(len, active.values()))
+    paper_texts = sum(len({k[0] for k in ks}) for ks in active.values())
+    cross = [t for t, ks in active.items() if len({k[0] for k in ks}) > 1]
+    print(focus, locations, paper_texts, len(active), len(cross))
+    if focus == "cited":
+        assert cross == ["[leftmargin=*]"]
+        assert collections.Counter(pid for pid, _, _ in active[cross[0]]) == {"1901.09501": 2, "1905.10039": 7}
+    expected = (19817, 19710, 19645, 49) if focus == "all" else (2648, 2638, 2637, 1)
+    assert (locations, paper_texts, len(active), len(cross)) == expected
+```
