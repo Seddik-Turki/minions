@@ -104208,3 +104208,76 @@ assert examples[False][2][:2] == (25,1) and examples[False][2][3] == ""
 ```
 
 The packaged wheel locator accepts `--include-line-text` to return the physical declaration line with each destination match. With the pip 20.0 wheel as both inputs, `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_vendor/lockfile/pidlockfile.py 36 --same-file --include-line-text` returns the indented `def __init__(self, path, threaded=False, timeout=None):` at line 36 of `PIDLockFile`. The field covers one physical line, including its indentation and any trailing comment.
+
+## How much source should a worker reopen to see a complete parameter list?
+
+The destination locator's `lineText` can establish which declaration a worker found. For **17,083 of 131,112** top-level function and direct class-method occurrences in the 27 pinned pip wheels, the parameter list continued beyond that first line. In pip 26.2, `pip/_vendor/rich/console.py:625` contains just the indented `def __init__(`. The last parameter, `_environ`, appears on line 657 and the closing parenthesis on 658.
+
+| Physical lines available from the declaration | Complete through the closing parameter parenthesis | Still incomplete |
+|---:|---:|---:|
+| 1 | 114,029 | 17,083 |
+| 3 | 120,508 | 10,604 |
+| 5 | 122,367 | 8,745 |
+| 10 | 129,258 | 1,854 |
+
+For an API review, a coordinator can start at the verified declaration and read through the matching parameter parenthesis. A ten-line preview still cuts off 1,854 lists in this corpus. This boundary covers parameters and their defaults; decorators and a return annotation can require additional source. Counts include each release occurrence, with scope matching the locator. The replay parses but does not import wheel code.
+
+From the research package root, pass the directory containing the pinned wheels. This replay uses Python 3.12.
+
+```python
+import ast, hashlib, io, sys, tokenize, warnings, zipfile
+from collections import Counter
+from pathlib import Path
+from importlib.util import decode_source
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+cache, peaks = {}, []
+totals = Counter()
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(path) as archive:
+        for member in archive.infolist():
+            if not member.filename.startswith("pip/") or not member.filename.endswith(".py"):
+                continue
+            data = archive.read(member)
+            if data not in cache:
+                source = decode_source(data)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    root = ast.parse(source)
+                functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+                wanted = {n.lineno:n.name for n in root.body if isinstance(n, functions)}
+                for cls in root.body:
+                    if isinstance(cls, ast.ClassDef):
+                        wanted.update({n.lineno:n.name for n in cls.body if isinstance(n, functions)})
+                counts, longest = Counter(), (0, 0, "")
+                tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+                for token in tokens:
+                    start = token.start[0]
+                    if token.string != "def" or start not in wanted:
+                        continue
+                    next(t for t in tokens if t.type == tokenize.OP and t.string == "(")
+                    depth = 1
+                    for t in tokens:
+                        if t.type == tokenize.OP:
+                            depth += t.string == "("
+                            depth -= t.string == ")"
+                        if depth == 0:
+                            break
+                    assert depth == 0
+                    span = t.end[0] - start + 1
+                    counts[span] += 1
+                    longest = max(longest, (span, start, wanted[start]))
+                assert sum(counts.values()) == len(wanted)
+                cache[data] = counts, longest
+            counts, longest = cache[data]
+            totals.update(counts)
+            peaks.append((longest[0], name, member.filename, longest[1:]))
+print(sum(totals.values()), [sum(n for span,n in totals.items() if span <= cap) for cap in (1,3,5,10)], max(peaks))
+assert sum(totals.values()) == 131112
+assert [sum(n for span,n in totals.items() if span <= cap) for cap in (1,3,5,10)] == [114029,120508,122367,129258]
+assert max(totals) == 34
+```
