@@ -88030,3 +88030,73 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(fresh) == [[i, "unanswerable" if i == ids[0] else "answerable"] for i in ids]
 print("20 scoped tickets, stale rejected, fresh retry restored")
 ```
+
+#### How much package content would a worker reread with only two releases of history?
+
+Consider a coordinator that already verified the 27 pinned pip wheels and kept their ordered path inventories. A worker needs the exact bytes of every payload for a content-only task. We can model two caches: one reuses an item when its path and digest match, and the other reuses any matching digest and length, even if the path changed or two files in the current release are identical. Every original path still maps to its own inventory entry. The RECORD manifest itself is excluded because it supplies the inventory.
+
+| Previous releases retained | Path-keyed payload reads | Uncompressed bytes | Content-keyed payload reads | Uncompressed bytes |
+|---:|---:|---:|---:|---:|
+| 0 | 12,252 | 159,375,380 | 11,768 | 159,119,346 |
+| 1 | 4,508 | 65,777,754 | 4,304 | 65,432,191 |
+| 2 | 4,304 | 62,161,172 | 4,096 | 61,806,829 |
+| 4 | 4,299 | 62,147,679 | 4,090 | 61,793,211 |
+| All available | 4,298 | 62,147,238 | 4,089 | 61,792,770 |
+
+Retaining two previous releases leaves only seven extra content reads totaling 14,059 bytes compared with keeping all previous releases. Each of those seven contents disappeared for at least two intervening releases before returning. The counts are logical payload reads assuming an initially empty worker cache. The replay itself decompresses and hashes every payload to establish the reference. It measures neither network traffic nor savings on the initial verification. Reusing bytes across paths is suitable for a content-only operation. A report about import resolution still needs the path context.
+
+```python
+import base64, csv, hashlib, io, os, runpy, zipfile
+from collections import Counter
+from pathlib import Path
+root = Path(os.environ["TEMP"]) / "minions-pip-vendor-study"
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+releases = []
+for filename in sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split(".")))):
+    wheel = root / filename
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[filename]
+    with zipfile.ZipFile(wheel) as z:
+        record, = [name for name in z.namelist() if name.endswith(".dist-info/RECORD")]
+        inventory = {}
+        for path, declared, size in csv.reader(io.StringIO(z.read(record).decode("utf-8"), newline="")):
+            if path == record:
+                assert not declared and not size
+                continue
+            data = z.read(path)
+            digest = hashlib.sha256(data).digest()
+            assert declared == "sha256=" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+            assert len(data) == int(size) and path not in inventory
+            inventory[path] = (digest, len(data))
+        assert set(inventory) | {record} == {i.filename for i in z.infolist() if not i.is_dir()}
+        releases.append(inventory)
+
+results = {}
+for depth in (0,1,2,4,26):
+    stats = Counter()
+    for index, inventory in enumerate(releases):
+        retained = releases[max(0,index-depth):index]
+        paths = {(path,blob) for old in retained for path,blob in old.items()}
+        blobs = {blob for _,blob in paths}
+        for path, blob in inventory.items():
+            if (path,blob) not in paths:
+                stats["path reads"] += 1
+                stats["path bytes"] += blob[1]
+            if blob not in blobs:
+                stats["blob reads"] += 1
+                stats["blob bytes"] += blob[1]
+            blobs.add(blob)
+    results[depth] = tuple(stats[k] for k in ("path reads","path bytes","blob reads","blob bytes"))
+    print(depth, *results[depth])
+seen = {}
+misses = []
+for i, inventory in enumerate(releases):
+    for blob in set(inventory.values()):
+        if blob in seen and i-seen[blob] > 2:
+            path = min(p for p,b in inventory.items() if b == blob)
+            misses.append((blob[1],seen[blob],i,path))
+        seen[blob] = i
+print(len(misses),sum(r[0] for r in misses),max(misses))
+assert results[2] == (4304,62161172,4096,61806829)
+assert results[26] == (4298,62147238,4089,61792770)
+assert (len(misses), sum(r[0] for r in misses)) == (7,14059)
+```
