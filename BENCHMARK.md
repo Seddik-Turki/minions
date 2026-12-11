@@ -88367,3 +88367,5 @@ for group, expected in zip(contiguous(observed[4][0]), layouts[observed[4][0]]):
     report = json.loads(subprocess.check_output(cmd))
     assert (report["bytesFetched"], report["payloadReads"]) == expected
 ```
+
+To obtain the four-worker plan directly, pass the 27 pinned wheels in release order to `bench/check-wheel-records.py` with `--cache-history 2 --cache-workers 4 --read-overhead-bytes 65536`. The planner reports a peak modeled cost of 106,537,189 and a total of 391,533,373 byte equivalents. Each worker also reports its payload bytes and read count, so the caller can check the modeled cost.

@@ -204,7 +204,7 @@ def cache_summary(inventories, depth, length):
                 peakRetainedBytes=max(r["retainedBytesAfter"] for r in rows))
 
 
-def range_fetch_costs(inventories, depth):
+def range_fetch_costs(inventories, depth, overhead=0):
     n = len(inventories)
     costs = {}
     for start in range(n):
@@ -213,18 +213,18 @@ def range_fetch_costs(inventories, depth):
         for end in range(start, n):
             for blob in inventories[end][3]:
                 if blob not in last_seen or end - last_seen[blob] > depth:
-                    total += blob[1]
+                    total += blob[1] + overhead
                 last_seen[blob] = end
             costs[start, end + 1] = total
 
     return costs
 
 
-def worker_cuts(inventories, depths):
+def worker_cuts(inventories, depths, overhead=0):
     n = len(inventories)
     workers = len(depths)
-    tables = {depth: range_fetch_costs(inventories, depth) for depth in set(depths)}
-    # Fix the best peak before breaking ties on total bytes. A later worker
+    tables = {depth: range_fetch_costs(inventories, depth, overhead) for depth in set(depths)}
+    # Fix the best peak before breaking ties on total cost. A later worker
     # can dominate the peak, making a cheaper earlier partition preferable.
     peaks = {0: 0}
     for k, depth in enumerate(depths, 1):
@@ -245,7 +245,7 @@ def worker_cuts(inventories, depths):
     return plans[n][1]
 
 
-def cache_plan(pins, depth, require_casefold_unique, workers=None, depths=None):
+def cache_plan(pins, depth, require_casefold_unique, workers=None, depths=None, overhead=None):
     inventories = verified_wheels(pins, require_casefold_unique)
     if workers is None and depths is None:
         return cache_summary(inventories, depth, len(pins))
@@ -257,11 +257,18 @@ def cache_plan(pins, depth, require_casefold_unique, workers=None, depths=None):
     inventories = list(inventories)
     groups = []
     start = 0
-    for end, depth in zip(worker_cuts(inventories, depths), depths):
+    for end, depth in zip(worker_cuts(inventories, depths, overhead or 0), depths):
         groups.append(cache_summary(inventories[start:end], depth, end - start))
         start = end
-    return dict(workers=groups, peakWorkerFetchBytes=max(g["bytesFetched"] for g in groups),
+    plan = dict(workers=groups, peakWorkerFetchBytes=max(g["bytesFetched"] for g in groups),
                 bytesFetched=sum(g["bytesFetched"] for g in groups))
+    if overhead is not None:
+        for group in groups:
+            group["modeledCost"] = group["bytesFetched"] + overhead * group["payloadReads"]
+        plan["readOverheadBytes"] = overhead
+        plan["peakWorkerCost"] = max(group["modeledCost"] for group in groups)
+        plan["totalCost"] = sum(group["modeledCost"] for group in groups)
+    return plan
 
 
 if __name__ == "__main__":
@@ -284,7 +291,12 @@ if __name__ == "__main__":
                         help="give each worker a separate nonnegative cache history in release-range order")
     parser.add_argument("--pinned-wheel", nargs=2, action="append", metavar=("WHEEL", "SHA256"),
                         help="repeat in processing order with --cache-history")
+    parser.add_argument("--read-overhead-bytes", type=int, metavar="H",
+                        help="add H byte equivalents per payload read when selecting worker ranges")
     args = parser.parse_args()
+    if args.read_overhead_bytes is not None:
+        if args.read_overhead_bytes < 0 or (args.cache_workers is None and args.worker_histories is None):
+            parser.error("--read-overhead-bytes requires H >= 0 and --cache-workers or --worker-histories")
     if args.worker_histories or args.cache_history is not None or args.pinned_wheel or args.cache_workers is not None:
         if args.worker_histories:
             if args.cache_history is not None or args.cache_workers is not None:
@@ -297,7 +309,7 @@ if __name__ == "__main__":
             parser.error("cache planning uses only --pinned-wheel inputs")
         try:
             print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique,
-                                        args.cache_workers, args.worker_histories)))
+                                        args.cache_workers, args.worker_histories, args.read_overhead_bytes)))
         except (OSError, BadZipFile, ValueError, csv.Error) as error:
             parser.error(str(error))
         parser.exit()

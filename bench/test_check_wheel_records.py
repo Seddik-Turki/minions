@@ -88,6 +88,7 @@ class PinnedWheelTest(unittest.TestCase):
                 inventories = [(None, None, None, items) for items in sets]
                 for workers in range(1, n+1):
                     for depths in ([0]*workers, [1]*workers, [3]*workers, [rng.randrange(4) for _ in range(workers)]):
+                        overhead = rng.choice([0, 1, 65536])
                         def score(cuts):
                             totals = []
                             start = 0
@@ -95,12 +96,12 @@ class PinnedWheelTest(unittest.TestCase):
                                 total = 0
                                 for i in range(start, end):
                                     new = sets[i].difference(*sets[max(start, i-depth):i])
-                                    total += sum(size for _, size in new)
+                                    total += sum(size + overhead for _, size in new)
                                 totals.append(total)
                                 start = end
                             return max(totals), sum(totals), cuts
                         choices = (c + (n,) for c in combinations(range(1, n), workers-1))
-                        self.assertEqual(cuts_for(inventories, depths), min(choices, key=score))
+                        self.assertEqual(cuts_for(inventories, depths, overhead), min(choices, key=score))
 
     def test_worker_histories_cli(self):
         digest = self.build(self.rows)
