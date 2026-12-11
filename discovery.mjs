@@ -17,11 +17,17 @@ function freeInference(pricing) {
     Object.entries(pricing).every(([key,value])=>key==='discount' || value==null || zero(value));
 }
 
+function parseCatalogJson(text) {
+  // JSON numbers such as 1e-400 round to zero. Inspect the original mantissa before accepting zero.
+  return JSON.parse(text, (key, value, context) =>
+    value === 0 && /[1-9]/.test(context.source.split(/[eE]/, 1)[0]) ? NaN : value);
+}
+
 async function metadata(url,signal) {
   const timeout=AbortSignal.timeout(10000);
   const response=await fetch(url,{redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout});
   if(!response.ok) throw Error('Catalog HTTP '+response.status);
-  return (await response.json()).data;
+  return parseCatalogJson(await response.text()).data;
 }
 
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
@@ -156,7 +162,7 @@ export async function advertisedFreeModels() {
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!response.ok) throw Error('Provider catalog returned HTTP '+response.status);
   let catalog;
-  try { catalog=await response.json(); }
+  try { catalog=parseCatalogJson(await response.text()); }
   catch(error) {
     if(error instanceof SyntaxError) throw Error('Provider catalog has an unexpected format: invalid JSON');
     throw error;

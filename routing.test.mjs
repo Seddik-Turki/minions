@@ -1808,3 +1808,25 @@ test('catalog discovery checks all advertised prices across context tiers', asyn
   assert.deepEqual(result.models.map(row=>row.model), ['both','flat','legacy','tiered']);
   assert.ok(result.models.every(row=>row.access==='unverified'));
 });
+
+test('numeric underflow cannot advertise free inference in either catalog', async t => {
+  const listings = ['paid', 'free'].map(id => ({
+    id, tool_call: true, cost: {input: id === 'paid' ? 'POSITIVE' : 'ZERO', output: 0}
+  }));
+  const raw = value => new Response(JSON.stringify(value)
+    .replaceAll('"POSITIVE"', '1e-400').replaceAll('"ZERO"', '0e-400'));
+  const route = (name, price) => ({id: 'fixture/' + name + ':free', supported_parameters: ['tools'],
+    pricing: {prompt: price, completion: 0}});
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('models.dev')) return raw({lab: {id: 'lab', models: Object.fromEntries(listings.map(m => [m.id, m]))}});
+    if (url.endsWith('/models')) return raw({data: [route('paid', 'POSITIVE'), route('free', 'ZERO'), route('fee', 0)]});
+    const endpoint = route('endpoint', 0);
+    endpoint.pricing.request = url.includes('/fee:free') ? 'POSITIVE' : 'ZERO';
+    return raw({data: {endpoints: [endpoint]}});
+  });
+  const {advertisedFreeModels} = await import('./discovery.mjs');
+  assert.deepEqual((await advertisedFreeModels()).models.map(m => m.model), ['free']);
+  const gateway = await discoverOpenRouter();
+  assert.equal(gateway.catalogCandidates, 2);
+  assert.deepEqual(gateway.models.map(m => m.model), ['fixture/free:free']);
+});
