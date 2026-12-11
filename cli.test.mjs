@@ -3335,6 +3335,9 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.deepEqual(row('google').namedVisionRoutes,[{model:'gemini-3.5-flash',route:'gemini-flash'}]);
   assert.equal(row('google').namedVisionRouteMatches,1);
   assert.deepEqual(row('visionlab').namedVisionRoutes,[]);
+  assert.deepEqual(row('openrouter').exactIdCandidates,['lab/see:free']);
+  assert.equal(row('visionlab').exactIdCandidates,undefined);
+  assert.equal(row('google').exactIdCandidates,undefined);
   // Absent and empty modality lists are counted separately, never presented as vision models.
   assert.equal(vision.unknownModalityModels,2);
   assert.equal(vision.unknownApiLocationModels,1);

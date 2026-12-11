@@ -387,6 +387,9 @@ export async function providerSummary({vision=false,offline=false}={}) {
       if(visionRoutes.length) p.namedVisionRouteMatches++;
       for(const r of visionRoutes) p.namedVisionRoutes.push({model:m.model,route:r.id});
       p.models.push(m.model);
+      if(!matchingRoutes.length && m.access==='free_variant') {
+        (p.exactIdCandidates??=[]).push(m.model);
+      }
       if(m.loopbackApi !== false) p.unknownApiLocationModels++;
     }
     if(m.loopbackApi === true) p.loopbackApiCandidates=(p.loopbackApiCandidates??0)+1;

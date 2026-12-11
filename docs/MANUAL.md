@@ -96,7 +96,7 @@ In the MCP provider summary, `platform` gives the Minions integration ID and `na
 
 From a terminal, `free-sidekick providers vision` returns the same shortlist as the MCP resource. Add `--offline` to use the saved snapshot even when stale. With no saved catalog, offline mode reports that a refresh is needed.
 
-Each provider’s `namedVisionRoutes` lists matching model IDs alongside their Minions route IDs. Use the `route` value as `onlyRoute` to request that worker. A match identifies a configured route definition; account access, quota and image handling still need verification on the intended task.
+Each provider’s `namedVisionRoutes` lists matching model IDs alongside their Minions route IDs. Use the `route` value as `onlyRoute` to request that worker. A match identifies a configured route definition; account access, quota and image handling still need verification on the intended task. When OpenRouter lists additional image models with free IDs, its row includes `exactIdCandidates`. Pass an ID as `onlyRoute` on an image task. Minions checks the current OpenRouter listing for tool support, pricing and image input before using a newly discovered model.
 
 In the vision shortlist, `unknownApiLocationModels` counts displayed image candidates whose snapshot has no usable HTTP address classification. The count appears per provider and across the shortlist. `unknownModalityModels` counts a different set: listings omitted because their input types are unknown. A non-loopback address still needs verification before use.
 
