@@ -2154,7 +2154,11 @@ def read_notice_body(wheel, digest):
     if not paths:
         raise ValueError(f"No declared or project notice with SHA-256 {digest} in {wheel.name}")
     with ZipFile(wheel) as archive:
-        data = archive.read(paths[0])
+        return notice_reply(archive, wheel, digest, paths)
+
+
+def notice_reply(archive, wheel, digest, paths):
+    data = archive.read(paths[0])
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("Notice bytes differ from requested digest")
     return {"wheel": wheel.name, "sha256": digest, "paths": paths, "text": data.decode("utf-8")}
@@ -2813,11 +2817,15 @@ if __name__ == "__main__":
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="for a source line, source span or --read-notice, cap compact UTF-8 JSON including its final LF")
+    parser.add_argument("--notice-reply-sizes", action="store_true",
+                        help="with --group-notice-reviews --release, include each full compact reply size in bytes")
     parser.add_argument("--notice-offset", type=int, metavar="N",
                         help="with --read-notice and --max-reply-bytes, fit a chunk from zero-based Unicode code point N")
     parser.add_argument("--fit-span", action="store_true",
                         help="with a capped single-line span, return the longest fitting prefix; resume at its end")
     args = parser.parse_args()
+    if args.notice_reply_sizes and (args.compare is not group_notice_reviews or args.release is None):
+        parser.error("--notice-reply-sizes requires --group-notice-reviews and --release")
     if args.notice_offset is not None and (not args.read_notice or args.max_reply_bytes is None):
         parser.error("--notice-offset requires --read-notice and --max-reply-bytes")
     if args.fit_span and (args.max_reply_bytes is None or not args.python_source_span):
@@ -2998,6 +3006,12 @@ if __name__ == "__main__":
             parser.error(str(error))
         if args.compare is group_notice_reviews:
             result = group_notice_reviews([wheel])
+            if args.notice_reply_sizes:
+                with ZipFile(wheel) as archive:
+                    for digest, group in result["bySha256"].items():
+                        paths = sorted(member["path"] for member in group["members"])
+                        reply = notice_reply(archive, wheel, digest, paths)
+                        group["replyBytes"] = len(compact_json_line(reply))
         else:
             result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
     elif args.read_notice:
