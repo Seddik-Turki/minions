@@ -88895,6 +88895,18 @@ Continue the pairing replay with Node able to resolve the pinned tokenizer. Deco
 
 ```python
 import subprocess
+def packet_body(paper_id,rows,questions,ranked,group):
+    ids = sorted({k for i in group for k in ranked[i]})
+    packet = {"paper":paper_id, "passages":[[k,rows[k]] for k in ids],
+              "questions":[[questions[i]["question_id"],questions[i]["question"],
+                            [ids.index(k) for k in ranked[i]]] for i in group]}
+    body = json.dumps(packet, ensure_ascii=False, separators=(",",":")) + "\n"
+    decoded = json.loads(body)
+    for i,(qid,qtext,refs) in zip(group,decoded["questions"],strict=True):
+        assert (qid,qtext) == (questions[i]["question_id"],questions[i]["question"])
+        assert [decoded["passages"][r] for r in refs] == [[k,rows[k]] for k in ranked[i]]
+    return body
+
 wire = []
 for paper_id, rows, questions, ranked, pairs in dispatch_inputs:
     n = len(questions)
@@ -88906,15 +88918,7 @@ for paper_id, rows, questions, ranked, pairs in dispatch_inputs:
     for policy, groups in policies.items():
         assert sorted(i for g in groups for i in g) == list(range(n))
         for group in groups:
-            ids = sorted({k for i in group for k in ranked[i]})
-            packet = {"paper":paper_id, "passages":[[k,rows[k]] for k in ids],
-                      "questions":[[questions[i]["question_id"],questions[i]["question"],
-                                    [ids.index(k) for k in ranked[i]]] for i in group]}
-            body = json.dumps(packet, ensure_ascii=False, separators=(",",":")) + "\n"
-            decoded = json.loads(body)
-            for i,(qid,qtext,refs) in zip(group,decoded["questions"],strict=True):
-                assert (qid,qtext) == (questions[i]["question_id"],questions[i]["question"])
-                assert [decoded["passages"][r] for r in refs] == [[k,rows[k]] for k in ranked[i]]
+            body = packet_body(paper_id,rows,questions,ranked,group)
             wire.append([policy,body])
 
 counter = """
@@ -88932,4 +88936,52 @@ measured = json.loads(subprocess.check_output(["node","-e",counter],input=json.d
 print(measured)
 assert measured == {"single":[1451,3080732,662302,1717], "adjacent":[828,2769358,596024,2411],
                     "overlap":[828,2557285,553326,2071]}
+```
+
+#### Can a coordinator keep the single-question token ceiling when pairing questions?
+
+Give each packet a 1,717-token input-body budget, equal to the largest single-question body. Two shared-passage pairs exceed the cap. Splitting those pairs into singles delivers all 1,451 questions in 830 packets costing 553,900 tokens. Choosing partners subject to the cap delivers the same questions in **828 packets and 553,754 tokens**, a 16.4% reduction from the individual bodies. This attains the per-paper lower bound of one packet per two questions, rounded up for each paper.
+
+For example, paper 1911.10401 previously had packet sizes 2,071, 550 and 856 tokens. Reassigning its questions yields 1,199, 1,717 and 856. On paper 1909.02322, bodies of 1,816 and 340 become 1,146 and 1,164. Both examples spend more tokens within the paper to keep the original packet count and fit the ceiling.
+
+Continue the packet replay. Count every candidate singleton and unordered pair with the same tokenizer, schema and question order. Minimize packet count first, then aggregate body tokens among feasible assignments. The cap and totals cover serialized bodies only.
+
+```python
+from itertools import combinations
+catalogs, bodies = [], []
+for paper_id,rows,questions,ranked,pairs in dispatch_inputs:
+    n = len(questions)
+    groups = [(i,) for i in range(n)] + list(combinations(range(n),2))
+    catalogs.append((n, groups, [tuple(i for i in pair if i < n) for pair in pairs]))
+    bodies.extend(packet_body(paper_id,rows,questions,ranked,g) for g in groups)
+count_js = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));
+"""
+lengths = iter(json.loads(subprocess.check_output(["node","-e",count_js],input=json.dumps(bodies).encode())))
+totals = Counter()
+for n,groups,original in catalogs:
+    size = {g:next(lengths) for g in groups}
+    split = [part for g in original for part in ([g] if size[g]<=1717 else [(i,) for i in g])]
+    @lru_cache(None)
+    def choose(pool):
+        if not pool:
+            return 0, 0, ()
+        i,*others = pool
+        options = []
+        for g in [(i,)] + [(i,j) for j in others]:
+            if size[g] <= 1717:
+                k,t,suffix = choose(tuple(j for j in others if j not in g))
+                options.append((1+k,size[g]+t,(g,)+suffix))
+        return min(options)
+    k,t,chosen = choose(tuple(range(n)))
+    assert sorted(i for g in chosen for i in g) == list(range(n))
+    assert max(size[g] for g in chosen) <= 1717
+    assert (k,t) <= (len(split),sum(size[g] for g in split))
+    totals.update(splitPackets=len(split),splitTokens=sum(size[g] for g in split),
+                  chosenPackets=k,chosenTokens=t,oversized=sum(size[g]>1717 for g in original))
+assert next(lengths,None) is None
+print(dict(totals))
+assert totals == dict(splitPackets=830,splitTokens=553900,chosenPackets=828,chosenTokens=553754,oversized=2)
 ```
