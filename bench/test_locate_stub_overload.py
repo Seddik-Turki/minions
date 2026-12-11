@@ -7,6 +7,25 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_stricter_lookup_checks_kind_and_decorators(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        with TemporaryDirectory() as directory:
+            before = Path(directory) / "before.pyi"
+            after = Path(directory) / "after.pyi"
+            decl = "@overload\ndef f(x: int) -> str: ...\n"
+            before.write_text(decl)
+            variants = [decl.replace("def f", "async def f"), "@extra\n" + decl]
+            if sys.version_info >= (3, 12):
+                variants.append(decl.replace("def f(", "def f[T]("))
+            for variant in variants:
+                after.write_text(variant)
+                command = [sys.executable, str(tool), str(before), str(after), "f", "1"]
+                default = subprocess.run(command, capture_output=True, text=True)
+                strict = subprocess.run(command + ["--match-declaration"], capture_output=True, text=True)
+                self.assertEqual(default.returncode, 0, default.stderr)
+                self.assertEqual(strict.returncode, 3, strict.stderr)
+                self.assertEqual(json.loads(strict.stdout)["matches"], [])
+
     def test_relocation_missing_and_duplicate(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         header = "class A:\n    class B:\n"

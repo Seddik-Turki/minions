@@ -55122,6 +55122,8 @@ For a worker trying to reopen a finding about return types, the 164 candidates a
 
 For extracted stub files, run `python bench/locate-stub-overload.py OLD.pyi NEW.pyi dtype.__new__ 8`. The checker uses the direct class and literal decorator scope above. It reports one-based definition lines and overload numbers. Exit 0 means exactly one parameter-and-return match, exit 3 gives the empty or ambiguous match list, and invalid input exits 2.
 
+Use `--match-declaration` when a citation also depends on synchronous versus asynchronous calls, ordered decorators, or inline type parameters. On the two pinned NumPy archives all 1,684 parameter-and-return matches also agreed on these three fields. A control stub changing only `def` to `async def` still matched in default mode and returned an empty match list with the flag. Both modes compare local syntax and leave imported type definitions outside the check.
+
 Continue with the release inventories from the overload-count replay:
 
 ```python
