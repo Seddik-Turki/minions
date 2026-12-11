@@ -98128,6 +98128,8 @@ At 4,096 bytes the ranked packets covered more annotations than document order a
 
 We graded each annotation with nonempty textual citations that all exactly match section paragraphs, excluding 882 other annotations. A duplicate paragraph counts as the same cited text wherever it appears. Figure evidence and answer quality are outside this measure. The cap includes the compact JSON rows and their final newlines; the caller supplies the paper identity and question separately.
 
+To generate a first packet, run `python bench/survey-qasper.py ARCHIVE --ranked-passage-packet QUESTION_ID --max-reply-bytes 4096`. Output is UTF-8 JSONL with one-based coordinates; an empty reply means no whole paragraph fits.
+
 Run with the pinned QASPER archive as the first argument.
 
 ```python

@@ -1004,6 +1004,23 @@ def paper_index(paper):
     return rows, vocabulary, frequency, lengths
 
 
+def ranked_passage_packet(papers, question_id, cap):
+    match = locate_question(papers, question_id)
+    if match is None:
+        raise ValueError(f"Unknown Qasper question ID: {question_id}")
+    paper_id, question = match
+    rows, vocab, frequency, _ = paper_index(papers[paper_id])
+    query = sorted(set(tokens(question["question"])))
+    weights = {w: math.log((1+len(rows))/(1+frequency[w])) for w in query}
+    scores = [sum(weights[w] for w in query if w in terms) for terms in vocab]
+    packet = bytearray()
+    for i in sorted(range(len(rows)), key=lambda i: -scores[i]):
+        line = (json.dumps(rows[i], ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
+        if len(line) <= cap - len(packet):
+            packet.extend(line)
+    return bytes(packet)
+
+
 def indexed_handoff(paper_id, question, index, method, rank_range=None, exclude_bm25_top=0):
     rows, vocabulary, frequency, lengths = index
     ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
@@ -2252,6 +2269,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
+    source_lookup.add_argument("--ranked-passage-packet", metavar="QUESTION_ID",
+                               help="emit whole ranked [section, paragraph, text] JSONL rows within --max-reply-bytes")
     parser.add_argument("--audit-run-id", metavar="ID",
                         help="include a run-specific reply ticket in each agreement audit queue row")
     source_lookup.add_argument("--agreement-audit-queue", type=int, metavar="SEED",
@@ -2414,8 +2433,10 @@ if __name__ == "__main__":
         parser.error("--passage-end requires --passage-offset")
     if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
         parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
+    if args.ranked_passage_packet is not None and args.max_reply_bytes is None:
+        parser.error("--ranked-passage-packet requires --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions):
+        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions or args.ranked_passage_packet is not None):
             parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
@@ -2594,6 +2615,13 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
+    if args.ranked_passage_packet is not None:
+        try:
+            packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes)
+        except ValueError as error:
+            parser.error(str(error))
+        sys.stdout.buffer.write(packet)
+        sys.exit(0)
     if args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions:
         try:
             if args.section_directory is not None:

@@ -17,6 +17,17 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_ranked_packet_caps_and_coordinates(self):
+        packet = survey["ranked_passage_packet"]
+        rows = {"p": {"full_text": [{"paragraphs": ["", "unrelated", "é cat", "cat "*80]}],
+                      "qas": [{"question_id": "q", "question": "cat"}]}}
+        line = '[1,3,"é cat"]\n'.encode("utf8")
+        self.assertEqual(packet(rows, "q", len(line)), line)
+        self.assertEqual(packet(rows, "q", len(line)-1), b"")
+        self.assertEqual(packet(rows, "q", 64), line + b'[1,2,"unrelated"]\n')
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            packet(rows, "missing", 64)
+
     def test_title_and_passage_openings_must_agree_at_one_location(self):
         lookup = survey["locate_title_opening"]
         papers = {"a": {"title": "Shared Title A", "full_text": [{"paragraphs": ["Other", "Target text"]}]},
