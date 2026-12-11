@@ -86565,3 +86565,49 @@ assert set(stable_trees) & {m for m,*_ in hits} == {"pydoc.pyc", "pydoc_data/top
 assert any(m == "asyncio/unix_events.pyc" and k[-1][0] == "ThreadedChildWatcher.add_child_handler"
            and (x, y) == ("waitpid-", "asyncio-waitpid-") for m,k,_,x,y in hits)
 ```
+
+#### Can a worker reuse a traceback line when the instruction bytes stay the same?
+
+For the 51 changed modules above, compare the source start line at each matched instruction offset in code objects with identical instruction bytes. A saved citation for `_pydatetime.date.__repr__` illustrates the problem: offset 4 is still `LOAD_CONST`, and the function's first line stays fixed, yet this instruction moves from line 1026 to 1022. Reading the new code object's line table at offset 4 recovers 1022.
+
+Across 3,845 matched code objects, 163,356 instruction offsets had a source start line in both releases. Reusing the old line directly gives 98,600 wrong citations. Adding the change in the code object's first line reduces that to 10,045 wrong citations across 82 objects. Another 5,571 offsets lack a start line in at least one release and are excluded from both comparisons. The replay counts offsets returned by the default disassembler, which omits inline cache entries. These are potential citation locations; the study did not run or sample exceptions.
+
+For a worker checking a saved traceback, keep the release, module, nested code-object identity and bytecode offset with the evidence. Resolve the offset against the target release's line table after verifying that the code object and instruction bytes match. This replay does not align offsets across instruction edits or verify source columns.
+
+Continue the preceding CPython 3.12 replay with the same two pinned archives:
+
+```python
+from inspect import CO_OPTIMIZED
+offsets = Counter()
+objects = Counter()
+example = None
+for module in changed:
+    left, right = blocks(old[module]), blocks(new[module])
+    for key in sorted(left.keys() & right.keys()):
+        a, b = left[key], right[key]
+        if a.co_code != b.co_code:
+            continue
+        errors = set()
+        shift = b.co_firstlineno - a.co_firstlineno
+        for x, y in zip(dis.get_instructions(a), dis.get_instructions(b), strict=True):
+            assert x.offset == y.offset and x.opcode == y.opcode
+            before, after = x.positions.lineno, y.positions.lineno
+            if before is None or after is None:
+                offsets["missing line"] += 1
+                continue
+            offsets["comparable"] += 1
+            offsets["old line wrong"] += before != after
+            offsets["shifted line wrong"] += before + shift != after
+            errors.add(after - before - shift)
+            if a.co_flags & CO_OPTIMIZED and a.co_name.isidentifier() and before + shift != after and example is None:
+                line_at_offset = next(line for lo, hi, line in b.co_lines() if lo <= x.offset < hi)
+                assert line_at_offset == after
+                example = (module, a.co_qualname, x.offset, x.opname, before, shift, after)
+        objects["matched"] += 1
+        objects["has residual error"] += bool(errors - {0})
+print(offsets, objects, example)
+assert offsets == {"comparable": 163356, "old line wrong": 98600,
+                   "shifted line wrong": 10045, "missing line": 5571}
+assert objects == {"matched": 3845, "has residual error": 82}
+assert example == ("_pydatetime.pyc", "date.__repr__", 4, "LOAD_CONST", 1026, 0, 1022)
+```
