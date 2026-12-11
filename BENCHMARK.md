@@ -97698,7 +97698,7 @@ For example, in `multi_col_20030.csv` the 18–19 group rose from 9% to 21% betw
 
 A host can request both dated values once and compute both rankings locally, preserving ties. If the instruction leaves the metric open and the winners differ, report both with their units or ask which comparison the operator needs. Relative growth uses the earlier value as the denominator. If that value could be zero, verify it before computing a relative rate for that series. This occurred in one comparison under the one-point uncertainty assumption.
 
-Continue the year-pair cache replay with this block. For the 83 comparisons whose starting ranges exclude zero, the range check finds one with disjoint *possible* leader sets across the two metrics. Overlapping possible sets are inconclusive about whether the two metrics can share a winner under the same cell readings.
+Continue the year-pair cache replay with this block. For the 83 comparisons whose starting ranges exclude zero, the range check finds one with disjoint *possible* leader sets across the two metrics. The shared-winner replay below tests both metrics on the same readings.
 
 ```python
 from collections import Counter
@@ -97782,4 +97782,49 @@ for name,digest,a,b,items in jobs:
     assert reviewed["status"] == "confirmed" and reviewed["leaders"] == expected
 print(confirmed,requested)
 assert (confirmed,requested) == (35,113)
+```
+
+### When can a reviewer answer a chart growth question before clarifying the metric?
+
+Across the 84 ChartQA year-pair assignments above, 19 have the same unique winner under both percentage-point and relative growth for every allowed reading. A coordinator can return the series name for those 19 when the question asks only who grew most. For 63 assignments a common winner is possible, but the readings do not guarantee a single shared winner. One assignment has no possible shared winner and one permits a zero baseline, where relative growth can be undefined. The counts assume independent errors of at most one percentage point per cell.
+
+Both scores increase with the ending percentage and decrease or stay constant with the starting percentage when the baseline is positive. Give a candidate its lowest allowed start and highest allowed end, and every rival the opposite extremes. That single completion witnesses any attainable shared win, allowing ties. Reversing those extremes tests whether the candidate strictly beats every rival under both metrics even in its worst case. This also explains why intersecting the two possible-leader sets is exact here.
+
+Continue the pinned year-pair replay with this block.
+
+```python
+from collections import Counter
+from fractions import Fraction
+
+counts = Counter()
+for name, digest, a, b, items in jobs:
+    if any(x <= 1 for _, x, _ in items):
+        counts["possible zero"] += 1
+        continue
+    def scores(x, y):
+        return (y-x, Fraction(y-x, x))
+    common = []
+    guaranteed = []
+    for candidate, _, _ in items:
+        for favorable, result in [(True, common), (False, guaranteed)]:
+            readings = {}
+            for label, x, y in items:
+                shift = 1 if (label == candidate) == favorable else -1
+                readings[label] = scores(max(1, min(100, x-shift)),
+                                         max(0, min(100, y+shift)))
+            rivals = [s for k, s in readings.items() if k != candidate]
+            comparisons = [readings[candidate][i] - max(s[i] for s in rivals)
+                           for i in range(2)]
+            if (min(comparisons) >= 0 if favorable else min(comparisons) > 0):
+                result.append(candidate)
+    if guaranteed:
+        assert common == guaranteed
+        counts["same unique winner guaranteed"] += 1
+    elif common:
+        counts["shared winner possible only"] += 1
+    else:
+        counts["no shared winner possible"] += 1
+print(dict(counts))
+assert counts == {"same unique winner guaranteed": 19, "shared winner possible only": 63,
+                  "no shared winner possible": 1, "possible zero": 1}
 ```
