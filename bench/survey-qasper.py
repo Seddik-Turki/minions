@@ -704,6 +704,20 @@ def abstention_votes(papers, select=None, *, group_for_review=False):
     }
 
 
+def read_passage(papers, citation):
+    paper_id, _, location = citation.rpartition("/")
+    position = re.fullmatch(r"S([1-9][0-9]*)P([1-9][0-9]*)", location)
+    if not paper_id or not position:
+        raise ValueError("expected a paper-qualified passage ID such as PAPER/S1P1")
+    if paper_id not in papers:
+        raise ValueError(f"unknown paper ID: {paper_id}")
+    section, paragraph = map(int, position.groups())
+    sections = papers[paper_id]["full_text"]
+    if section > len(sections) or paragraph > len(sections[section - 1]["paragraphs"]):
+        raise ValueError(f"unknown passage: {citation}")
+    return {"id": citation, "text": sections[section - 1]["paragraphs"][paragraph - 1]}
+
+
 def section_passages(papers, paper_id, section_id):
     if paper_id not in papers:
         raise ValueError(f"unknown paper ID: {paper_id}")
@@ -2125,7 +2139,10 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
-    parser.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
+    source_lookup = parser.add_mutually_exclusive_group()
+    source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
+                               help="Read one exact paragraph at its original archive coordinate, including blank text")
+    source_lookup.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
                         help="Read a section by one-based ID, with original paper-qualified paragraph IDs")
     evidence_lookup = parser.add_mutually_exclusive_group()
     evidence_lookup.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
@@ -2412,9 +2429,11 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
-    if args.section_passages:
+    if args.section_passages or args.read_passage is not None:
         try:
-            print(json.dumps(section_passages(papers, *args.section_passages)))
+            row = (read_passage(papers, args.read_passage) if args.read_passage is not None
+                   else section_passages(papers, *args.section_passages))
+            print(json.dumps(row))
         except ValueError as error:
             parser.error(str(error))
         sys.exit(0)

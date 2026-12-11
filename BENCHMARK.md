@@ -87090,3 +87090,5 @@ assert stats == {"visible": 19817, "hidden": 404, "shifted": 625,
 assert (len(affected), len({paper for paper,s in affected})) == (122,49)
 assert first == ("1604.02038",4,8,9,12,13)
 ```
+
+To reopen only the cited source paragraph, run `python bench/survey-qasper.py ARCHIVE --read-passage 1604.02038/S4P9`. The JSON reply contains the original ID and exact text, including whitespace if that source paragraph is blank. Malformed or out-of-range coordinates produce an error with empty stdout. Use `--cited-passage` when the question instead concerns membership in a saved worker assignment.

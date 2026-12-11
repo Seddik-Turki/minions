@@ -140,6 +140,16 @@ class AnnotationEvidenceTest(unittest.TestCase):
             export({"p": paper}, "p", "q", "a")
         self.assertNotIn("exactCompanionCoverage", find({"p": paper}, "p", "q", "a"))
 
+    def test_direct_source_passage(self):
+        read = survey["read_passage"]
+        papers = {"p": {"full_text": [{"paragraphs": ["same", " ", "same"]}]}}
+        for n, text in enumerate(("same", " ", "same"), 1):
+            citation = f"p/S1P{n}"
+            self.assertEqual(read(papers, citation), {"id": citation, "text": text})
+        for citation in ("S1P1", "p/S0P1", "p/S1P0", "p/S01P2", "p/S2P1", "p/S1P4", "x/S1P2", ""):
+            with self.subTest(citation=citation), self.assertRaises(ValueError):
+                read(papers, citation)
+
     def test_section_passages_keep_source_numbering(self):
         read = survey["section_passages"]
         paper = {"p": {"full_text": [{"section_name": "Same", "paragraphs": []},
