@@ -97244,3 +97244,58 @@ for i in (0,1):
 ```
 
 To inspect a specific block, run `python bench/audit-html-headings.py typing.html --read-block 58 --recipe-functions 3.12`. The report includes the host parser version, requested grammar, full-block digest, and each top-level function name and its one-based line within the decoded block. A `parsed` value of `full` means the host parser accepted the whole block using its best-effort grammar check. For example, CPython 3.12.16 accepts the f-string `f"{x["a"]}"` even with grammar 3.11 selected. To establish syntax compatibility with Python 3.11, compile the extracted source with a 3.11 interpreter. On a syntax failure the tool retains the error and tries the source before the first doctest prompt; `prefix` identifies that narrower result. Treat `unparsed` as missing coverage. With Python 3.12.16, the 3.12.1 typing block 58 returns both with_lock and sum_threadsafe with grammar 3.12 and returns unparsed with grammar 3.11. An expected block digest can be supplied before trusting either result.
+
+### Can an image worker fit the context window but run out of reply tokens?
+
+In the pinned models.dev snapshot, 199 provider/model listings across 56 providers advertised image input, tool calling and zero base input and output prices. The replay excludes listings explicitly marked deprecated. Each row below starts with the listings whose published context window can hold the prompt and reply together. It then checks the separate input and output caps on the same listing.
+
+| Prompt tokens | Reply tokens | Context fits | All three limits fit | Missing a limit | A published cap is too small |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 4,096 | 195 | 18 | 177 | 0 |
+| 65,536 | 16,384 | 195 | 17 | 171 | 7 |
+| 131,072 | 32,768 | 184 | 15 | 160 | 9 |
+
+For example, Eden AI's `command-a-vision-07-2025` listed a 128,000-token context and an 8,000-token output cap. A chart extraction with a 65,536-token prompt and a 16,384-token reply fits the context but exceeds the output cap. A coordinator could split the requested output across smaller tasks or pick another listing. A missing limit leaves capacity unresolved unless another published cap already rules the request out. These are catalog claims for one snapshot. Separate checks are needed for account access, additional fees and live tool performance.
+
+Run this Python block with the pinned models.dev JSON path as its first argument. Counts use provider/model pairs, so two providers offering the same model can report different limits.
+
+```python
+import hashlib, json, sys
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+catalog = json.loads(raw, parse_float=Decimal)
+rows = []
+for provider, entry in catalog.items():
+    for key, model in entry.get("models", {}).items():
+        if model.get("tool_call") is not True or "image" not in model.get("modalities", {}).get("input", []):
+            continue
+        cost = model.get("cost") or {}
+        if model.get("status") == "deprecated" or not all(type(cost.get(k)) in (int, Decimal) and cost[k] == 0 for k in ("input", "output")):
+            continue
+        rows.append((provider, key, model.get("limit") or {}))
+print("eligible listings", len(rows), "providers", len({p for p, _, _ in rows}))
+assert len(rows) == 199 and len({p for p, _, _ in rows}) == 56
+for prompt, reply, expected in [(32768, 4096, (18, 177, 0)), (65536, 16384, (17, 171, 7)), (131072, 32768, (15, 160, 9))]:
+    counts = Counter()
+    short = []
+    for provider, key, limits in rows:
+        need = {"context": prompt + reply, "input": prompt, "output": reply}
+        if type(limits.get("context")) is not int or limits["context"] < need["context"]:
+            continue
+        insufficient = [k for k in need if type(limits.get(k)) is int and limits[k] < need[k]]
+        if insufficient:
+            short.append((provider, key, insufficient, limits))
+            counts["short"] += 1
+        elif any(type(limits.get(k)) is not int for k in need):
+            counts["unknown"] += 1
+        else:
+            counts["fit"] += 1
+    print(prompt, reply, sum(counts.values()), counts["fit"], counts["unknown"], counts["short"])
+    assert (counts["fit"], counts["unknown"], counts["short"]) == expected
+    if short:
+        print("example", *sorted(short)[0])
+```
