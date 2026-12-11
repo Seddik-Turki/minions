@@ -47,6 +47,16 @@ free-sidekick upgrade-check ci/runner-inventory.txt "actions/checkout v5" --guid
 
 Both files are available to the worker. With `--local`, Minions uses a local model and reads the guide from disk. Keep the guide revision with your project so others can reproduce the review.
 
+### Check a Compose variable without sharing its value
+
+When an app cannot find a variable from your `.env` file, run this in the Compose project:
+
+```sh
+docker compose config --format json | free-sidekick compose-env api DATABASE_URL
+```
+
+Minions reads the rendered configuration locally and returns only the service, variable name and status. `absent` means the service has no entry for that name, `empty` means the value is an empty string, `unresolved` means Compose emitted a null value, and `set` means a nonempty string. If the result is `set` and the app still reports a missing variable, check which project and service launched the running container. This command checks the rendered configuration before launch. [Docker Compose config reference](https://docs.docker.com/reference/cli/docker/compose/config/)
+
 ### Check a runbook command against installed CLI help
 
 Save the relevant subcommand's help from the version your team uses, then compare it with the runbook excerpt. For example:

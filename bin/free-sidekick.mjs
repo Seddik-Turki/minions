@@ -850,6 +850,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick check-command RUNBOOK HELP_FILE [--local] Review a documented command against saved CLI help
   free-sidekick upgrade-check FILE TARGET GUIDE_URL [--local] Review a project file against a pinned migration guide
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
@@ -921,6 +922,32 @@ else switch (command) {
       const config = client === 'openclaw' ? {mcp:{servers}} : {mcpServers:servers};
       console.log(JSON.stringify(config, null, 2));
     }
+    break;
+  }
+  case 'compose-env': {
+    const [service,variable]=rest;
+    if(rest.length!==2 || !/^[a-zA-Z0-9._][a-zA-Z0-9._-]*$/.test(service) ||
+        !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(variable))
+      fail('Usage: docker compose config --format json | free-sidekick compose-env SERVICE VARIABLE');
+    if(process.stdin.isTTY) fail('Pipe docker compose config --format json into this command.');
+    let config;
+    try { config=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
+    catch { fail('Expected rendered Docker Compose JSON on stdin.'); }
+    const record=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+    if(!record(config?.services)) fail('Expected a services object in the rendered config.');
+    if(!Object.hasOwn(config.services,service)) fail('Requested service is absent from the rendered config.');
+    const entry=config.services[service];
+    if(!record(entry)) fail('Expected a service object in the rendered config.');
+    const environment=Object.hasOwn(entry,'environment') ? entry.environment : {};
+    if(!record(environment)) fail('Expected a rendered service environment map.');
+    let status='absent';
+    if(Object.hasOwn(environment,variable)) {
+      const value=environment[variable];
+      if(value===null) status='unresolved';
+      else if(typeof value==='string') status=value.length ? 'set' : 'empty';
+      else fail('Expected a string or null for the requested variable.');
+    }
+    console.log(JSON.stringify({service,variable,status}));
     break;
   }
   case 'check-command': {
