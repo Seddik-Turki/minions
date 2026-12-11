@@ -227,13 +227,19 @@ test('upgrade-check verifies every quoted line and requires both the local file 
   };`);
   const local={location:'config.yaml:1',quote:'version: legacy'};
   const rule={location:guide+':2',quote:'Legacy is removed.'};
-  const run=(evidence,url=guide)=>spawnSync(process.execPath,[bin,'upgrade-check','config.yaml','v2',url],{cwd:dir,
-    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_GUIDE:guide,
+  const run=(evidence,url=guide)=>spawnSync(process.execPath,[bin,'upgrade-check','config.yaml','v2',...[url].flat()],{cwd:dir,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_GUIDE:Array.isArray(url)?url[1]:guide,
       TEST_REPORT:JSON.stringify({finding:'Legacy setting',behaviorChange:'Selector may broaden',nextCheck:'Inspect selector',evidence}),
       NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
   const good=run([local,rule]);
   assert.equal(good.status,0,good.stderr);
   assert.deepEqual(JSON.parse(good.stdout).sourceLines,[{file:'config.yaml',line:1,text:local.quote},{file:guide,line:2,text:rule.quote}]);
+  await writeFile(path.join(dir,'guide.md'),'Header\nLegacy is removed.\n');
+  const saved=run([local,{...rule,location:'guide.md:2'}],['--guide-file','guide.md']);
+  assert.equal(saved.status,0,saved.stderr);
+  assert.deepEqual(JSON.parse(saved.stdout).sourceLines[1],{file:'guide.md',line:2,text:rule.quote});
+  const alias=run([],['--guide-file','./config.yaml']);
+  assert.equal(alias.status,1); assert.equal(alias.stdout,''); assert.match(alias.stderr,/separate/);
   for(const [evidence,message] of [
     [[local],/Missing verified evidence for input 2/],
     [[rule],/Missing verified evidence for input 1/],
