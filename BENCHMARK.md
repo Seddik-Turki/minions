@@ -96058,6 +96058,8 @@ for split in pins:
 
 Across the 74 conflicting chart/question keys above, trimming surrounding whitespace, ignoring case and comparing plain signed decimals by exact value cleared **zero** groups. In 46 groups every label was numeric and the values differed. In 27 groups no label was a plain decimal. The remaining training group paired “Generation Z” with “39” for a question asking which age group had the largest share. A review worker could flag that answer-type difference before inspecting the chart. These checks leave all 74 groups open. They do not test synonyms, units or rounding tolerances.
 
+A coordinator using a 5% numeric tolerance could accept a single worker answer against every reference in **15 of the 46 numeric conflicts** (13 training, two validation). In eight of the 15, an original label itself passes every reference. In the other seven, only an intermediate answer does. For example, the training labels 240 and 265 each accept 252, although neither label passes against the other. This measures overlap between grading intervals. Choosing an answer inside the overlap provides no evidence about the value shown in the chart. Preserve the original annotations for visual review.
+
 To replay, keep the imports, `base` and `pins` from the preceding block. Each count represents a distinct split-local chart/question key.
 
 ```python
@@ -96084,9 +96086,17 @@ for split, digests in pins.items():
             counts["cleared"] += 1
         elif len(numbers) == len(folded):
             counts["numeric"] += 1
+            intervals = [(v - abs(v)/20, v + abs(v)/20) for v in numbers]
+            lo = max(start for start, end in intervals)
+            hi = min(end for start, end in intervals)
+            if lo <= hi:
+                counts["common"] += 1
+                counts["reference_inside"] += any(lo <= v <= hi for v in numbers)
         else:
             counts["mixed" if numbers else "text"] += 1
     observed = tuple(counts[k] for k in ("cleared", "numeric", "text", "mixed"))
+    overlap = counts["common"], counts["reference_inside"]
+    assert overlap == {"train": (13, 8), "val": (2, 0), "test": (0, 0)}[split]
     assert observed == {"train": (0,44,25,1), "val": (0,2,2,0), "test": (0,0,0,0)}[split]
     print(split, observed)
 ```
