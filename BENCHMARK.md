@@ -91216,3 +91216,54 @@ print(packet_count, fragments, lower_packets, lower_fragments, split)
 assert (packet_count, lower_packets, fragments, lower_fragments) == (195, 195, 257, 257)
 assert len(split) == 4 and all(hits == 2 for _, _, hits in split)
 ```
+
+#### Is exhaustive search necessary to reproduce the QASPER figure dispatch?
+
+On this archive, a simple rule matched both certified minima. Within each paper, visit questions in descending order of how many distinct figures they cite. Append each previously unseen figure in source order, then cut the resulting list into packets of three. Break ties between equally wide questions by their original question order.
+
+| Order used before cutting packets | Packets | Question appearances | Questions split |
+| --- | ---: | ---: | ---: |
+| Paper's figure order | 195 | 259 | 6 |
+| First question that cites the figure | 195 | 258 | 5 |
+| Questions with most figures first | 195 | 257 | 4 |
+
+All three orderings preserve every question-to-image assignment and send the same 289 attachments. Ordering only changes which questions cross packet boundaries. Visiting questions in their original order introduces just one avoidable split, for question `bba677d1a1fe38a41f61274648b386bdb44f1851` in paper `1605.05195`.
+
+The widest-first result is specific to this corpus. As a counterexample, take two questions citing disjoint pairs of images. Cutting the four images after the third splits the second question. Two packets of two images each keep both questions intact at the same packet count. For other corpora, compare the number of question appearances against the sum of the per-question capacity bounds before claiming optimality.
+
+Continue from the paper and ticket maps in the whole-question sharing replay.
+
+```python
+from collections import defaultdict
+by_paper = defaultdict(dict)
+for (pid, qid), required in tickets.items():
+    by_paper[pid][qid] = required
+for policy in ("figure order", "first question", "widest question"):
+    packet_count = appearances = split_count = 0
+    extra = []
+    for pid, questions in by_paper.items():
+        selected = set.union(*questions.values())
+        source_order = list(dict.fromkeys(row["file"] for row in papers[pid]["figures_and_tables"]
+                                          if row["file"] in selected))
+        position = {name: i for i, name in enumerate(source_order)}
+        order = list(questions.values())
+        if policy == "widest question":
+            order.sort(key=len, reverse=True)
+        roster = source_order if policy == "figure order" else list(dict.fromkeys(
+            name for required in order for name in sorted(required, key=position.__getitem__)))
+        assert set(roster) == selected and len(roster) == len(selected)
+        batches = [set(roster[i:i+3]) for i in range(0, len(roster), 3)]
+        packet_count += len(batches)
+        for qid, required in questions.items():
+            pieces = [required & batch for batch in batches if required & batch]
+            assert set.union(*pieces) == required
+            appearances += len(pieces)
+            split_count += len(pieces) > 1
+            if len(pieces) > (len(required) + 2) // 3:
+                extra.append((pid, qid))
+    print(policy, packet_count, appearances, split_count, extra[:2])
+    assert (packet_count, appearances, split_count) == {
+        "figure order": (195, 259, 6), "first question": (195, 258, 5),
+        "widest question": (195, 257, 4),
+    }[policy]
+```
