@@ -98593,3 +98593,61 @@ assert counts["all"] == dict(questions=1451,overlapBytes=5882823,bm25Bytes=58819
 assert counts["weak"] == dict(questions=100,overlapBytes=402462,bm25Bytes=403203,graded=167,
                               overlap=78,bm25=90,gained=16,lost=4)
 ```
+
+### Does switching rankers on the second evidence request help?
+
+For each of the 1,451 QASPER test questions, send two 4,096-byte passage packets using the ranked reader. The second request receives the exact first JSONL packet through `--after-packet` so it can skip delivered coordinates. The best aggregate coverage among the four tested policies was BM25 on both reads: 1,700 of 2,672 eligible annotations had all their cited text. Starting with overlap and then switching to BM25 came within eight annotations of that total.
+
+| First read | Second read | Annotations with complete cited text | Bytes across both reads |
+|---|---|---:|---:|
+| Overlap | Overlap | 1,637 | 11,675,760 |
+| Overlap | BM25 | 1,692 | 11,672,230 |
+| BM25 | Overlap | 1,646 | 11,672,908 |
+| BM25 | BM25 | 1,700 | 11,671,937 |
+
+For a coordinator that has already sent the default overlap packet, switching to BM25 gained 139 annotations and lost 84 relative to another overlap read. In the reverse direction, switching away from BM25 gained 77 and lost 131. These are paired comparisons for the same first packet. Every question received a second read in this experiment. The results measure retrieval of annotated text; they do not establish which individual questions need a retry or whether a worker answered correctly.
+
+Continue with the pinned `papers` dictionary and `json` import from the preceding QASPER replay. Run from the research checkout.
+
+```python
+import tempfile
+from pathlib import Path
+from collections import Counter
+from runpy import run_path
+packet = run_path("bench/survey-qasper.py")["ranked_passage_packet"]
+complete, traffic, paired = Counter(), Counter(), Counter()
+def decode(data):
+    return {(s,p):text for s,p,text in map(json.loads,data.splitlines())}
+with tempfile.TemporaryDirectory() as tmp:
+    prior = Path(tmp)/"first.jsonl"
+    for pid,paper in papers.items():
+        universe = {p for sec in paper["full_text"] for p in sec["paragraphs"] if p.strip()}
+        for question in paper["qas"]:
+            qid = question["question_id"]
+            evidence = {}
+            for a in ("overlap","bm25"):
+                first = packet({pid:paper},qid,4096,method=a)
+                prior.write_bytes(first)
+                seen = decode(first)
+                for b in ("overlap","bm25"):
+                    second = packet({pid:paper},qid,4096,[prior],method=b)
+                    added = decode(second)
+                    assert len(second)<=4096 and len(first)<=4096 and seen.keys().isdisjoint(added)
+                    evidence[a,b] = set(seen.values()) | set(added.values())
+                    traffic[a,b] += len(first)+len(second)
+            for ann in question["answers"]:
+                gold = {t for t in ann["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+                if not gold or not gold <= universe:
+                    continue
+                hits = {k:gold<=v for k,v in evidence.items()}
+                complete.update(hits)
+                for first in ("overlap","bm25"):
+                    alternate = "bm25" if first=="overlap" else "overlap"
+                    stay, switch = hits[first,first], hits[first,alternate]
+                    paired[first,"gain"] += switch and not stay
+                    paired[first,"loss"] += stay and not switch
+print(dict(complete),dict(traffic),dict(paired))
+assert [complete[a,b] for a in ("overlap","bm25") for b in ("overlap","bm25")] == [1637,1692,1646,1700]
+assert [traffic[a,b] for a in ("overlap","bm25") for b in ("overlap","bm25")] == [11675760,11672230,11672908,11671937]
+assert [paired[a,k] for a in ("overlap","bm25") for k in ("gain","loss")] == [139,84,77,131]
+```
