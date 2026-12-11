@@ -102279,3 +102279,52 @@ print(volumes, wins)
 assert volumes == {"move rows":624, "delta rows":1220, "move bytes":11385, "delta bytes":22463}
 assert wins == {"moves":214}
 ```
+
+## Can one worker reply correct daily, weekly and 30-day reports together?
+
+Suppose a dashboard initially counted each earthquake on its UTC update date. A worker later reads the occurrence timestamps and corrects each batch. The shifts now depend on the individual records. A worker can report the net change on each affected day once. For a trailing window of width W, the coordinator adds each daily change at that date and cancels it W days later. A running sum gives the correction for every report end date.
+
+On the 6,397-event snapshot, **214 daily correction replies took 15,333 bytes**. Bundling the explicit daily, seven-day and 30-day corrections in one reply per batch took **344,702 bytes**. The daily summary was smaller in all 214 batches. Using the summaries trades coordinator computation for **95.6% fewer reply bytes** across the three windows. For a daily-only dashboard both encodings of the daily changes took exactly 15,333 bytes. These are compact JSON bodies including final LF. The batch identity and ordered window widths are already known on both sides.
+
+This simulates correcting an aggregation rule using two timestamps from the snapshot. It does not establish that the catalog previously assigned events to the wrong day. Continue the preceding replay. The check counts records directly between each pair of window boundaries and compares every signed change, including zero and negative changes.
+
+```python
+widths = (1, 7, 30)
+volume = Counter()
+for posted, rows in sorted(batches.items()):
+    # All these events initially contributed to the posting date.
+    daily = Counter(day for _, day in rows)
+    daily[posted] -= len(rows)
+    body = packet([[day.isoformat(), n] for day, n in sorted(daily.items()) if n])
+    deltas = [(date.fromisoformat(s), n) for s, n in json.loads(body)]
+    assert sum(n for _, n in deltas) == 0
+    actual_days = sorted(day for _, day in rows)
+    separate = []
+    for width in widths:
+        # Range additions: an occurrence contributes to width consecutive end dates.
+        boundary = Counter()
+        for day, n in deltas:
+            boundary[day] += n
+            boundary[day + width*one] -= n
+        balance = 0
+        changed = []
+        start = min(posted, actual_days[0])
+        stop = max(posted, actual_days[-1]) + width*one
+        for offset in range((stop-start).days + 1):
+            end = start + offset*one
+            balance += boundary[end]
+            low = end - (width-1)*one
+            expected = bisect_right(actual_days, end) - bisect_left(actual_days, low)
+            if low <= posted <= end:
+                expected -= len(rows)
+            assert balance == expected
+            if expected:
+                changed.append([end.isoformat(), expected])
+        separate.append(changed)
+        volume[width] += len(packet(changed))
+    volume["daily"] += len(body)
+    volume["bundled"] += len(packet(separate))
+    volume["smaller batches"] += len(body) < len(packet(separate))
+print(volume)
+assert volume == {1:15333, 7:68099, 30:260842, "daily":15333, "bundled":344702, "smaller batches":214}
+```
