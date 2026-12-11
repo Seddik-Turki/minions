@@ -93939,6 +93939,8 @@ for modality in ("image", "video"):
 
 #### Which missing endpoint limits would establish a fallback reviewer pair?
 
+When a worker reopens an endpoint by row number, include `--expect-catalog-sha256 fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23` for the exact catalog bytes at commit `82d605fa`. A reordered endpoint list or any other byte change makes the command exit 2 before emitting a report.
+
 Run `python bench/check-provider-capacity.py CATALOG.json --input-modality image --prompt-tokens 32768 --completion-tokens 4096 --show-missing-limits` to export the checks. Each entry names an upstream, the zero-based row in the model’s `endpointLimits` array, and the minimum values the coordinator needs to confirm. A null index means the catalog lists the provider without any limit row. Multiple rows for one provider are alternative endpoints and must be checked separately.
 
 For an image task with 32,768 prompt and 4,096 completion tokens, five of the six candidate model/provider routes in the pinned catalog lack only a published prompt limit. Nvidia’s Nemotron 3.5 Super VL route already documents all three limits. Checking the prompt limit for Gemma 4 26B on Google AI Studio would establish a pair with Nvidia **if** that limit covers the prompt. Also confirming Muse Ember on Meta would yield three distinct models on three provider labels. Any one named provider could then drop out and two reviewers would remain.

@@ -1,8 +1,10 @@
 """List upstreams that can serve one task according to a saved Minions catalog."""
 import argparse
+from hashlib import sha256
 from itertools import combinations
 import json
 from pathlib import Path
+import re
 
 
 def check(catalog, modality, prompt, completion, offline, show_missing=False):
@@ -80,6 +82,8 @@ def reviewer_pairs(report, list_all=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
+    parser.add_argument("--expect-catalog-sha256", metavar="HEX",
+                        help="require this SHA-256 digest of the raw catalog file")
     parser.add_argument("--input-modality", required=True, action="append", metavar="TYPE",
                         help="required model input type; repeat for each type in the same task")
     parser.add_argument("--prompt-tokens", type=int, required=True)
@@ -94,7 +98,13 @@ if __name__ == "__main__":
                           help="include every eligible pair in each capacity category")
     args = parser.parse_args()
     try:
-        data = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
+        raw = args.catalog.read_bytes()
+        if args.expect_catalog_sha256 is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_catalog_sha256):
+                raise ValueError("Expected a 64-digit catalog SHA-256")
+            if sha256(raw).hexdigest() != args.expect_catalog_sha256.lower():
+                raise ValueError("Catalog SHA-256 differs")
+        data = json.loads(raw.decode("utf-8-sig"))
         report = check(data, args.input_modality, args.prompt_tokens, args.completion_tokens,
                        set(args.offline), show_missing=args.show_missing_limits)
         if args.reviewer_pairs or args.list_reviewer_pairs:
