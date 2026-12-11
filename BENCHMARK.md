@@ -93568,3 +93568,62 @@ assert rows == [((4, 0), 1), ((6, 2), 1), ((7, 3), 5), ((8, 4), 9),
                 ((9, 5), 7), ((10, 6), 2), ((10, 6), 1)]
 assert sum(hosts == {"Nvidia"} for hosts in routes.values()) == 4
 ```
+
+#### Should a disagreement send one answer or its whole chart back for review?
+
+Across the two saved Gemini and Groq trials, the workers answered 12 questions on six charts. They disagreed on two answer strings. A coordinator checking only those two questions would miss two more answers where the workers agreed with each other and differed from the reference. Checking both questions on each disputed chart expanded the queue from two to four answers while opening the same two images. The remaining eight answers all matched the reference.
+
+One extra check uncovered a shared ratio answer unsupported by the displayed minima (Q23). The other exposed a reference discrepancy: both workers correctly rounded the displayed mean to 21.7 while the label says 21.6 (Q13). Removing a trailing percent sign before comparing workers suppresses the Q12 disagreement and leaves that entire chart out of the queue. For this assignment the prompt explicitly requested bare numbers. Keep the original answer strings for deciding what to inspect. These two convenience samples measure the size and coverage of a retrospective review queue. The receipts contain no timed trial of this review policy.
+
+```python
+from pathlib import Path
+from urllib.request import urlopen
+import json
+import re
+
+receipts = Path("bench/receipts")
+def receipt(name):
+    return json.loads((receipts / name).read_text("utf-8"))
+
+def replies(study, ids):
+    decoded = []
+    for worker in study["workers"]:
+        text = worker["answer"].strip()
+        fence = re.fullmatch(r"`{3}json\s*(.*?)\s*`{3}", text, re.S)
+        pairs = json.loads(fence[1] if fence else text)
+        answers = dict(pairs)
+        assert len(pairs) == len(ids) and set(answers) == ids
+        decoded.append(answers)
+    return decoded
+
+pilot = receipt("chartqa-pilot.json")
+first = receipt("chartqa-blind-route-pair.json")
+second = receipt("chartqa-second-blind-pair.json")
+url = (f"https://raw.githubusercontent.com/vis-nlp/ChartQA/{second['revision']}/"
+       "ChartQA%20Dataset/test/test_human.json")
+with urlopen(url, timeout=30) as f:
+    source = json.load(f)
+records = []
+for study, tasks in [
+    (first, [(r["id"], r["row"]) for batch in pilot["batches"] for r in batch["rows"]]),
+    (second, [(f"Q{i}", i) for i in second["rows"]])
+]:
+    left, right = replies(study, {q for q, i in tasks})
+    for q, i in tasks:
+        row = source[i]
+        records.append((row["imgname"], q, left[q], right[q], row["label"]))
+
+assert len(records) == 12 and len({r[0] for r in records}) == 6
+for ignore_percent in (False, True):
+    def compare(text):
+        return text.removesuffix("%") if ignore_percent else text
+    disputed = {q for chart, q, a, b, ref in records if compare(a) != compare(b)}
+    charts = {chart for chart, q, a, b, ref in records if q in disputed}
+    queue = {q for chart, q, a, b, ref in records if chart in charts}
+    missed = {q for chart, q, a, b, ref in records if q not in queue and (a != ref or b != ref)}
+    print(sorted(disputed), sorted(queue), sorted(missed))
+    if ignore_percent:
+        assert (disputed, queue, missed) == ({"Q22"}, {"Q22","Q23"}, {"Q12","Q13"})
+    else:
+        assert (disputed, queue, missed) == ({"Q12","Q22"}, {"Q12","Q13","Q22","Q23"}, set())
+```
