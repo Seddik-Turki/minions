@@ -289,7 +289,10 @@ def main():
                       help="return the Nth pre element in scope, counting from one")
     mode.add_argument("--find-block-sha256", metavar="HEX",
                       help="return the numbers and positions of all blocks with this decoded-text SHA-256")
-    parser.add_argument("--include-setup", action="store_true",
+    setup = parser.add_mutually_exclusive_group()
+    setup.add_argument("--setup-from", type=int, metavar="FIRST",
+                       help="include preceding prompts starting at one-based FIRST through the prompt before N")
+    setup.add_argument("--include-setup", action="store_true",
                         help="include preceding doctest prompts from the same block with --prompt")
     parser.add_argument("--prompt", type=int, metavar="N",
                         help="return source and expected output for the Nth doctest prompt in --read-block")
@@ -311,6 +314,8 @@ def main():
     block_mode = args.audit_json_keys or comparing or args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
+    if args.setup_from is not None and (args.prompt is None or not 1 <= args.setup_from <= args.prompt):
+        parser.error("--setup-from requires --prompt N and a first prompt between 1 and N")
     if args.include_setup and args.prompt is None:
         parser.error("--include-setup requires --prompt")
     if args.prompt is not None and (args.read_block is None or args.prompt < 1):
@@ -392,9 +397,12 @@ def main():
                 parser.exit(1, f"Requested prompt {args.prompt}, found {len(examples)} in block\n")
             example = examples[args.prompt - 1]
             block.update(prompt=args.prompt, source=example.source, expectedOutput=example.want)
-            if args.include_setup:
+            if args.include_setup or args.setup_from is not None:
+                first = args.setup_from or 1
+                if args.setup_from is not None:
+                    block["setupFrom"] = first
                 block["setup"] = [{"source": prior.source, "expectedOutput": prior.want}
-                                  for prior in examples[:args.prompt - 1]]
+                                  for prior in examples[first - 1:args.prompt - 1]]
             print(json.dumps(block))
         else:
             print(json.dumps(report.block))

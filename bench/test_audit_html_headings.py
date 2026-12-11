@@ -235,6 +235,21 @@ class HeadingAuditTest(unittest.TestCase):
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (status, b""))
 
+    def test_setup_from_returns_only_the_requested_suffix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_text("<pre>>>> x = 10\n>>> x += 1\n>>> print(x)\n11\n</pre>")
+            cmd = [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page, "--read-block", "1"]
+            target = [*cmd, "--prompt", "3"]
+            full = json.loads(subprocess.check_output([*target, "--include-setup"]))
+            for first in (1, 2, 3):
+                result = json.loads(subprocess.check_output([*target, "--setup-from", str(first)]))
+                self.assertEqual(result, {**full, "setupFrom": first, "setup": full["setup"][first - 1:]})
+            for args in ([*target, "--setup-from", "0"], [*target, "--setup-from", "4"],
+                         [*cmd, "--setup-from", "1"], [*target, "--include-setup", "--setup-from", "2"]):
+                result = subprocess.run(args, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+
     def test_prompt_preserves_inline_directives_in_source_and_setup(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "page.html"
