@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const [, , stage = 'lint', answerFile] = process.argv
-const fixture = new URL('./ci.log', import.meta.url)
+const [, , stage = 'lint', answerFile, logFile] = process.argv
+const fixture = logFile ?? new URL('./ci.log', import.meta.url)
 const answer = answerFile ?? new URL('./sample-answer.json', import.meta.url)
 
 const lines = readFileSync(fixture, 'utf8').split(/\r?\n/)
