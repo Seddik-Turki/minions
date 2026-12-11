@@ -85626,3 +85626,53 @@ with tempfile.TemporaryDirectory() as tmp:
             assert results[(first, second)] == sorted(controls | shared)
         print(version, [len(rows) for rows in results.values()])
 ```
+
+#### Can one per-site pip inspect worker count every physical metadata record?
+
+Give one site directory three valid metadata records: `team_demo-1.0.dist-info`, `team_demo-2.0.dist-info`, and a uniquely named control. The first two declare `Team-Demo` and `team.demo`. On Windows CPython 3.11.18, pip 22.2, 25.2, and 26.2 each returned two rows from this directory. Reversing metadata-directory creation order produced the same result on this machine. All six runs retained the unique control and version 1.0 of the shared project. The fixture establishes a missing record; it does not establish a portable rule for which version wins.
+
+For a worker assigned to count physical metadata records, splitting the job by site is insufficient here. Enumerate the immediate `*.dist-info/METADATA` files in each assigned site, read the Name and Version headers, and retain the containing directory as the record identity. That recovered three of three records in both fixture layouts. A leftover metadata directory can represent stale installation state, so this evidence answers a filesystem inventory question rather than which version Python imports.
+
+Set `PIP_WHEEL_DIR` to the pinned wheel directory. The replay verifies the physical roster, reports the exact omitted record, and permits either duplicate to survive on other filesystems.
+
+```python
+import json, os, runpy, subprocess, sys, tempfile
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+records = [("team_demo-1.0", "Team-Demo", "1.0"), ("team_demo-2.0", "team.demo", "2.0"),
+           ("only-1.0", "only", "1.0")]
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    for order, entries in [("forward", records), ("reverse", list(reversed(records)))]:
+        site = base / order
+        for stem, name, version in entries:
+            info = site / (stem + ".dist-info")
+            info.mkdir(parents=True)
+            (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8")
+        actual = []
+        for file in sorted(site.glob("*.dist-info/METADATA")):
+            md = BytesParser().parsebytes(file.read_bytes(), headersonly=True)
+            actual.append((file.parent.name, md["Name"], md["Version"]))
+        expected = sorted((stem+".dist-info", name, version) for stem, name, version in records)
+        assert actual == expected
+    for version in ("22.2", "25.2", "26.2"):
+        dist = base / version
+        with ZipFile(survey["pinned_wheel"](root, version)) as archive:
+            archive.extractall(dist)
+        boot = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+        for order in ("forward","reverse"):
+            cmd = [sys.executable, "-I", "-S", "-B", "-c", boot, str(dist), "--isolated",
+                   "inspect", "--path", str(base/order)]
+            report = json.loads(subprocess.run(cmd, cwd=base, check=True, capture_output=True).stdout)
+            assert report["pip_version"] == version
+            rows = [(Path(row["metadata_location"]).name, row["metadata"]["name"], row["metadata"]["version"])
+                    for row in report["installed"]]
+            assert len(rows) == 2 and set(rows) <= set(expected)
+            assert ("only-1.0.dist-info", "only", "1.0") in rows
+            missing, = set(expected) - set(rows)
+            print(version, order, missing)
+```
