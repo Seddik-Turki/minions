@@ -1,5 +1,7 @@
 import hashlib
+from datetime import date
 import json
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +10,26 @@ import unittest
 
 
 class RebuildTest(unittest.TestCase):
+    def test_source_interval_union(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("plan-export-rebuilds.py")))["compare"]
+        first = date(2024, 2, 26).toordinal()
+        manifest = (first, ["unchanged"]*8, ())
+        for width in range(1, 10):
+            starts = list(range(first, first+9-width))
+            for mask in range(1 << len(starts)):
+                cached = {s for i,s in enumerate(starts) if mask & (1 << i)}
+                result = compare(manifest, manifest, width, cached, source_intervals=True)
+                wanted = {d for s in starts if s not in cached for d in range(s,s+width)}
+                actual = []
+                previous = None
+                for a, b in result["sourceIntervals"]:
+                    lo, hi = (date.fromisoformat(d).toordinal() for d in (a,b))
+                    if previous is not None:
+                        self.assertGreater(lo, previous+1)
+                    actual.extend(range(lo,hi+1))
+                    previous = hi
+                self.assertEqual(actual, sorted(wanted))
+
     def test_cli(self):
         def manifest(first, last, values):
             digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
@@ -24,6 +46,8 @@ class RebuildTest(unittest.TestCase):
                 new.write_text(json.dumps(current))
                 self.assertEqual(json.loads(subprocess.check_output(command+[str(width)])), expected)
             check(2, {"reusable": 1, "rebuildStarts": ["2024-02-29", "2024-03-01", "2024-03-02"]})
+            intervals = json.loads(subprocess.check_output(command+["2", "--source-intervals"]))
+            self.assertEqual(intervals["sourceIntervals"], [["2024-02-29", "2024-03-03"]])
             check(6, {"reusable": 0, "rebuildStarts": []})
             cache = Path(tmp)/"cached.json"
             cached_cmd = command + ["2", "--cached-starts", cache]

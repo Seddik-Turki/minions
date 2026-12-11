@@ -43,7 +43,7 @@ def load_cached_starts(path):
     return starts
 
 
-def compare(old, new, width, cached_starts=None):
+def compare(old, new, width, cached_starts=None, *, source_intervals=False):
     if width < 1:
         raise ValueError("Window must be positive")
     old_start, old_days, old_schema = old
@@ -53,6 +53,7 @@ def compare(old, new, width, cached_starts=None):
         raise ValueError("Cached start outside old complete windows")
     new_start, new_days, new_schema = new
     rebuild = []
+    intervals = []
     reused = 0
     last_changed = -1
     for i, digest in enumerate(new_days):
@@ -63,9 +64,18 @@ def compare(old, new, width, cached_starts=None):
         if start >= 0:
             if start <= last_changed or (cached_starts is not None and new_start+start not in cached_starts):
                 rebuild.append(date.fromordinal(new_start+start).isoformat())
+                if source_intervals:
+                    first, last = new_start+start, new_start+i
+                    if intervals and first <= intervals[-1][1]+1:
+                        intervals[-1][1] = last
+                    else:
+                        intervals.append([first, last])
             else:
                 reused += 1
-    return {"reusable": reused, "rebuildStarts": rebuild}
+    result = {"reusable": reused, "rebuildStarts": rebuild}
+    if source_intervals:
+        result["sourceIntervals"] = [[date.fromordinal(day).isoformat() for day in pair] for pair in intervals]
+    return result
 
 
 def main():
@@ -74,10 +84,13 @@ def main():
     parser.add_argument("new", type=Path)
     parser.add_argument("--window", required=True, type=int)
     parser.add_argument("--cached-starts", type=Path, help="JSON list of available old export start dates")
+    parser.add_argument("--source-intervals", action="store_true",
+                        help="include inclusive calendar ranges covering all requested rebuilds")
     args = parser.parse_args()
     try:
         cached = load_cached_starts(args.cached_starts) if args.cached_starts else None
-        result = compare(load_manifest(args.old), load_manifest(args.new), args.window, cached)
+        result = compare(load_manifest(args.old), load_manifest(args.new), args.window, cached,
+                         source_intervals=args.source_intervals)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         parser.exit(1, f"Invalid input: {exc}\n")
     print(json.dumps(result, separators=(",", ":")))

@@ -102036,3 +102036,5 @@ print(totals)
 assert totals == {"independent bytes":1418697312, "span bytes":531835197,
                   "shared bytes":506505266, "shared reads":568}
 ```
+
+Add `--source-intervals` to `bench/plan-export-rebuilds.py` to get the exact union of dates needed for the rebuild queue. Each pair in `sourceIntervals` gives an inclusive first and last date, suitable for the CSV planner's `--start-date` and `--end-date`. Overlapping or adjacent windows share one interval. A gap of even one unneeded date stays outside the intervals. An empty rebuild queue gives an empty list. In each of the 275 shifted-period trials, the command returned two intervals covering exactly the 20 dates used by the eight rebuilt exports. Calendar intervals may require several physical byte ranges when the file is out of date order.
