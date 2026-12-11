@@ -91736,6 +91736,50 @@ for split in ("train", "val", "test"):
         assert tuple(map(sum, zip(*multiple))) == {"val": (1, 0), "test": (3, 1)}[split]
 ```
 
+#### Can a coordinator reuse answers when two chart questions differ only in the numbers?
+
+On the same chart, folding case, collapsing whitespace and removing one trailing question mark produced exactly the same repeat decisions as the original question strings across all 32,719 ChartQA rows. Ignoring ASCII digit runs as well produced 261 extra cache hits. On **249 of those 261**, copying the first answer for the resulting pattern would disagree with the later recorded label.
+
+| Split | Extra hits after ignoring digits | Extra hits with a different label |
+| --- | ---: | ---: |
+| Training | 230 | 219 |
+| Validation | 14 | 14 |
+| Test | 17 | 16 |
+
+For test chart `2950.png`, changing the upper age bound from 29 to 49 changes the annotated percentage from 20 to 44. A worker can inspect the chart once for both questions if the assignment preserves each age range and asks for two answers. The table measures exact label agreement in file order. It counts newly admitted hits only. In training, the broader key also changes the answer offered on one already eligible exact repeat.
+
+Run this replay from the directory containing the six annotation files from the pinned ChartQA release above. Each split starts with empty caches.
+
+```python
+import json
+import re
+from pathlib import Path
+
+for split, expected in [("train", (230, 219, 1)), ("val", (14, 14, 0)), ("test", (17, 16, 0))]:
+    exact, normalized, pattern = {}, {}, {}
+    extra = disagreements = changed = 0
+    for source in ("human", "augmented"):
+        rows = json.loads(Path(f"{split}_{source}.json").read_bytes())
+        for row in rows:
+            image, q, label = (row[k] for k in ("imgname", "query", "label"))
+            clean = " ".join(q.casefold().split()).removesuffix("?").rstrip()
+            key = image, q
+            norm = image, clean
+            template = image, tuple(re.split(r"[0-9]+", clean))
+            assert (key in exact) == (norm in normalized)
+            if key in exact:
+                assert exact[key] == normalized[norm]
+                changed += pattern[template] != exact[key]
+            elif template in pattern:
+                extra += 1
+                disagreements += pattern[template] != label
+            exact.setdefault(key, label)
+            normalized.setdefault(norm, label)
+            pattern.setdefault(template, label)
+    assert (extra, disagreements, changed) == expected
+    print(split, extra, disagreements, changed)
+```
+
 #### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
 
 All 74 conflicting chart-and-question keys in the preceding replay have an upstream table. For 58, **every** candidate label occurs in the table. For five, some candidates occur, and for 11 none occur. The lookup checks whole cells, including headers, after stripping outer whitespace and folding case. It neither parses numeric units nor computes derived values. A worker that simply cites a matching cell would therefore find support for competing answers on 58 of the 74 questions.
