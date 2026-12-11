@@ -98291,3 +98291,72 @@ assert questions == 1451 and not unreachable and sum(rounds.values()) == 2672 an
 assert [sum(n for j,n in rounds.items() if j<=k) for k in (1,2,3,4,5,8,16)] == [
     1112,1637,2049,2297,2419,2623,2671]
 ```
+
+### Does keeping a paper's questions with one worker reduce evidence transfers?
+
+The first 4 KiB ranked packets for 1,451 QASPER questions contain 10,614 passage rows. If a worker retains passages across questions about the same paper, the coordinator can send each coordinate and text once and refer to the coordinate thereafter. The receiver reconstructed every original packet byte for byte with 6,942 definitions and 3,672 references. The transfer fell from 5,882,823 to 3,747,630 bytes (36.3%). This reduced 992 question packets across 379 of the 416 papers.
+
+| Distribution of each paper's questions | Bytes sent |
+|---|---:|
+| One worker with retained passages | 3,747,630 |
+| Two workers in round-robin order, separate caches | 4,891,887 |
+| Four workers in round-robin order, separate caches | 5,672,712 |
+| Eight workers in round-robin order, separate caches | 5,877,469 |
+| Self-contained packet for every question | 5,882,823 |
+
+Each worker starts the paper with an empty cache. A three-field JSONL row defines a passage; a two-field row reuses the same section and paragraph from that paper. The coordinator must know which definitions the destination still holds. A fresh session needs those definitions again. This models transfer to a receiver that can retain and resolve references. It measures serialized bytes, with no model calls, billing, latency, or provider prompt-cache measurements. Paper and question identity travel separately in every policy.
+
+Run from the research checkout with the pinned test archive as the first argument.
+
+```python
+import hashlib, json, sys, tarfile
+from collections import Counter
+from pathlib import Path
+from runpy import run_path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
+packet = run_path("bench/survey-qasper.py")["ranked_passage_packet"]
+def line(row):
+    return (json.dumps(row,ensure_ascii=False,separators=(",",":"))+"\n").encode("utf8")
+counts = Counter()
+stripedBytes = Counter()
+for paper_id, paper in papers.items():
+    sent, received = set(), {}
+    stripes = {n:[set() for _ in range(n)] for n in (2,4,8)}
+    prior_full = counts["fullBytes"]
+    prior_wire = counts["wireBytes"]
+    for index, question in enumerate(paper["qas"]):
+        body = packet({paper_id: paper}, question["question_id"], 4096)
+        wire = bytearray()
+        for encoded in body.splitlines():
+            s,p,text = json.loads(encoded)
+            key = (s,p)
+            wire.extend(line(key) if key in sent else encoded+b"\n")
+            counts["references" if key in sent else "definitions"] += 1
+            sent.add(key)
+            for n, caches in stripes.items():
+                cache = caches[index % n]
+                stripedBytes[n] += len(line(key)) if key in cache else len(encoded)+1
+                cache.add(key)
+        restored = bytearray()
+        for encoded in wire.splitlines():
+            s,p,*definition = json.loads(encoded)
+            key = (s,p)
+            if definition:
+                assert key not in received
+                received[key], = definition
+            restored.extend(line([s,p,received[key]]))
+        assert restored == body and len(wire) <= len(body) <= 4096
+        counts["fullBytes"] += len(body)
+        counts["wireBytes"] += len(wire)
+        counts["smallerPackets"] += len(wire) < len(body)
+        counts["questions"] += 1
+    counts["smallerPapers"] += counts["wireBytes"]-prior_wire < counts["fullBytes"]-prior_full
+print(dict(counts),dict(stripedBytes))
+assert counts == dict(definitions=6942,references=3672,questions=1451,smallerPapers=379,
+                      smallerPackets=992,fullBytes=5882823,wireBytes=3747630)
+assert stripedBytes == {2:4891887,4:5672712,8:5877469}
+```
