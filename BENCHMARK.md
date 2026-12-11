@@ -55264,6 +55264,8 @@ Descending into `if` and `else` branches added zero overload occurrences in the 
 
 For example, `_ctypes.pyi` declares `_CField.__get__` at lines 198 and 200 when `sys.version_info >= (3, 10)`, and at lines 203 and 205 in the other branch. A worker asked for the first overload needs the target Python version to choose between lines 198 and 203. A coordinator can request the file, qualified name, definition line and enclosing condition together. The counts describe static syntax. The replay traverses both branches, including conditional class definitions, without evaluating the predicates.
 
+Use `locate-stub-overload.py BEFORE AFTER _CField.__get__ 3 --include-conditions` to reopen the third declaration across both branches in source order. The reply records each enclosing test and branch direction. Matches must share that condition path. Predicates are compared as parsed and rendered by Python, without evaluating them for a target environment.
+
 Run this block with `uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 python replay.py`. The manifest digest covers the ordered relative paths and raw contents of the bundled stubs.
 
 ```python

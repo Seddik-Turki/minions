@@ -7,6 +7,24 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_conditional_class_and_opposite_branches(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        decl = "        @overload\n        def f(self) -> str: ...\n"
+        old = "if available:\n    class C:\n" + decl + "else:\n    class C:\n" + decl
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / f for f in ("before.pyi", "after.pyi"))
+            before.write_text(old)
+            cmd = [sys.executable, str(tool), str(before), str(after), "C.f", "2", "--include-conditions"]
+            for source, expected in [(old, [{"ordinal": 2, "line": 8}]),
+                                     (old.replace("if available:", "if other:"), [])]:
+                after.write_text(source)
+                run = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0 if expected else 3, run.stderr)
+                reply = json.loads(run.stdout)
+                self.assertEqual(reply["before"]["conditions"], [{"test": "available", "taken": False}])
+                self.assertEqual(reply["matches"], expected)
+            self.assertEqual(subprocess.run(cmd[:-1], capture_output=True).returncode, 2)
+
     def test_stricter_lookup_checks_kind_and_decorators(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         with TemporaryDirectory() as directory:
