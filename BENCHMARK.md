@@ -91697,3 +91697,65 @@ for split in ("train", "val", "test"):
         key = ("two_col_20640.png", "What is the most popular female name in Sweden?")
         assert groups[key] == ["Anna", "Eva"]
 ```
+
+#### Can a reviewer settle conflicting ChartQA labels by finding the answer in a CSV?
+
+All 74 conflicting chart-and-question keys in the preceding replay have an upstream table. For 58, **every** candidate label occurs in the table. For five, some candidates occur, and for 11 none occur. The lookup checks whole cells, including headers, after stripping outer whitespace and folding case. It neither parses numeric units nor computes derived values. A worker that simply cites a matching cell would therefore find support for competing answers on 58 of the 74 questions.
+
+For “What is the most popular female name in Sweden?”, both Anna and Eva appear in the table. Comparing the entire count column establishes a unique maximum of 100,259 for Anna. Eva has 85,432. A reviewer can resolve this case by checking the operation requested by the question. The other 73 cases were checked for label presence only. [Pinned source table](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/train/tables/two_col_20640.csv)
+
+```python
+import csv, io, json
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import PurePosixPath
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset")
+def read(path):
+    with urlopen(f"{root}/{path}", timeout=45) as response:
+        return response.read().decode("utf-8-sig")
+
+def table(path):
+    try:
+        return list(csv.reader(io.StringIO(read(path))))
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+
+conflicts = {}
+for split in ("train", "val", "test"):
+    groups = defaultdict(list)
+    for source in ("human", "augmented"):
+        for row in json.loads(read(f"{split}/{split}_{source}.json")):
+            groups[row["imgname"], row["query"]].append(row["label"])
+    for (image, question), labels in groups.items():
+        if len(set(labels)) > 1:
+            path = f"{split}/tables/{quote(PurePosixPath(image).with_suffix('.csv').name)}"
+            conflicts[path, question] = set(labels)
+paths = sorted({path for path, _ in conflicts})
+with ThreadPoolExecutor(max_workers=6) as pool:
+    tables = dict(zip(paths, pool.map(table, paths)))
+counts = Counter()
+for (path, question), labels in conflicts.items():
+    rows = tables[path]
+    if rows is None:
+        counts["missing table"] += 1
+        continue
+    cells = {cell.strip().casefold() for row in rows for cell in row}
+    matches = {s for s in labels if s.strip().casefold() in cells}
+    counts["all" if matches == labels else "some" if matches else "none"] += 1
+    if path.endswith("/two_col_20640.csv"):
+        values = [(name, int(value)) for name, value in rows[1:]]
+        maximum = max(value for _, value in values)
+        winners = [name for name, value in values if value == maximum]
+        assert labels == {"Anna", "Eva"} and winners == ["Anna"]
+        assert ("Anna", 100259) in values and ("Eva", 85432) in values
+        print(question, winners, maximum)
+print(len(conflicts), len(paths), counts)
+assert len(conflicts) == len(paths) == 74 and counts == {"all": 58, "some": 5, "none": 11}
+```
