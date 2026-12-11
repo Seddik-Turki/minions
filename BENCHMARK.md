@@ -103215,3 +103215,5 @@ print(totals)
 assert totals == {"ordinary": (470,10865,2228,13093,386899), "on demand": (249,5650,1407,7057,386978),
                   "paired": (220,5046,3344,8390,350818), "exception IDs": (185,3977,727,4704,328521)}
 ```
+
+To reproduce one direct reply, run `python bench/survey-flight-delay-rates.py flights.csv --clock-exception-ids DL 7`. The packaged replay verifies the pinned snapshot and emits `[270988]` plus LF. For `DL 4` it emits three IDs; `UA 1` emits an empty list. An unknown airline-month exits nonzero with empty stdout. The command scans the CSV for each invocation. The one-scan cost in the table assumes the groups have already been partitioned or are processed together.

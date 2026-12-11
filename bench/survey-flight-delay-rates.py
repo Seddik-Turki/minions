@@ -165,10 +165,44 @@ def reversal_packet(path, thresholds):
         print(f"{minimum} | {eligible} | " + ", ".join(reversed_pairs))
 
 
-def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False, reversal_thresholds=None):
+def departure_clock_minutes(raw):
+    hour, minute = divmod(int(raw), 100)
+    if not (0 <= hour < 24 and minute < 60 or hour == 24 and minute == 0):
+        raise ValueError(f"Invalid departure clock: {raw}")
+    return hour * 60 + minute
+
+
+def clock_exception_ids(path, carrier, month):
+    found_group = False
+    exceptions = []
+    with path.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            if row["carrier"] != carrier or int(row["month"]) != month:
+                continue
+            found_group = True
+            if not row["dep_delay"]:
+                continue
+            difference = departure_clock_minutes(row["dep_time"]) - departure_clock_minutes(row["sched_dep_time"])
+            estimate = (difference + 720) % 1440 - 720
+            correction = int(row["dep_delay"]) - estimate
+            if correction == 1440:
+                exceptions.append(int(row["rownames"]))
+            elif correction != 0:
+                raise ValueError(f"Unsupported clock correction for flight {row['rownames']}")
+    if not found_group:
+        raise ValueError(f"No flights for {carrier} in month {month}")
+    return sorted(exceptions)
+
+
+def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False, reversal_thresholds=None, clock_group=None):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
+    if clock_group:
+        carrier, month = clock_group
+        ids = clock_exception_ids(path, carrier, int(month))
+        sys.stdout.buffer.write(json.dumps(ids, separators=(",", ":")).encode("ascii") + b"\n")
+        return
     if reversal_thresholds:
         reversal_packet(path, reversal_thresholds)
         return
@@ -318,8 +352,13 @@ if __name__ == "__main__":
                       help="Print the weighted plan as a JSON array of numeric CSV row IDs, with diagnostics on stderr.")
     mode.add_argument("--reversal-packet", metavar="MIN", type=int, nargs="+",
                       help="Print shared-route reversal pairs for each minimum scheduled flight count.")
+    mode.add_argument("--clock-exception-ids", nargs=2, metavar=("CARRIER", "MONTH"),
+                      help="Return departure IDs whose nearest clock estimate is one day low.")
     args = parser.parse_args()
     if args.reversal_packet and min(args.reversal_packet) < 1:
         parser.error("--reversal-packet requires positive minimum counts")
-    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids,
-           args.reversal_packet)
+    try:
+        replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids,
+               args.reversal_packet, args.clock_exception_ids)
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
