@@ -102702,3 +102702,53 @@ print(results, first_lead)
 assert results == {"no top-level function":141, "no match":111, "one file":9,
                    "multiple files":7, "one file with prior copy":4}
 ```
+
+## Does matching the class name help locate a surviving method?
+
+The preceding search left 252 removed pip paths with neither an identical file nor a matching top-level function. For each path, look for any direct method of a top-level class whose full function syntax tree appears in the next release. Ignoring the enclosing class name produced candidate files for 16 paths. Requiring the same class name retained candidates for only three.
+
+| Candidate files for a removed path | Method tree only | Method tree and class name |
+| --- | ---: | ---: |
+| None | 236 | 249 |
+| One | 11 | 2 |
+| Multiple | 5 | 1 |
+
+Requiring the class name eliminated all leads for nine of the eleven single-candidate paths and four of the five multiple-candidate paths. It resolved **none** of the five multiple-candidate paths to a single file. A worker looking for the same method under the same class can use the narrower search. A reviewer investigating a possible class rename needs the broader candidates too. The corpus provides no ground-truth rename labels, so these counts measure search coverage and ambiguity.
+
+Continue the preceding wheel replay. Each cell in the output counts removed paths by the number of destination files before and after applying the class-name condition, with 2 meaning two or more. Nested classes and methods declared inside conditional blocks are outside this replay.
+
+```python
+methods = {}
+old_files = None
+outcomes = Counter()
+for filename, pin in pins.items():
+    path = Path(sys.argv[1]) / filename
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    files = inventory(path)
+    exact, bare, top = defaultdict(set), defaultdict(set), defaultdict(set)
+    with ZipFile(path) as wheel:
+        for name, digest in files.items():
+            if digest not in methods:
+                body = ast.parse(wheel.read(name)).body
+                methods[digest] = {(cls.name, sha256(ast.dump(node).encode()).digest())
+                                   for cls in body if isinstance(cls, ast.ClassDef)
+                                   for node in cls.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for cls, sig in methods[digest]:
+                exact[cls, sig].add(name)
+                bare[sig].add(name)
+            for sig in definitions[digest]:
+                top[sig].add(name)
+    if old_files is not None:
+        contents = set(files.values())
+        for old in sorted(old_files.keys() - files.keys()):
+            digest = old_files[old]
+            if digest in contents or any(sig in top for sig in definitions[digest]):
+                continue
+            qualified = {p for key in methods[digest] for p in exact[key]}
+            unqualified = {p for _, sig in methods[digest] for p in bare[sig]}
+            assert qualified <= unqualified
+            outcomes[min(2, len(unqualified)), min(2, len(qualified))] += 1
+    old_files = files
+print(sorted(outcomes.items()))
+assert outcomes == {(0,0):236, (1,0):9, (1,1):2, (2,0):4, (2,2):1}
+```
