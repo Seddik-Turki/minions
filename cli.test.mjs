@@ -1348,7 +1348,7 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
     };`);
   const isolated={HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
     SIDEKICK_ENV_FILE:path.join(home,'absent.env'),SIDEKICK_OPENCODE_CLI:'0',NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
-  for(const name of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) isolated[name]=process.env[name];
+  for(const name of ['SystemRoot','ProgramFiles','ProgramData','ComSpec','TEMP','TMP','TMPDIR']) if(process.env[name]) isolated[name]=process.env[name];
   for(const [id,reason] of [['fixture/retired:free',/absent from the OpenRouter catalog/],['openrouter/auto',/exact OpenRouter/]]) {
     const rejected=spawnSync(process.execPath,[bin,'connect','openrouter','--model',id,'--workspace',workspace],
       {env:isolated,cwd:workspace,encoding:'utf8',timeout:5000});
@@ -2469,7 +2469,7 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
   const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
   const env={SystemRoot:process.env.SystemRoot,LOCALAPPDATA:home,USERPROFILE:home,
     SIDEKICK_ENV_FILE:path.join(home,'empty.env'),TEST_KEY_FILE:path.join(keyDir,'OpenRouter.dpapi')};
-  for(const name of ['TEMP','TMP','APPDATA']) if(process.env[name]) env[name]=process.env[name];
+  for(const name of ['ProgramFiles','ProgramData','ComSpec','TEMP','TMP','APPDATA']) if(process.env[name]) env[name]=process.env[name];
   execFileSync(shell,['-NoProfile','-NonInteractive','-Command',
     "ConvertTo-SecureString 'synthetic-dpapi' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -NoNewline -LiteralPath $env:TEST_KEY_FILE"],{env});
   // The all-provider loader must keep the working OpenRouter credential if another file is corrupt.
