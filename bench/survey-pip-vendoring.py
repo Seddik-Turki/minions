@@ -2772,7 +2772,7 @@ if __name__ == "__main__":
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
     parser.add_argument("--release", metavar="VERSION",
-                        help="with --member-path-budget, list each over-budget path for one pinned wheel")
+                        help="limit --group-notice-reviews or --member-path-budget to one pinned wheel")
     parser.add_argument("--compact-examples", action="store_true",
                         help="emit parsed examples as compact UTF-8 JSON with shared defaults and one final LF")
     parser.add_argument("--digest-only", action="store_true",
@@ -2840,8 +2840,8 @@ if __name__ == "__main__":
             parser.error("expected a 64-digit hexadecimal inventory SHA-256")
     if args.compact_examples and not args.doctest_examples:
         parser.error("--compact-examples requires --doctest-examples")
-    if args.release is not None and args.member_path_budget is None:
-        parser.error("--release requires --member-path-budget")
+    if args.release is not None and args.member_path_budget is None and args.compare is not group_notice_reviews:
+        parser.error("--release requires --member-path-budget or --group-notice-reviews")
     if args.member_path_budget is not None:
         if args.member_path_budget < 0:
             parser.error("relative path budget must be nonnegative")
@@ -2973,7 +2973,10 @@ if __name__ == "__main__":
             wheel = pinned_wheel(args.directory, args.release)
         except ValueError as error:
             parser.error(str(error))
-        result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+        if args.compare is group_notice_reviews:
+            result = group_notice_reviews([wheel])
+        else:
+            result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
     elif args.read_notice:
         version, digest = args.read_notice
         try:
