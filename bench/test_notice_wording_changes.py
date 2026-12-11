@@ -1,4 +1,5 @@
 """Check release comparisons when matching notice counts stay constant."""
+import hashlib
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
@@ -18,6 +19,29 @@ class NoticeWordingTest(unittest.TestCase):
             wrapped, = survey["find_wrapped_notice_text"]([wheel], "foo bar end")
             self.assertEqual(literal["firstLine"], 3)
             self.assertEqual((wrapped["firstLine"], wrapped["lastLine"]), (3, 5))
+
+    def test_notice_digest_matches_raw_bytes_and_current_paths(self):
+        read = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["read_notice_body"]
+        payload = "\ufeffCr\u00e9dit\r\n".encode("utf-8")
+        digest = hashlib.sha256(payload).hexdigest()
+        with TemporaryDirectory() as directory:
+            for version, body in [("1", payload), ("2", payload.replace(b"\r\n", b"\n"))]:
+                wheel = Path(directory) / f"pip-{version}-py3-none-any.whl"
+                root = f"pip-{version}.dist-info/"
+                with ZipFile(wheel, "w") as archive:
+                    archive.writestr(root + "METADATA", "Metadata-Version: 2.4\nLicense-File: NOTICE\n\n")
+                    archive.writestr(root + "NOTICE", body)
+                    archive.writestr(root + "LICENSE.txt", body)
+                    archive.writestr("pip/_vendor/example/NOTICE", payload)
+                if version == "1":
+                    result = read(wheel, digest.upper())
+                    self.assertEqual(result["paths"], [root + "LICENSE.txt", root + "NOTICE"])
+                    self.assertEqual(result["text"].encode("utf-8"), payload)
+                    self.assertEqual(result["sha256"], digest)
+                else:
+                    with self.assertRaisesRegex(ValueError, "No declared or project notice"):
+                        read(wheel, digest)
+                    self.assertEqual(read(wheel, hashlib.sha256(body).hexdigest())["text"].encode("utf-8"), body)
 
     def test_stable_count_can_hide_four_distinct_changes(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["notice_wording_changes"]
