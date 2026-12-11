@@ -1,4 +1,8 @@
 import hashlib
+import json
+import subprocess
+import sys
+import tempfile
 import runpy
 import unittest
 from pathlib import Path
@@ -33,3 +37,30 @@ class PassagePagesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assemble(self.key, 7, [dict(self.page(0, 1), **changes)])
         self.assertEqual(assemble(self.key, 0, []), {"id": self.key, "text": ""})
+
+    def test_manifest_cli(self):
+        script = Path(__file__).with_name("reassemble-passage-pages.py")
+        row = {"id": self.key, "length": 7, "textSha256": hashlib.sha256(self.text.encode()).hexdigest()}
+        other = dict(row, id="p/S2P1")
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "manifest.json"
+            pages = Path(folder) / "pages.jsonl"
+            manifest.write_text(json.dumps([row, other, row]), encoding="utf-8")
+            cmd = [sys.executable, str(script), "--manifest", str(manifest), str(pages)]
+            def run(delivery):
+                pages.write_text("".join(json.dumps(p) + "\n" for p in delivery), encoding="utf-8")
+                return subprocess.run(cmd, capture_output=True)
+            page = self.page(0, 7)
+            partial = run([page])
+            self.assertEqual(partial.returncode, 3)
+            self.assertEqual(json.loads(partial.stdout)[1], {"id": other["id"], "missingRanges": [[0, 7]]})
+            complete = run([dict(page, id=other["id"]), page, page])
+            self.assertEqual(complete.returncode, 0)
+            self.assertEqual(json.loads(complete.stdout), [
+                {"id": r["id"], "text": self.text} for r in (row, other, row)])
+            for bad in (dict(page, id="unassigned"), dict(page, text="1234567")):
+                result = run([bad])
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+            manifest.write_text(json.dumps([row, dict(row, length=6)]), encoding="utf-8")
+            result = run([])
+            self.assertEqual((result.returncode, result.stdout), (1, b""))

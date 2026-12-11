@@ -89518,3 +89518,35 @@ print(dict(counts))
 assert counts == {"batches": 1451, "bodyBytes": 3002832, "manifestBytes": 543055,
                   "peakManifest": 380, "largerManifests": 1}
 ```
+
+#### Can a coordinator accept finished citations while another page is missing?
+
+Save the ordered array from a trusted `--passage-manifest` lookup, then run `python bench/reassemble-passage-pages.py --manifest MANIFEST.json PAGES.jsonl`. The output follows manifest order, including repeated requested IDs. Exit 3 returns verified text for complete citations and missing character ranges for the rest. Conflicting manifest entries, pages for an unassigned citation, or a completed passage with the wrong digest fail the batch with empty stdout.
+
+On the 1,451 three-citation QASPER retrieval lists, split all requested texts into pages capped at 1,024 serialized bytes. Mix the streams in descending start-offset order and duplicate the first delivery. All full batches reproduced their source records. Withhold each individual page in turn: in all 5,177 scenarios, the two unaffected citations still verified and the third reported exactly the withheld range. This tests one lost page per delivery against a fixed trusted manifest. Continue the question-pairing setup:
+
+```python
+merge_pages = runpy.run_path("bench/reassemble-passage-pages.py")["reassemble_manifest"]
+counts = Counter()
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    for positions in ranked:
+        records = survey["read_paper_positions"](papers, paper, list(map(str, positions)))
+        manifest = [survey["passage_identity"](row) for row in records]
+        delivery = []
+        for record in records:
+            start = 0
+            while start < len(record["text"]):
+                page = survey["passage_page"](record, start, 1024)
+                delivery.append(page)
+                start = page["end"]
+        delivery.sort(key=lambda p: (-p["start"], p["id"]))
+        assert merge_pages(manifest, delivery + delivery[:1]) == records
+        for i, lost in enumerate(delivery):
+            partial = merge_pages(manifest, delivery[:i] + delivery[i+1:])
+            missing = {"id": lost["id"], "missingRanges": [[lost["start"], lost["end"]]]}
+            assert partial == [missing if r["id"] == lost["id"] else r for r in records]
+            counts["singleLosses"] += 1
+        counts["batches"] += 1
+print(dict(counts))
+assert counts == {"singleLosses": 5177, "batches": 1451}
+```

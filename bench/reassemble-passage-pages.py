@@ -52,21 +52,61 @@ def reassemble(passage_id, length, pages, expected_digest=None):
     return {"id": passage_id, "text": joined}
 
 
+def reassemble_manifest(manifest, pages):
+    if not isinstance(manifest, list):
+        raise ValueError("Expected an ordered array of passage identities")
+    identities = {}
+    by_id = {}
+    for row in manifest:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid passage identity")
+        key, length, digest = (row.get(field) for field in ("id", "length", "textSha256"))
+        if (not isinstance(key, str) or not key or type(length) is not int or length < 0
+                or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest)):
+            raise ValueError("Invalid passage identity")
+        identity = (length, digest.lower())
+        if key in identities and identities[key] != identity:
+            raise ValueError(f"Conflicting manifest entries for {key}")
+        identities[key] = identity
+        by_id.setdefault(key, [])
+    for page in pages:
+        key = page.get("id") if isinstance(page, dict) else None
+        if not isinstance(key, str) or key not in identities:
+            raise ValueError("Unexpected passage ID")
+        by_id[key].append(page)
+    verified = {}
+    for key, (length, digest) in identities.items():
+        verified[key] = reassemble(key, length, by_id[key], digest)
+    return [verified[row["id"]] for row in manifest]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("passage_id")
-    parser.add_argument("length", type=int, help="expected passage length in Unicode code points")
+    parser.add_argument("passage_id", nargs="?")
+    parser.add_argument("length", nargs="?", type=int, help="expected passage length in Unicode code points")
     parser.add_argument("pages", type=Path, help="one page object per line")
     parser.add_argument("--expect-text-sha256", help="expected SHA-256 of the UTF-8 passage text")
+    parser.add_argument("--manifest", type=Path, help="trusted JSON array produced by --passage-manifest")
     args = parser.parse_args()
+    if args.manifest is None and (args.passage_id is None or args.length is None):
+        parser.error("expected a passage ID and length or --manifest FILE")
+    if args.manifest is not None and any(x is not None for x in
+                                         (args.passage_id, args.length, args.expect_text_sha256)):
+        parser.error("--manifest supplies the IDs, lengths and digests")
     try:
         with args.pages.open(encoding="utf-8-sig") as stream:
-            result = reassemble(args.passage_id, args.length, (json.loads(line) for line in stream),
-                                args.expect_text_sha256)
+            pages = (json.loads(line) for line in stream)
+            if args.manifest is None:
+                result = reassemble(args.passage_id, args.length, pages, args.expect_text_sha256)
+                incomplete = "missingRanges" in result
+            else:
+                manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
+                result = reassemble_manifest(manifest, pages)
+                incomplete = any("missingRanges" in row for row in result)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))
-    return 3 if "missingRanges" in result else 0
+    return 3 if incomplete else 0
 
 
 if __name__ == "__main__":
