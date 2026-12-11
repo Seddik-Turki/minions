@@ -101418,3 +101418,51 @@ for pos, dup in [(0, n-1), (n//2, 17), (n-1, 0)]:
         second = (second + delivered**2) % p
     assert locate(first, second) == (ids[pos], ids[dup])
 ```
+
+## Can a coordinator locate two records delivered in each other's slots?
+
+A worker can deliver every record exactly once and still corrupt a positional join by swapping two IDs. The preceding unordered ID checksums stay unchanged under every swap. For a roster scheduled in ascending source-ID order 1 through N, two position-weighted sums recover the swapped slots. On the flights roster, the replay located all 336,775 adjacent swaps and all 168,388 swaps between positions equally far from opposite ends. The middle adjacent pair belongs to both sets. Three separate full-stream checks recomputed the actual packet from reordered records.
+
+For each delivered ID x in global one-based slot i, accumulate i times x and i squared times x, both modulo 524,287. If slots a and b are swapped, the first checksum changes by minus (a-b) squared. The second changes by that same amount times (a+b). The ratio gives the sum of the two positions. Taking a modular square root of the negated first change gives their difference up to sign, enough to recover the unordered pair. Under the single-swap assumption the first change is nonzero because both positions are below the prime. Both residues fit in 38 bits together before framing. Sharded workers must use their assigned global offsets and carry the original ID when a record moves. The result depends on the expected ID equaling its global slot. Arbitrary source order or multiple swaps require separate verification.
+
+Continue the preceding skipped-row replay with this block.
+
+```python
+# The roster is delivered in ascending source-ID order, starting at position 1.
+assert all(i == source_id for i, source_id in enumerate(ids, 1))
+expected_linear = n*(n+1)*(2*n+1)//6 % p
+expected_quadratic = (n*(n+1)//2)**2 % p
+assert p % 4 == 3
+inverse_two = (p+1)//2
+
+def locate_swap(linear, quadratic):
+    change = (linear - expected_linear) % p
+    if change == 0:
+        raise ValueError("No single swap fits the linear checksum")
+    total = (quadratic - expected_quadratic) * pow(change, -1, p) % p
+    gap = pow((-change) % p, (p+1)//4, p)
+    if gap**2 % p != (-change) % p:
+        raise ValueError("No single swap fits the squared gap")
+    pair = sorted(((total-gap)*inverse_two % p, (total+gap)*inverse_two % p))
+    if pair[0] < 1 or pair[1] > n:
+        raise ValueError("Decoded position outside the roster")
+    return tuple(pair)
+
+def check_pair(a, b):
+    x, y = ids[a-1], ids[b-1]
+    linear = expected_linear - a*x - b*y + a*y + b*x
+    quadratic = expected_quadratic - a*a*x - b*b*y + a*a*y + b*b*x
+    assert locate_swap(linear, quadratic) == (a, b)
+
+for a in range(1, n):
+    check_pair(a, a+1)
+for a in range(1, n//2+1):
+    check_pair(a, n+1-a)
+for a, b in [(1,n), (117,131072), (n-1,n)]:
+    delivered = ids.copy()
+    delivered[a-1], delivered[b-1] = delivered[b-1], delivered[a-1]
+    linear = sum(i*x for i,x in enumerate(delivered, 1))
+    quadratic = sum(i*i*x for i,x in enumerate(delivered, 1))
+    assert locate_swap(linear, quadratic) == (a,b)
+print(n-1, n//2)
+```
