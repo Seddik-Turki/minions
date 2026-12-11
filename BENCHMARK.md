@@ -55883,6 +55883,68 @@ assert max(n for seq in pages.values() for n in seq) == 4095
 assert (largest, tokens[largest], len(pages[largest])) == ("tkinter/__init__.pyi", 41288, 11)
 ```
 
+#### What does it cost to send just the overload declarations?
+
+If a reviewer needs to quote each eligible overload, the coordinator can use its parsed index to request source lines from the earliest decorator through the end of the function. Holding the eight-worker assignment fixed, this used **192,165 source tokens in 998 range reads**. Paging complete files used 809,534 tokens in 315 reads. Excerpts saved 617,369 body tokens and added 683 reads. In a model charging the same extra overhead for every read, the break-even point is about 904 tokens per read. Actual tool and model overhead was not measured.
+
+The replay merges touching ranges within each worker/file assignment. Four of the 994 resulting ranges exceeded the 4,096-token limit. Splitting those four at their middle line left the largest returned body at 2,355 tokens. We parsed each dedented declaration excerpt and compared its complete syntax tree with the indexed node before merging. All 2,255 distinct locations were covered. The coordinator already holds the index and the target conditions. Excerpts omit surrounding imports, guards and class context that a type-resolution task may need.
+
+Continue the token-balanced assignment replay with the same tokenizer:
+
+```python
+from collections import Counter
+from textwrap import dedent
+
+bodies = []
+requests = Counter()
+verified = set()
+for path, workers in token_plan.items():
+    raw = (root / path).read_bytes()
+    lines = raw.splitlines(keepends=True)
+    nodes = {n.lineno: n for n in ast.walk(ast.parse(raw))
+             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    for t in workers:
+        intervals = []
+        for key, line in sorted(eligible[t] & locations_by_file[path]):
+            node = nodes[line]
+            start = min(d.lineno for d in node.decorator_list) - 1
+            stop = node.end_lineno
+            excerpt = b"".join(lines[start:stop]).decode("utf8")
+            assert ast.dump(ast.parse(dedent(excerpt)).body[0]) == ast.dump(node)
+            intervals.append((start, stop))
+            verified.add((key, line))
+        merged = []
+        for start, stop in sorted(intervals):
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], stop)
+            else:
+                merged.append([start, stop])
+        requests[t] += len(merged)
+        bodies.extend(b"".join(lines[a:b]).decode("utf8") for a, b in merged)
+assert verified == set(locations)
+encoder = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const counts = bodies.map(text => {
+    const size = enc.encode(text).length;
+    if (size <= 4096) return [size];
+    const lines = text.match(/[^\\n]*\\n|[^\\n]+$/g);
+    const middle = Math.ceil(lines.length / 2);
+    const parts = [lines.slice(0, middle).join(''), lines.slice(middle).join('')];
+    if (parts.join('') !== text) throw Error('Range reconstruction failed');
+    return parts.map(part => enc.encode(part).length);
+});
+console.log(JSON.stringify(counts));
+"""
+reply = subprocess.run(["node", "-e", encoder], input=json.dumps(bodies), check=True,
+                       capture_output=True, text=True)
+pages = json.loads(reply.stdout)
+lengths = [n for span in pages for n in span]
+print(len(verified), len(pages), len(lengths), sum(lengths), max(lengths))
+
+assert (len(verified), len(pages), len(lengths), sum(lengths), max(lengths)) == (2255, 994, 998, 192165, 2355)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
