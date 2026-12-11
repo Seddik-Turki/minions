@@ -84751,7 +84751,7 @@ assert len({d for _,_,d in tasks}) == 11 and len({t for _,t,_ in tasks}) == 1
 
 Across npm 11.0.0 and 11.1.0, the root and bundled package manifests each release exposes declare 17 command entries. Resolving each target against its declaring package produces 17 archive paths and 16 distinct launcher bodies per release. Every path and digest stayed the same across the upgrade. A coordinator reviewing only the launcher text can assign 16 body reads for the 34 release-specific entries and retain the package path and command name for each occurrence.
 
-Grouping by the normalized relative target alone yields 13 keys per release and merges unrelated sources. Three distinct launchers are declared as `bin/index.js` (arborist, installed-package-contents and pacote), and two are declared as `dist/esm/bin.mjs` (glob and rimraf). By contrast, the two copies declaring the mkdirp command really do contain identical launcher bytes. Shared bytes justify reusing a source excerpt. Dependency resolution at the two locations and installed command behavior require separate evidence.
+Grouping by the normalized relative target alone yields 13 keys per release and merges unrelated sources. Three distinct launchers are declared as `bin/index.js` (arborist, installed-package-contents and pacote), and two are declared as `dist/esm/bin.mjs` (glob and rimraf). By contrast, two of the three packages declaring the mkdirp command really do contain identical launcher bytes. Shared bytes justify reusing a source excerpt. Dependency resolution at the two locations and installed command behavior require separate evidence.
 
 Run with the two pinned npm archives in the temporary directory shown below.
 
@@ -84811,4 +84811,46 @@ for path, command, target, resolved, digest in before:
 shared, = [items for items in by_hash.values() if len(items) > 1]
 assert [name for name, _ in shared] == ["mkdirp", "mkdirp"]
 print("identical mkdirp launchers", shared)
+```
+
+#### Do the matching npm launchers belong to identical bundled package trees?
+
+Each pinned npm archive has **three** packages declaring the command `mkdirp`. The copies nested under `cacache` and `node-gyp` are both version 3.0.1. Comparing their package-relative paths and raw file bytes confirmed that all 65 regular files match, covering 106,656 bytes per copy. The third copy, at `package/node_modules/mkdirp/`, is version 1.0.4. It has 11 regular files totaling 18,640 bytes. Only LICENSE, package.json and readme.markdown have common relative paths across the two versions, and all three differ in content.
+
+All three package inventories remained byte-identical at their respective locations between npm 11.0.0 and 11.1.0. For reviewing the shipped contents of these packages, two representative trees cover all six package occurrences. Keep the six release-and-location records when routing questions about where a file ships. The equality check covers regular files within the package itself, excluding nested dependencies, filesystem metadata and runtime behavior.
+
+```python
+from hashlib import sha256
+import json
+import os
+from pathlib import Path, PurePosixPath
+import tarfile
+
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    archive = Path(os.environ["TEMP"], f"minions-npm-{version}.tgz")
+    assert sha256(archive.read_bytes()).hexdigest() == pin
+    with tarfile.open(archive) as tar:
+        files = {m.name:m for m in tar if m.isfile()}
+        roots = sorted(p.removesuffix("package.json") for p in files
+                       if p.endswith("/node_modules/mkdirp/package.json"))
+        copies = [{p[len(root):]:tar.extractfile(m).read() for p,m in files.items()
+                   if p.startswith(root) and "node_modules" not in PurePosixPath(p[len(root):]).parts}
+                  for root in roots]
+    assert len(copies) == 3
+    packages = [json.loads(fileset["package.json"]) for fileset in copies]
+    assert [p["version"] for p in packages] == ["3.0.1", "1.0.4", "3.0.1"]
+    a, old, b = copies
+    assert a == b and len(a) == 65 and len(old) == 11
+    common = sorted(a.keys() & old.keys())
+    same = [p for p in common if a[p] == old[p]]
+    assert common == ["LICENSE", "package.json", "readme.markdown"] and not same
+    assert sum(map(len,a.values())) == 106656 and sum(map(len,old.values())) == 18640
+    print(version, roots, common, same, sum(map(len,a.values())), sum(map(len,old.values())))
+    if version == "11.0.0":
+        initial = copies
+    else:
+        assert copies == initial
 ```
