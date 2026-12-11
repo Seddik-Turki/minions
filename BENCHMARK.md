@@ -102913,3 +102913,5 @@ for filename, pin in pins.items():
 print(states, first_match)
 assert states == {"absent":8287, "edited":355, "added":41, "removed":1}
 ```
+
+Add `--include-docstring-changes` to the wheel locator to expose these candidates. With that flag every result carries `matchKind` equal to `exact` or `outer-docstring-only`. On the 20.0 to 20.1 pair, `pip/_internal/commands/show.py 143 --same-file --include-docstring-changes` returns `print_results` at line 143 as `outer-docstring-only`. The default same-file search returns an empty list for that citation.

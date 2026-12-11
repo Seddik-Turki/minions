@@ -55,3 +55,23 @@ class WheelDefinitionTest(unittest.TestCase):
             local = locate(before, after, "p/a.py", 1, same_file=True)
             self.assertEqual(local["matches"], [{"path":"p/a.py", "line":2, "class":None}])
             self.assertEqual(len(locate(before, after, "p/a.py", 1)["matches"]), 2)
+
+    def test_docstring_only_leads(self):
+        with tempfile.TemporaryDirectory() as root:
+            before, after = Path(root)/"old.whl", Path(root)/"new.whl"
+            source = "def f():\n    'old'\n    def inner():\n        'nested'\n        return 1\n    return inner()\n"
+            with ZipFile(before, "w") as archive:
+                archive.writestr("p/a.py", source)
+            with ZipFile(after, "w") as archive:
+                for name, content in {
+                    "exact": source, "edited": source.replace("'old'", "'new'"),
+                    "removed": source.replace("    'old'\n", ""), "decorated": "@cached\n" + source,
+                    "nested": source.replace("'nested'", "'changed'"), "body": source.replace("return 1", "return 2"),
+                }.items():
+                    archive.writestr(f"p/{name}.py", content)
+            strict = locate(before, after, "p/a.py", 1)["matches"]
+            self.assertEqual(strict, [{"path": "p/exact.py", "line": 1, "class": None}])
+            leads = locate(before, after, "p/a.py", 1, include_docstring_changes=True)["matches"]
+            self.assertEqual([(m["path"], m["matchKind"]) for m in leads], [
+                ("p/edited.py", "outer-docstring-only"), ("p/exact.py", "exact"),
+                ("p/removed.py", "outer-docstring-only")])

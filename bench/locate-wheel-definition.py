@@ -1,6 +1,7 @@
 """Locate a top-level function or direct class method from one wheel in another."""
 import argparse
 import ast
+from copy import copy
 from hashlib import sha256
 import json
 import re
@@ -28,7 +29,14 @@ def definitions(archive, member, expected_sha256=None):
                     yield node.name, child
 
 
-def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False):
+def without_outer_docstring(node):
+    if ast.get_docstring(node, clean=False) is not None:
+        node = copy(node)
+        node.body = node.body[1:]
+    return ast.dump(node)
+
+
+def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False):
     if not path.endswith(".py") or "/" not in path:
         raise ValueError("Expected a Python member inside a package directory")
     with ZipFile(before) as archive:
@@ -41,6 +49,7 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
         raise ValueError(f"No supported definition starts at {path}:{line}")
     owner, original = source[0]
     signature = ast.dump(original)
+    stripped = without_outer_docstring(original) if include_docstring_changes else None
     prefix = path.split("/", 1)[0] + "/"
     seen = set()
     matches = []
@@ -57,8 +66,13 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
             for candidate_owner, node in definitions(archive, item):
                 if (candidate_owner is None) != (owner is None) or node.name != original.name:
                     continue
-                if ast.dump(node) == signature:
-                    matches.append({"path": name, "line": node.lineno, "class": candidate_owner})
+                exact = ast.dump(node) == signature
+                if not exact and (not include_docstring_changes or without_outer_docstring(node) != stripped):
+                    continue
+                match = {"path": name, "line": node.lineno, "class": candidate_owner}
+                if include_docstring_changes:
+                    match["matchKind"] = "exact" if exact else "outer-docstring-only"
+                matches.append(match)
     return {"name": original.name, "class": owner, "matches": matches}
 
 
@@ -72,10 +86,12 @@ if __name__ == "__main__":
                         help="verify the old Python member's exact bytes before resolving its line")
     parser.add_argument("--same-file", action="store_true",
                         help="search only the original member path in the destination wheel")
+    parser.add_argument("--include-docstring-changes", action="store_true",
+                        help="also return candidates differing only in their outer function docstring")
     args = parser.parse_args()
     try:
         report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256,
-                        same_file=args.same_file)
+                        same_file=args.same_file, include_docstring_changes=args.include_docstring_changes)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))
