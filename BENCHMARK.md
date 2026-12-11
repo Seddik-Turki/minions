@@ -87409,3 +87409,52 @@ for only in (False, True):
     assert counts == ((117, 2, 2, 2, 2, 2) if only else (225, 3, 3, 2, 2, 3))
     assert {pid for pid, left, right in pairs} == {"1901.03253", "1909.00369"}
 ```
+
+#### How much worker input does sharing a cited paragraph actually remove?
+
+On the sole-citation subset above, build one task per distinct (paper, paragraph text, question ID), then group questions that use the same text within a paper. Each packet carries the paper ID, all matching paragraph coordinates, exact evidence text, and each assigned question's ID and wording. Splitting every decoded grouped packet back into single-question tasks reconstructs all 119 original assignments in order.
+
+| Distribution | Bodies | UTF-8 bytes | o200k_base tokens | Largest body (tokens) |
+|---|---:|---:|---:|---:|
+| One question per packet | 119 | 101,338 | 23,374 | 468 |
+| Questions sharing a paragraph together | 117 | 100,095 | 23,093 | 468 |
+
+The two repeated paragraphs account for the entire reduction of 281 input-body tokens (1.20%). For the news headline questions, two bodies totaling 244 tokens become one of 159. For the pro-drop questions, 459 become 263. Although the corpus-wide peak stays at 468, the largest individual body for the pro-drop pair grows from 231 to 263. A worker with a 256-token body limit could accept each of those two assignments separately. Counts include one LF per compact JSON body and exclude instructions, chat framing, replies and retries. The grouping uses recorded citations, so this models a follow-up once evidence has already been located.
+
+Continue the previous replay after the sole-citation pass, with Node able to resolve `js-tiktoken` 1.0.21.
+
+```python
+import subprocess
+separate, shared = [], []
+pair_arms = []
+for (pid, text), votes in sorted(groups.items()):
+    paper = papers[pid]
+    coordinates = [f"S{s}P{p}" for s, sec in enumerate(paper["full_text"], 1)
+                   for p, t in enumerate(sec["paragraphs"], 1) if t == text]
+    questions = [[q["question_id"], q["question"]] for q in paper["qas"] if q["question_id"] in votes]
+    base = {"paper": pid, "locations": coordinates, "text": text}
+    def packet(rows):
+        return json.dumps({**base, "questions": rows}, ensure_ascii=False, separators=(",", ":")) + "\n"
+    singles = [packet([q]) for q in questions]
+    grouped = packet(questions)
+    decoded = json.loads(grouped)
+    assert [{**decoded, "questions": [q]} for q in decoded["questions"]] == list(map(json.loads, singles))
+    separate.extend(singles)
+    shared.append(grouped)
+    if len(questions) > 1:
+        pair_arms.extend([singles, [grouped]])
+
+js = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const arms = JSON.parse(fs.readFileSync(0,'utf8'));
+for (const bodies of arms) {
+  const lens = bodies.map(b => enc.encode(b).length);
+  console.log(bodies.length, bodies.reduce((a,b) => a + Buffer.byteLength(b), 0),
+              lens.reduce((a,b) => a+b, 0), Math.max(...lens));
+}"""
+result = subprocess.check_output(["node", "-e", js], input=json.dumps([separate, shared, *pair_arms]).encode())
+rows = [tuple(map(int, line.split())) for line in result.splitlines()]
+assert rows == [(119,101338,23374,468), (117,100095,23093,468), (2,916,244,123),
+                (1,552,159,159), (2,1916,459,231), (1,1037,263,263)]
+print(rows)
+```
