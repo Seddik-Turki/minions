@@ -98487,3 +98487,9 @@ print(repair)
 assert repair == dict(boundaries=1035,repairs=987,missing=3264,full=871348,warm=481226,
                       requests=14043,definitions=406442)
 ```
+
+### Can a worker distinguish a renamed setting from a coexistence rule?
+
+Two fresh Cerebras GPT-OSS-120B delegations read a synthetic migration note with the same two questions. In both notes line 3 explicitly renames a configuration key and line 6 permits mixed worker versions during rollout. The first note ends without describing what a single loader does with both keys. The worker cited line 3 for the rename and answered that coexistence was unknown. For the second trial we appended one sentence saying the loader rejects both keys together. The worker kept the rename answer and cited line 8 for the rejection.
+
+Both answers passed manual comparison with the complete notes. The first answer's “insufficient evidence” marker supplies no source coordinate; the absence judgment required inspecting all seven lines. The first attempt used 544 input and 272 output tokens; the second used 568 and 365. Each used two requests and called read_file. These two synthetic cases exercise the guide's grouped-question example. They establish neither a general accuracy rate nor token savings. The tasks, source text, exact answers, and usage are in `bench/receipts/migration-key-coexistence.json`.

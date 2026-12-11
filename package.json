@@ -539,6 +539,7 @@
     "bench/receipts/wheel-review-coverage-choice.json",
     "bench/receipts/npm-publish-notice-wire.json",
     "bench/receipts/npm-publish-stdout-only.json",
+    "bench/receipts/migration-key-coexistence.json",
     "bench/receipts/npm-publish-typed-lines.json",
     "bench/receipts/npm-publish-explicit-file.json",
     "bench/receipts/literal-phrase-ids.json",
