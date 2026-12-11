@@ -101805,3 +101805,60 @@ assert groups_needed(cap) == 8 and groups_needed(cap-1) == 9
 Run `python bench/plan-rolling-exports.py sizes.json --window 7 --workers 8`. Supply a JSON array of nonnegative byte counts in source order, one per date or other ordered unit. Each job covers a complete window of the chosen width, advancing by one unit. The result assigns consecutive jobs to each active worker. Its zero-based `start` is the first window start and `end` is exclusive. With width seven, assignment [0,48) handles 48 windows and reads source units [0,54). When there are fewer windows than workers, only workers with jobs appear. A source shorter than one window returns an empty plan.
 
 The planner assumes an empty private cache per worker and enough space to reuse overlapping units. It minimizes the largest worker read, then minimizes total source bytes among equally balanced assignments. On the pinned flight sizes the command reproduces the 4,686,297-byte peak and 37,040,951-byte total above. It plans source traffic from the supplied byte counts; actual export execution and timing are separate.
+
+## When do seven observed dates give a worker the wrong weekly assignment?
+
+An ordered payload-size list needs one entry for every unit the window counts. For seven-calendar-day exports, populate the date grid before handing the sizes to the planner. Nine of the 35 airport/carrier series in the pinned 2013 flights file had at least one day with no flights. Sliding over observed dates alone produced 11,654 assignments. Of these, **550 spanned more than seven calendar days**, and each overcounted flights relative to the calendar week beginning on its first date. Only 11,104 assignments matched a requested week exactly, leaving **1,461 of 12,565** calendar windows without a matching assignment.
+
+The widest case was SkyWest (OO) at LaGuardia. Seven observed dates starting January 30 spanned 217 calendar days and contained seven flights. The requested January 30 through February 5 window contained one. Adding an entry with zero data bytes for every verified empty day retained the requested calendar start dates. Weekly counts on that grid matched an independent tally that credited each observed day's flights to all calendar windows containing it. This assumes complete source coverage for the year. If a daily feed is missing, its size and contents are unknown until recovered.
+
+Run with the pinned flights CSV as the argument. Source day offsets in the replay start at zero on January 1.
+
+```python
+import csv
+import sys
+from collections import Counter, defaultdict
+from datetime import date
+from hashlib import sha256
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+series = defaultdict(Counter)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        day = (date(2013, int(row["month"]), int(row["day"])) - date(2013,1,1)).days
+        series[row["origin"], row["carrier"]][day] += 1
+
+totals = Counter()
+worst = None
+for key, counts in sorted(series.items()):
+    observed = sorted(counts)
+    totals["series with gaps"] += len(observed) < 365
+    # Scatter each observed day's records into every calendar export it belongs to.
+    expected = [0]*359
+    for d, flights in counts.items():
+        for start in range(max(0,d-6), min(d,358)+1):
+            expected[start] += flights
+    padded = [counts[i] for i in range(365)]
+    assert [sum(padded[i:i+7]) for i in range(359)] == expected
+    valid_starts = set()
+    for i in range(len(observed)-6):
+        window = observed[i:i+7]
+        length = window[-1]-window[0]+1
+        totals["observed windows"] += 1
+        if length == 7:
+            valid_starts.add(window[0])
+        else:
+            totals["too long"] += 1
+            assert sum(counts[d] for d in window) > expected[window[0]]
+            candidate = (length, key, window, sum(counts[d] for d in window), expected[window[0]])
+            if worst is None or length > worst[0]:
+                worst = candidate
+    totals["missing calendar windows"] += 359-len(valid_starts)
+print(len(series), totals, worst)
+assert totals == {"series with gaps":9, "observed windows":11654,
+                  "too long":550, "missing calendar windows":1461}
+assert worst == (217, ("LGA","OO"), [29,238,239,240,241,244,245], 7, 1)
+assert len(series)*359 == 12565
+```
