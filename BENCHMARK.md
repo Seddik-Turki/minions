@@ -102148,3 +102148,49 @@ print(len(ends), publications, batches_with_changes)
 assert publications == {100:322, 125:123, 150:37}
 assert batches_with_changes == {100:67, 125:52, 150:13}
 ```
+
+## Can retrying one arrival batch leave a false historical alert?
+
+Repeat each of the 214 earthquake arrival batches in a separate simulated run, with the weekly flag set at 125 events. Counting an identical retry as new produced an immediate false alert in **75 of 214 runs**. After all remaining batches arrived once, **68 runs still had at least one false flag**. Summing across the independent runs gave 396 erroneous report flags immediately after the retry and 420 at the final snapshot. Later genuine insertions can push a previously unaffected report over the threshold early when duplicate counts remain in its history.
+
+Repeating the August 30, 2024 batch left 13 false weekly flags at the final snapshot. For the week ending June 17 the correct count was 113. The duplicate contributed 13 extra entries and incorrectly activated the flag at 126. In a separate control, every batch arrived twice with its retry in reverse row order. Applying each event ID once preserved every weekly count after each delivery. This control covers identical insertions. A revised record with the same ID needs a comparison with its prior contents before the coordinator can adjust the counts.
+
+Continue the two preceding earthquake blocks. The single-retry calculation adds only the repeated batch's excess to the clean counts at each endpoint.
+
+```python
+batches = defaultdict(list)
+for event_id, (day, batch) in events.items():
+    batches[batch].append((event_id, day))
+threshold = 125
+reference = Counter()
+dedup_counts = Counter()
+processed = set()
+stats = Counter()
+worst = None
+for batch, rows in sorted(batches.items()):
+    change = Counter(end for _,day in rows for end in week_ends(day))
+    reference.update(change)
+    for delivery in (rows, reversed(rows)):
+        for event_id, day in delivery:
+            if event_id not in processed:
+                processed.add(event_id)
+                dedup_counts.update(week_ends(day))
+        assert dedup_counts == reference
+    # In this scenario only this batch repeats. Its excess counts persist.
+    immediate = {end for end,extra in change.items() if reference[end] < threshold <= reference[end]+extra}
+    final = {end for end,extra in change.items() if running[end] < threshold <= running[end]+extra}
+    stats["immediate false"] += len(immediate)
+    stats["batches immediate"] += bool(immediate)
+    stats["final false"] += len(final)
+    stats["batches final"] += bool(final)
+    if worst is None or len(final) > worst[0]:
+        worst = len(final), batch, min(final) if final else None
+assert processed == set(events) and reference == running
+print(stats, worst)
+peak, batch, end = worst
+truth = sum(end-timedelta(days=6) <= day <= end for day,_ in events.values())
+extra = sum(end-timedelta(days=6) <= day <= end for _,day in batches[batch])
+print(batch, end, truth, extra)
+assert stats == {"immediate false":396, "batches immediate":75, "final false":420, "batches final":68}
+assert peak == 13 and truth < threshold <= truth+extra
+```
