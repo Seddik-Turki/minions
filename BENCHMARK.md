@@ -98777,26 +98777,29 @@ from collections import OrderedDict
 def line(value):
     return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
 
+def question_rows(paper):
+    coords = {}
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            key = (s, p)
+            if text not in coords or len(line([*key,text])) < len(line([*coords[text],text])):
+                coords[text] = key
+    for question in paper["qas"]:
+        cited = set()
+        for answer in question["answers"]:
+            texts = {t for t in answer["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if texts and texts <= coords.keys():
+                cited.update(texts)
+        yield [(coords[t], line([*coords[t],t])) for t in sorted(cited, key=coords.__getitem__)]
+
+
 def transfer(limit):
     total = hits = rows = 0
     for paper in papers.values():
-        coords = {}
-        for s, section in enumerate(paper["full_text"], 1):
-            for p, text in enumerate(section["paragraphs"], 1):
-                key = (s, p)
-                if text not in coords or len(line([*key,text])) < len(line([*coords[text],text])):
-                    coords[text] = key
         cache = OrderedDict()
         used = 0
-        for question in paper["qas"]:
-            cited = set()
-            for answer in question["answers"]:
-                texts = {t for t in answer["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
-                if texts and texts <= coords.keys():
-                    cited.update(texts)
-            for text in sorted(cited, key=coords.__getitem__):
-                key = coords[text]
-                body = line([*key,text])
+        for question in question_rows(paper):
+            for key, body in question:
                 packet = line(key) if key in cache else body
                 fields = json.loads(packet)
                 pos = tuple(fields[:2])
@@ -98822,3 +98825,53 @@ for limit, hits, total in expected:
     assert transfer(limit) == (2653, hits, total)
 ```
 
+### Should a replacement reviewer receive the previous worker's entire passage cache?
+
+Starting the replacement with an empty cache used fewer bytes at **all 854 possible handoffs** between consecutive eligible questions on the same paper. Each handoff is a separate scenario. Both workers can resolve paper coordinates, and the coordinator can send the original passage on its first use. The replacement retains every passage it receives for the rest of the paper.
+
+| Bytes sent after handoff, summed over scenarios | Start empty | Copy the previous worker's cache |
+| --- | ---: | ---: |
+| Initial cache transfer | 0 | 2,013,423 |
+| Subsequent question evidence | 1,920,376 | 1,545,485 |
+| Total | 1,920,376 | 3,558,908 |
+
+Having the old cache reduced subsequent evidence traffic at 362 handoffs. Even there, preloading a passage costs its full row up front and still requires a coordinate reference when first used. Sending that row on demand pays for it once and also populates the replacement's cache. A passage that never comes up again costs zero bytes on demand. This comparison counts evidence bodies with known references and no extra round trip for a cache miss. It does not measure latency or the cost of recovering source text that the coordinator no longer holds.
+
+Continue the preceding replay with `question_rows`, `line` and `papers` in scope.
+
+```python
+def suffix_bytes(questions, cache):
+    size = 0
+    for question in questions:
+        for key, body in question:
+            packet = line(key) if key in cache else body
+            fields = json.loads(packet)
+            pos = tuple(fields[:2])
+            if len(fields) == 3:
+                cache[pos] = line(fields)
+            assert cache[pos] == body
+            size += len(packet)
+    return size
+
+cases = useful = ties = cold_total = warm_total = seed_total = 0
+for paper in papers.values():
+    questions = [q for q in question_rows(paper) if q]
+    prior = {}
+    for i in range(1, len(questions)):
+        prior.update(questions[i-1])
+        seed = b"".join(prior.values())
+        restored = {tuple(row[:2]): line(row) for row in map(json.loads, seed.splitlines())}
+        assert restored == prior
+        cold = suffix_bytes(questions[i:], {})
+        warm = suffix_bytes(questions[i:], restored)
+        assert warm <= cold <= len(seed) + warm
+        cases += 1
+        useful += warm < cold
+        ties += cold == len(seed) + warm
+        cold_total += cold
+        warm_total += warm
+        seed_total += len(seed)
+print(cases, useful, ties, cold_total, warm_total, seed_total)
+assert (cases, useful, ties) == (854, 362, 0)
+assert (cold_total, warm_total, seed_total) == (1920376, 1545485, 2013423)
+```
