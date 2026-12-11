@@ -3305,6 +3305,10 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   const catalogRequests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(u=>u==='https://models.dev/api.json').length;
 
   // Cache the synthetic catalog once; the MCP reads below must come from that snapshot.
+  const offlineVision=()=>execFileSync(process.execPath,[bin,'providers','vision','--offline'],
+    {env:childEnv,encoding:'utf8',stdio:'pipe'});
+  assert.throws(offlineVision,/No readable saved provider catalog/);
+  assert.equal(await catalogRequests(),0);
   execFileSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
   assert.equal(await catalogRequests(),1);
   const uris=['sidekick://providers/free','sidekick://providers/free/vision'];
@@ -3321,6 +3325,8 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
 
   // Vision: hosted free candidates with image input, grouped by provider, with exact model IDs.
   const vision=read(3);
+  assert.deepEqual(JSON.parse(offlineVision()),vision);
+  assert.equal(await catalogRequests(),1);
   assert.equal(vision.inputModality,'image');
   const row=id=>vision.providers.find(p=>p.provider===id);
   assert.deepEqual(vision.providers.map(p=>p.provider).sort(),['openrouter','visionlab']);
@@ -3354,6 +3360,12 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.ok(free.providers.some(p=>p.provider==='textonly'));
   assert.deepEqual(free.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:2});
   assert.equal(free.stale,false);
+  const snapshotFile=path.join(home,'.free-sidekick','free-model-candidates.json');
+  const saved=JSON.parse(await readFile(snapshotFile,'utf8'));
+  saved.observedAt='2000-01-01T00:00:00Z';
+  await writeFile(snapshotFile,JSON.stringify(saved));
+  assert.equal(JSON.parse(offlineVision()).stale,true);
+  assert.equal(await catalogRequests(),1);
 });
 
 test('recommended log probes settle the per-position requirement for every binary panel',async ()=>{

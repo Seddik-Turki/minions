@@ -356,8 +356,10 @@ function curatedProvider(id) {
   return curatedProviders.find(p=>p.id===id)??curatedProviders.find(p=>p.catalogId===id)??null;
 }
 
-export async function providerSummary({vision=false}={}) {
-  const {report,stale}=await providerInventory();
+export async function providerSummary({vision=false,offline=false}={}) {
+  const inventory=await providerInventory({offline});
+  if(!inventory) throw Error('No readable saved provider catalog. Run providers refresh first.');
+  const {report,stale}=inventory;
   const providers=new Map();
   let unknownModalityModels=0;
   const counts=accessCounts([]);

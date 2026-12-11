@@ -94,6 +94,8 @@ Ask the host agent to find free workers. It can read `sidekick://providers/free`
 
 In the MCP provider summary, `platform` gives the Minions integration ID and `namedRouteMatches` counts candidate models with a matching named route. Use these fields to choose which provider to inspect. A zero count can still include OpenRouter models selectable by exact free ID. Account access and quota require separate verification.
 
+From a terminal, `free-sidekick providers vision` returns the same shortlist as the MCP resource. Add `--offline` to use the saved snapshot even when stale. With no saved catalog, offline mode reports that a refresh is needed.
+
 In the vision shortlist, `unknownApiLocationModels` counts displayed image candidates whose snapshot has no usable HTTP address classification. The count appears per provider and across the shortlist. `unknownModalityModels` counts a different set: listings omitted because their input types are unknown. A non-loopback address still needs verification before use.
 
 Catalog entries with `loopbackApi: true` advertise an HTTP API on the machine making the request. Check that machine for the provider's runtime or proxy. A loopback address alone gives no information about upstream charges or where inference runs.

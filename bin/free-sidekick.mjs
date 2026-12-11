@@ -1053,6 +1053,7 @@ Commands:
   feedback evidence <delegation-id> [--turn N | --failed-turns] [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
+  providers vision [--offline]                 List hosted image-input candidates
   providers research                           List bundled provider findings and dossier links offline
   providers announcements TYPE [--id ID]           Read recent saved directory announcements by type or exact event ID
   providers deadlines [--as-of YYYY-MM-DD]                                           List due and upcoming offer checks from local evidence
@@ -1918,6 +1919,14 @@ else switch (command) {
       console.log(JSON.stringify(await providerSetup(id),null,2));
       break;
     }
+    if(options._[0]==='vision') {
+      if(options._.length!==1 || (options.offline!==undefined && options.offline!==true) ||
+          Object.keys(options).some(k=>!['_','offline'].includes(k))) fail('Usage: free-sidekick providers vision [--offline]');
+      const {providerSummary}=await import('../discovery.mjs');
+      const summary=await providerSummary({vision:true,offline:options.offline===true}).catch(error=>fail('providers vision: '+error.message));
+      console.log(JSON.stringify(summary,null,2));
+      break;
+    }
     // parseArgs reads "--offline groq" as a value; treat that value as the ID.
     if(typeof options.offline==='string') options._.push(options.offline);
     if(options._[0]==='inspect') {
@@ -1928,8 +1937,8 @@ else switch (command) {
       break;
     }
     const sub=options._.join(' ');
-    if(options.offline!==undefined) fail('--offline applies only to providers inspect; providers changes never contacts the catalog.');
-    if(!['refresh','changes'].includes(sub)) fail('Usage: free-sidekick providers refresh|changes|inspect <provider-id>');
+    if(options.offline!==undefined) fail('--offline applies to providers inspect and providers vision; providers changes never contacts the catalog.');
+    if(!['refresh','changes'].includes(sub)) fail('Usage: free-sidekick providers refresh|changes|vision|inspect <provider-id>');
     if(sub==='changes') {
       // The rows from the last saved refresh, without contacting the catalog.
       const {savedProviderChanges}=await import('../discovery.mjs');
