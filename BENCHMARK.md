@@ -55230,6 +55230,34 @@ The `generic.astype` case exposed an existing discrepancy. Both stubs include `_
 
 Run `uv run --isolated --no-project --python 3.12 --with numpy==2.1.3 python bench/replay-numpy-typing-imports.py`, then repeat with `numpy==2.2.3`. The script prints the imported release and asserts the identities, result types, values and error category.
 
+#### Can the import spelling change mypy's verdict for the same enum object?
+
+With mypy 1.15.0 on Windows and CPython 3.12, changing the NumPy release reversed which spelling of the private enum passed the scalar `astype` check. The runtime replay above established that both spellings resolve to the same enum object in each release.
+
+| Fixture expression | NumPy 2.1.3 diagnostics | NumPy 2.2.3 diagnostics |
+|---|---|---|
+| Three `np._CopyMode` member calls | None | Three `attr-defined` errors on the package attribute |
+| `_CopyMode.ALWAYS` imported from `numpy._globals` | One `call-overload` error | None |
+| Boolean control | None | None |
+| String control | One `call-overload` error | One `call-overload` error |
+
+For a worker comparing checker diagnostics, capture the import spelling and diagnostic code alongside the method name. In 2.2.3 the three errors concern whether the package stub explicitly exports the name. Supplying the enum through the defining module passes the checker in that release, even though executing the call raises the previously observed `ValueError`. This is a test of a private enum under one checker version.
+
+Save the following as `trial.py` and run `uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 --with numpy==2.1.3 python -m mypy --no-incremental --config-file= --no-error-summary trial.py`. Repeat with `numpy==2.2.3`. Both checks exit 1. Count error rows separately from overload notes.
+
+```python
+import numpy as np
+
+value = np.int64(7)
+value.astype(np.int64, copy=np._CopyMode.ALWAYS)
+value.astype(np.float64, copy=np._CopyMode.NEVER)
+value.astype(np.int64, copy=np._CopyMode.IF_NEEDED)
+value.astype(np.float64, copy=False)
+value.astype(np.int64, copy="never")
+from numpy._globals import _CopyMode
+value.astype(np.int64, copy=_CopyMode.ALWAYS)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
