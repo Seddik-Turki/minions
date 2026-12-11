@@ -102104,3 +102104,47 @@ for batch, days in occurrences.items():
 assert (len(events), len(by_update), needed, caught) == (6397,214,2309,0)
 assert seen["disjoint"] == len(events)
 ```
+
+## Which historical weekly count updates change a published alert?
+
+A worker publishing a Boolean report can skip publication while its count stays on the same side of the threshold. In the pinned earthquake replay, 214 simulated arrival batches changed 2,309 weekly counts across 372 report end dates. For an illustrative threshold of at least 125 events, **123 weekly flags changed**, spread over **52 batches**. The coordinator could skip 2,186 unchanged flag publications and send nothing for the other 162 batches. It still needs to update its internal counts so later crossings are detected.
+
+| Weekly count threshold | Individual flag changes | Batches with at least one change |
+|---:|---:|---:|
+| 100 | 322 | 67 |
+| 125 | 123 | 52 |
+| 150 | 37 | 13 |
+
+All reports begin false. The coordinator inserts each snapshot record once, groups by final UTC update date, and publishes at batch boundaries. Counts can only increase in this simulation. A consumer displaying the numeric count would still see changes even when the flag stays fixed. The thresholds are workload examples for this catalog query. The replay checks all weekly counts and all three flag sets against an independent recount after every batch.
+
+Continue the preceding earthquake replay with this block.
+
+```python
+thresholds = (100, 125, 150)
+running = Counter()
+active = {t: set() for t in thresholds}
+publications = Counter()
+batches_with_changes = Counter()
+ingested = []
+ends = [first+timedelta(days=i) for i in range((last-first).days+1)]
+for batch, additions in sorted(occurrences.items()):
+    changes = Counter(end for day in additions for end in week_ends(day))
+    assert set(changes) == by_update[batch]
+    for threshold in thresholds:
+        newly_active = {end for end, delta in changes.items()
+                        if running[end] < threshold <= running[end]+delta}
+        active[threshold].update(newly_active)
+        publications[threshold] += len(newly_active)
+        batches_with_changes[threshold] += bool(newly_active)
+    running.update(changes)
+    ingested.extend(additions)
+    ingested.sort()
+    oracle = {end: bisect_right(ingested, end)-bisect_left(ingested, end-timedelta(days=6))
+              for end in ends}
+    assert all(running[end] == value for end,value in oracle.items())
+    for threshold in thresholds:
+        assert active[threshold] == {end for end,value in oracle.items() if value >= threshold}
+print(len(ends), publications, batches_with_changes)
+assert publications == {100:322, 125:123, 150:37}
+assert batches_with_changes == {100:67, 125:52, 150:13}
+```
