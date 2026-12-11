@@ -2139,6 +2139,21 @@ def group_notice_reviews(wheels):
             "distinctNoticeBytes": sum(group["bytes"] for group in groups.values()), "bySha256": groups}
 
 
+def read_notice_body(wheel, digest):
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        raise ValueError("expected a 64-digit SHA-256 for the notice body")
+    digest = digest.lower()
+    inventory, = compare_license_files([wheel])
+    paths = sorted(m["path"] for m in inventory["members"] if m["sha256"] == digest)
+    if not paths:
+        raise ValueError(f"No declared or project notice with SHA-256 {digest} in {wheel.name}")
+    with ZipFile(wheel) as archive:
+        data = archive.read(paths[0])
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("Notice bytes differ from requested digest")
+    return {"wheel": wheel.name, "sha256": digest, "paths": paths, "text": data.decode("utf-8")}
+
+
 def notice_texts(wheels):
     for wheel, inventory in zip(wheels, compare_license_files(wheels), strict=True):
         with ZipFile(wheel) as archive:
@@ -2695,6 +2710,8 @@ if __name__ == "__main__":
                              help="compare stored Unix permissions and console scripts in two local wheels")
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
                              help="compare exact paths for a filename in two local wheel archives")
+    comparisons.add_argument("--read-notice", nargs=2, metavar=("VERSION", "SHA256"),
+                             help="read one UTF-8 notice body and all matching declared or project paths in a pinned wheel")
     comparisons.add_argument("--notice-wording-changes", metavar="PHRASE",
                              help="explain changes in matching notice counts across adjacent releases")
     comparisons.add_argument("--find-wrapped-notice-text", metavar="PHRASE",
@@ -2957,6 +2974,12 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.read_notice:
+        version, digest = args.read_notice
+        try:
+            result = read_notice_body(pinned_wheel(args.directory, version), digest)
+        except (ValueError, OSError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
     elif args.match_source_line:
         try:
             result = matching_source_lines(args.directory, *args.match_source_line,
