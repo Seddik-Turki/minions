@@ -717,6 +717,7 @@ async function openCodeState() {
 // ---------- Diagnostics ----------
 const hostRegistrationHint = {
   codex: 'From the project, run codex mcp list --json. Look for an enabled free-sidekick entry for this workspace. If it is missing, reopen the project and check whether Codex reports that project trust is required.',
+  codexUser: 'Run codex mcp list --json in the Codex profile where Minions was installed. Look for an enabled free-sidekick server.',
   claude: 'From the project, run claude mcp get free-sidekick. If it says Pending approval, open Claude Code in the project and review the server before deciding whether to allow it.'
 };
 
@@ -829,7 +830,8 @@ async function doctor(options) {
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
   if (claude.state === 'verified') console.log('     ' + hostRegistrationHint.claude);
-  if (codexProject.state === 'verified' || codexUser.state === 'verified') console.log('     ' + hostRegistrationHint.codex);
+  if (codexProject.state === 'verified') console.log('     ' + hostRegistrationHint.codex);
+  else if (codexUser.state === 'verified') console.log('     ' + hostRegistrationHint.codexUser);
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
 }
 
@@ -1382,7 +1384,7 @@ else switch (command) {
       registeredHosts=await install({...options,fallback});
       if(receipt.served.provider==='opencode' && openCodeBin) saveSetting('SIDEKICK_OPENCODE_BIN',openCodeBin);
     }
-    for (const host of registeredHosts) console.error(hostRegistrationHint[host]);
+    for (const host of registeredHosts) console.error(hostRegistrationHint[host === 'codex' && options.scope === 'user' ? 'codexUser' : host]);
     // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
     const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
       reason:typeof reason==='string' && /^[a-z_]{1,40}$/.test(reason)?reason:'unknown'})) : [];
