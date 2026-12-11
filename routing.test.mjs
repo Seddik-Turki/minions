@@ -1012,7 +1012,7 @@ test('single-log prose citations distinguish the supplied filename from tracebac
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'In build.log, line 3 was decisive. See "prose/build.log" at line 4. Trace: test/foo.mjs line 1, "other/build.log", line 2.'}
+      ? {role:'assistant',content:'In build.log, line 3 was decisive. See "./prose/build.log" at line 4. Trace: test/foo.mjs line 1, "other/build.log", line 2. File "other/build.log" on line 2. Trace: **other/build.log**, line 1.'}
       : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
     return Response.json({model,choices:[{message}]});
   });
