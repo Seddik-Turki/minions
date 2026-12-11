@@ -93341,3 +93341,62 @@ assert digest == "8ccef130b8dd8d23c18e733c3681599de705fbc2c4eb5d91b9cf902df32afc
 assert len(charts) == 625 and totals == {"tickets":290, "charts with tickets":71,
     "ambiguous among all":14, "ambiguous among pending":14, "affected charts":1}
 ```
+
+#### How many chart attachments does a coordinator resend to review missing cells?
+
+Use all 290 missing-cell tickets on 71 images from the preceding audit. Keep each coordinate as a separate ticket, including the 14 candidates for table-structure review. A packet may carry up to three charts. The existing planner groups up to three adjacent chart names, then splits their tickets at the question cap. A second policy first cuts each chart's tickets into cap-sized chunks plus a possible remainder. It packs larger chunks first, placing each in the fullest eligible packet. Both policies deliver the exact chart for every ticket, once per ticket.
+
+| Tickets per packet | Existing packets | Existing attachments | Chunk-first packets | Chunk-first attachments |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 82 | 119 | 74 | 107 |
+| 8 | 49 | 95 | 42 | 84 |
+| 16 | 31 | 78 | 28 | 73 |
+
+At cap eight, changing the order saves seven dispatches and eleven image attachments. Each chart with n tickets needs to appear at least ceil(n/8) times, so 84 attachments is the minimum in this workload. The packet count is a feasible placement; a smaller packet count may be possible. The experiment models dispatch and attachment counts. It makes no inference calls or token-cost measurements.
+
+Pass the preceding replay's revision-specific directory of 625 CSVs. The roster uses case-sensitive filename order on every OS; ties between equal-sized chunks keep that order.
+
+```python
+from pathlib import Path
+import csv, hashlib, json, runpy, sys
+from math import ceil
+
+files = sorted(Path(sys.argv[1]).glob("*.csv"), key=lambda p:p.name)
+manifest = [(p.name,hashlib.sha256(p.read_bytes()).hexdigest()) for p in files]
+assert hashlib.sha256(json.dumps(manifest,separators=(",",":")).encode()).hexdigest() == "8ccef130b8dd8d23c18e733c3681599de705fbc2c4eb5d91b9cf902df32afc8b"
+by_chart = {}
+for p in files:
+    with p.open(encoding="utf-8-sig",newline="") as f:
+        records = (r for r in csv.reader(f,strict=True) if r)
+        header = next(records)
+        keys = [(p.stem, i, col) for i,row in enumerate(records,1) for col in range(2,len(header)+1)
+                if col>len(row) or row[col-1].strip().casefold() in {"","nan","n/a","null"}]
+    if keys:
+        by_chart[p.stem] = keys
+truth = {json.dumps(k):k[0] for keys in by_chart.values() for k in keys}
+roster = [["test",q,[chart]] for q,chart in truth.items()]
+plan = runpy.run_path("bench/plan-shared-images.py")["plan"]
+def check(packets, cap):
+    delivered = [(q,chart) for packet in packets for q,chart in packet]
+    assert len(delivered) == len(truth) and dict(delivered) == truth
+    widths = [len({chart for _,chart in packet}) for packet in packets]
+    assert max(widths)<=3 and max(map(len,packets))<=cap
+    return len(packets),sum(widths)
+
+for cap in (4,8,16):
+    baseline = [[(q,p["images"][slot]) for q,(slot,) in p["questions"]]
+                for p in plan(roster,3,cap)]
+    chunks = [keys[i:i+cap] for keys in by_chart.values() for i in range(0,len(keys),cap)]
+    bins = []
+    for chunk in sorted(chunks,key=len,reverse=True):
+        eligible = [b for b in bins if len(b)<3 and sum(map(len,b))+len(chunk)<=cap]
+        if eligible:
+            max(eligible,key=lambda b:sum(map(len,b))).append(chunk)
+        else:
+            bins.append([chunk])
+    packed = [[(json.dumps(k),k[0]) for chunk in b for k in chunk] for b in bins]
+    old, new = check(baseline,cap), check(packed,cap)
+    assert new[1] == sum(ceil(len(keys)/cap) for keys in by_chart.values())
+    assert (old,new) == {4:((82,119),(74,107)),8:((49,95),(42,84)),16:((31,78),(28,73))}[cap]
+    print(cap,old,new)
+```
