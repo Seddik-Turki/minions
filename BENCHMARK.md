@@ -103332,3 +103332,89 @@ print(sorted(summary.items()), first)
 assert [tuple(summary[k,s] for s in ("trials","one","many","same airports","same clock","all three agree","also exceptional"))
         for k in ("day","flight")] == [(57,52,0,52,52,52,0), (65,4,0,0,0,0,0)]
 ```
+
+## Which extra flight-ticket field catches a wrong date across the whole month?
+
+A coordinator reopening a worker's citation can compare a reported value against the matching source row. On the 29 departure-clock exceptions, adding arrival delay to each `[day, flight]` ticket raised the total across 185 carrier-month replies from 811 to 931 bytes. It caught every one of the 756 unique wrong rows returned when we substituted any other valid day in the assigned month. Departure delay cost one more byte in total and caught the same substitutions. A worker doing a departure-only review can therefore supply the evidence directly from the fields it already reads.
+
+| Extra field | Total reply bytes | Wrong rows still accepted, adjacent days (52) | Wrong rows still accepted, all other days (756) |
+|---|---:|---:|---:|
+| Aircraft tail number | 1,072 | 0 | 28 |
+| Actual departure time | 938 | 0 | 0 |
+| Actual arrival time | 946 | 0 | 0 |
+| Departure delay | 932 | 0 | 0 |
+| Air time | 923 | 3 | 29 |
+| Arrival delay | 931 | 0 | 0 |
+| Scheduled arrival time | 953 | 44 | 609 |
+| Distance | 945 | 52 | 756 |
+
+The tail number passed the adjacent-day test but repeated on 28 more distant dates. These counts cover a date transcription error with the originally observed field preserved. A worker that copies both the date and the field from the wrong row can still pass this check. The coordinator can separately recompute the exception predicate on the cited row. Byte totals count compact JSON reply bodies with one final LF per assignment.
+
+Run with the pinned nycflights13 CSV as the first argument.
+
+```python
+import csv
+from collections import defaultdict
+from pathlib import Path
+import sys
+import hashlib
+import json
+from calendar import monthrange
+
+candidates = defaultdict(list)
+exceptions = []
+def minutes(clock):
+    hours, minute = divmod(int(clock), 100)
+    return 60 * hours + minute
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with path.open(newline="", encoding="utf8") as source:
+    for row in csv.DictReader(source):
+        key = row["carrier"], row["month"], int(row["day"]), int(row["flight"])
+        candidates[key].append(row)
+        if row["dep_delay"]:
+            delta = minutes(row["dep_time"]) - minutes(row["sched_dep_time"])
+            if (delta + 720) % 1440 - 720 != int(row["dep_delay"]):
+                exceptions.append((key, row))
+
+pairs = []
+for (carrier, month, day, flight), original in exceptions:
+    for neighbor in (day - 1, day + 1):
+        if 1 <= neighbor <= monthrange(2013, int(month))[1]:
+            matches = candidates.get((carrier, month, neighbor, flight), [])
+            if len(matches) == 1:
+                pairs.append((original, matches[0]))
+
+fields_to_check = ("tailnum", "dep_time", "arr_time", "dep_delay", "air_time",
+                   "arr_delay", "sched_arr_time", "distance")
+wide = []
+for (carrier, month, day, flight), original in exceptions:
+    for alternate in range(1, monthrange(2013, int(month))[1] + 1):
+        matches = candidates.get((carrier, month, alternate, flight), [])
+        if alternate != day and len(matches) == 1:
+            wide.append((original, matches[0]))
+
+def packet_size(field=None):
+    packets = {(carrier, month): [] for carrier, month, _, _ in candidates}
+    for (carrier, month, day, flight), row in exceptions:
+        ticket = [day, flight]
+        if field:
+            value = row[field]
+            assert value
+            ticket.append(value if field == "tailnum" else int(value))
+        packets[carrier, month].append(ticket)
+    return sum(len((json.dumps(rows, separators=(",", ":")) + "\n").encode("utf8"))
+               for rows in packets.values())
+
+def collisions(field, trials):
+    return sum(a[field] == b[field] for a, b in trials)
+
+print(len(pairs), len(wide), packet_size())
+table = [(field, packet_size(field), collisions(field, pairs), collisions(field, wide))
+         for field in fields_to_check]
+print(table)
+assert (len(exceptions), len(pairs), len(wide), packet_size()) == (29, 52, 756, 811)
+assert [row[1:] for row in table] == [(1072,0,28),(938,0,0),(946,0,0),(932,0,0),
+                                     (923,3,29),(931,0,0),(953,44,609),(945,52,756)]
+```
