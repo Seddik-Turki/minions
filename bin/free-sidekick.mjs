@@ -906,6 +906,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
@@ -1026,6 +1027,15 @@ else switch (command) {
       const config = client === 'openclaw' ? {mcp:{servers}} : {mcpServers:servers};
       console.log(JSON.stringify(config, null, 2));
     }
+    break;
+  }
+  case 'locale-entries': {
+    const [file,...keys] = rest;
+    if (!file || !keys.length || new Set(keys).size !== keys.length)
+      fail('Usage: free-sidekick locale-entries FILE KEY... (distinct literal top-level keys)');
+    const {localeEntries} = await import('./locale-entries.mjs');
+    try { console.log(JSON.stringify(localeEntries(file, keys),null,2)); }
+    catch(error) { fail(error.message); }
     break;
   }
   case 'npm-lock': {

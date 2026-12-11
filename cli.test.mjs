@@ -259,6 +259,31 @@ test('host-status distinguishes a listed launcher from a verified delegation', (
   }
 });
 
+test('locale-entries returns only selected strings and original physical line ranges',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-locale-');
+  const file=path.join(dir,'messages.json');
+  const run=(...keys)=>spawnSync(process.execPath,[bin,'locale-entries',file,...keys],{env,encoding:'utf8'});
+  await writeFile(file,'\uFEFF{\r\n"other":{"a.b":"unrelated"},\r"a.b":\n[\n"}\\\"[",\r"two"\r\n],\n"__proto__":"ok"}');
+  const result=run('__proto__','absent','a.b');
+  assert.equal(result.status,0,result.stderr);
+  const {entries,sha256}=JSON.parse(result.stdout);
+  assert.deepEqual(entries,[
+    {key:'__proto__',keyLine:8,valueLine:8,endLine:8,value:'ok'},
+    {key:'absent',missing:true},
+    {key:'a.b',keyLine:3,valueLine:4,endLine:7,value:['}"[','two']}
+  ]);
+  const {createHash}=await import('node:crypto');
+  assert.equal(sha256,createHash('sha256').update(await readFile(file)).digest('hex'));
+  assert.doesNotMatch(result.stdout,/unrelated/);
+  for(const invalid of ['{"x":"one","\\u0078":"two"}','{"x":{"private":"unrelated"}}','{"x":"unrelated",}']) {
+    await writeFile(file,invalid);
+    const bad=run('x');
+    assert.equal(bad.status,1);
+    assert.equal(bad.stdout,'');
+    assert.doesNotMatch(bad.stderr,/unrelated/);
+  }
+});
+
 test('npm-lock distinguishes declarations from recorded install locations', async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'minions-npm-lock-'));
   t.after(() => rm(cwd, {recursive:true, force:true}));

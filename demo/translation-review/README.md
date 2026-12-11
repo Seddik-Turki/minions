@@ -29,6 +29,17 @@ Collect both results. Check each quotation and line against the supplied files. 
 
 </details>
 
+## Review only selected keys
+
+From the checkout, extract the same keys from the source and locale. Save the two outputs as UTF-8 JSON and give only those files to the worker.
+
+```sh
+node bin/free-sidekick.mjs locale-entries demo/translation-review/en.json debug.block note.move > source-packet.json
+node bin/free-sidekick.mjs locale-entries demo/translation-review/fr.json debug.block note.move > french-packet.json
+```
+
+Each packet records the original file name, SHA-256 of its bytes, and the requested entries in order. Ask the worker to quote the values and use the original `keyLine`, `valueLine` and `endLine` fields for citations. An absent key has `missing: true`. Dots in keys are literal. This command reads top-level JSON strings and arrays of translated forms locally. Pass just the filenames and keys you intend to share.
+
 **Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Tell the worker how your catalog stores translations. In the Joplin example below, the key is the English message and the array contains translated forms. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
 
 For a real example, compare Joplin's English heading and Estonian string with the issue report. [Pinned locale entry](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/lib/locales/et_EE.json#L1947-L1949) · [Joplin issue](https://github.com/laurent22/joplin/issues/16832)
