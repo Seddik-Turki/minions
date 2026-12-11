@@ -13,8 +13,11 @@ def requirements(values, location):
     return sorted(" ".join(line.strip() for line in v.splitlines()) for v in values)
 
 
-def compare(site, report, *, requires_dist=False):
+def compare(site, report, *, requires_dist=False, report_base=None):
     site = site.resolve(strict=True)
+    if report_base is not None:
+        if not report_base.is_absolute() or not report_base.is_dir():
+            raise ValueError("--report-base must be an existing absolute directory")
     physical = {}
     for directory in site.iterdir():
         if not os.path.normcase(directory.name).endswith(".dist-info") or not directory.is_dir():
@@ -40,7 +43,9 @@ def compare(site, report, *, requires_dist=False):
             raise ValueError("Expected an installed row with metadata_location")
         location = Path(row["metadata_location"])
         if not location.is_absolute():
-            raise ValueError(f"Expected absolute metadata_location: {location}")
+            if report_base is None or location.anchor or not row["metadata_location"].strip():
+                raise ValueError(f"Expected absolute metadata_location: {location}")
+            location = report_base / location
         directory = location.parent.resolve() / location.name
         if directory.parent != site or not os.path.normcase(directory.name).endswith(".dist-info"):
             outside += 1
@@ -69,10 +74,12 @@ if __name__ == "__main__":
     parser.add_argument("site", type=Path)
     parser.add_argument("report", type=Path)
     parser.add_argument("--requires-dist", action="store_true", help="also compare dependency declarations, keeping duplicates")
+    parser.add_argument("--report-base", type=Path,
+                        help="absolute working directory where pip inspect generated relative metadata locations")
     args = parser.parse_args()
     try:
         with args.report.open(encoding="utf-8-sig") as stream:
-            result = compare(args.site, json.load(stream), requires_dist=args.requires_dist)
+            result = compare(args.site, json.load(stream), requires_dist=args.requires_dist, report_base=args.report_base)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))

@@ -51,6 +51,11 @@ class InspectCoverageTest(unittest.TestCase):
             del rows[0]["metadata"]["requires_dist"]
             check(rows + rows, 1)
             check([row("relative.dist-info", "1")], 1)
+            relative = [row(Path("site") / d.name, str(i)) for i, d in enumerate(dirs, 1)]
+            self.assertEqual(check(relative, 0, "--report-base", str(root)), check(rows, 0))
+            check(relative + [rows[0]], 1, "--report-base", str(root))
+            check(relative, 1, "--report-base", ".")
+            check(relative, 1, "--report-base", str(root / "absent"))
             (dirs[0] / "METADATA").write_bytes("Name: Caf\u00e9\r\nVersion: 1 \r\n".encode("utf-8"))
             rows[0]["metadata"] = {"name": "Caf\u00e9", "version": "1 "}
             check(rows, 0)
