@@ -39,6 +39,16 @@ free-sidekick review-answer DELEGATION_ID 1 accepted
 
 Use `incorrect` for a wrong answer. Turn 1 is the original answer; use the follow-up turn number when reviewing a revision. Recording a verdict again with a different outcome updates how that turn is scored. Each turn contributes one reviewed result, including when two hosts submit feedback concurrently. The latest recorded verdict wins. The command uses the same history as `capabilities show` and runs without a provider connection.
 
+### Find a possible duplicate issue
+
+Save an incoming report and one to five search results as separate text files in your project. Include the explanation or resolution in each candidate when available.
+
+```sh
+free-sidekick match-issue incoming.md issues/143.md issues/268.md
+```
+
+Minions asks a worker whether the same explanation or fix applies. A recommendation includes the selected filename and checked quotes from both files. If the evidence is insufficient, the worker can return `candidate: null` and a question for the reporter. Review the reasoning before linking or closing the issue. Add `--local` to keep all reports on a local worker.
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:

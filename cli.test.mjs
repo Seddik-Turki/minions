@@ -250,6 +250,35 @@ test('compose-env reports only the requested service variable state',()=>{
   }
 });
 
+test('match-issue binds the verdict to the cited shortlist entry or abstains',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-issue-');
+  const files=['incoming.md','one.md','two.md'];
+  for(const [i,file] of files.entries()) await writeFile(path.join(dir,file),'issue detail '+i+'\n');
+  const mock=path.join(dir,'mock.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
+    if(!String(url).includes('groq.com')) throw Error('unexpected URL');
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:process.env.TEST_REPORT} :
+      {role:'assistant',tool_calls:${JSON.stringify(files)}.map((file,i)=>({id:'r'+i,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}))};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+  }`);
+  const quotes=files.map((file,i)=>({location:file+':1',quote:'issue detail '+i}));
+  const run=(candidate,evidence)=>spawnSync(process.execPath,[bin,'match-issue',...files],{cwd:dir,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',
+      TEST_REPORT:JSON.stringify({candidate,evidence,finding:'Finding',nextCheck:'Check the version.'}),
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
+  const matched=run(2,[quotes[0],quotes[2]]);
+  assert.equal(matched.status,0,matched.stderr);
+  assert.equal(JSON.parse(matched.stdout).candidate,'two.md');
+  const abstained=run(null,[quotes[0]]);
+  assert.equal(abstained.status,0,abstained.stderr);
+  assert.equal(JSON.parse(abstained.stdout).candidate,null);
+  for(const rejected of [run(1,[quotes[0],quotes[2]]),run(2,[quotes[2]]),run(null,[quotes[1]]),
+    run(2,[quotes[0],{...quotes[2],quote:'wrong'}]),run('2',quotes),run(3,quotes),run(undefined,quotes)]) {
+    assert.equal(rejected.status,1); assert.equal(rejected.stdout,'');
+  }
+});
+
 test('check-command requires two distinct sources, a known verdict and verified excerpts',async t=>{
   const {dir}=await ownedTempDir(t,'minions-runbook-');
   await writeFile(path.join(dir,'deploy.md'),'widget publish --force\n');
