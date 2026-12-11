@@ -100883,25 +100883,4 @@ for mode in ("whole", "complement", "tenths", "count"):
 
 Two synthetic reports displayed the same numbers: 60% qualifying and 40% other out of 1,080, with a 60.5% target. Report K derived its second tile from the first displayed percentage. Report M truncated each category's percentage independently. A Cerebras `gpt-oss-120b` worker correctly classified the second tile in both notes, but returned `unresolved` for both verdicts. K allows 648–658 qualifying observations, so its verdict was correct. M fixes the qualifying count at 648, below the required 654. The combined answer was graded incorrect. The worker used `read_file`, two requests, 548 input tokens and 790 output tokens. [Full task, capture, answer and usage](bench/receipts/dashboard-complement-review.json)
 
-In this one trial, using the worker's two provenance classifications to select the local arithmetic check produced both correct verdicts. The replay below also enumerates the compatible integer counts independently. The trial evaluated one model response to the paired reports and did not measure a host-token saving.
-
-```python
-import json
-from pathlib import Path
-import runpy
-
-saved = json.loads(Path("bench/receipts/dashboard-complement-review.json").read_bytes())
-rows = json.loads(saved["run"]["answer"])
-assert [r["id"] for r in rows] == ["K", "M"]
-check = runpy.run_path("bench/check-rounded-accuracy.py")["summarize"]
-for row, expected in zip(rows, saved["expected"], strict=True):
-    independent = row["independent"]
-    assert independent is expected["independent"]
-    possible = [k for k in range(1081) if 100*k//1080 == 60
-                and (not independent or 100*(1080-k)//1080 == 40)]
-    result = check([("A", "60", "1080")], "60.5", "truncate",
-                   complements=[("A", "40")] if independent else [])
-    assert (min(possible), max(possible)) == (result["minCorrect"], result["maxCorrect"])
-    assert result["requiredCorrect"] == 654 and result["verdict"] == expected["verdict"]
-assert [r["verdict"] for r in rows] == ["unresolved", "unresolved"]
-```
+In this one trial, using the worker's two provenance classifications to select the local arithmetic check produced both correct verdicts. Run the [packaged replay](bench/replay-dashboard-review.py) with Python 3.10 or newer. It locates the saved receipt relative to the script, enumerates the compatible integer counts independently, and prints the worker, checked and expected verdicts for each report. The trial measured one response and did not measure host-token savings.
