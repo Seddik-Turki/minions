@@ -97424,3 +97424,96 @@ for distance in (0,1,2):
     assert (("Smartphone",) in observed) == (distance == 2)
     print(distance, sorted(observed))
 ```
+
+### How many chart cells need a second reading to confirm the largest increase?
+
+Start with the 625 distinct tables referenced by the ChartQA human test split. Select tables whose rows have unique four-digit years and whose series have distinct, nonempty column names. Compare every pair of years with complete integer percentages on the 0–100 scale for at least two series. Nine tables supplied 84 comparisons. These are generated comparisons over real tables; multiple pairs share a table and a year.
+
+Suppose each displayed percentage may independently be off by at most one percentage point, subject to the 0–100 bounds. Ten comparisons already tied for largest gain in the source. Of the 74 unique winners, **27 stayed strictly first under every allowed error**, nine could tie but never fall behind, and 38 could fall behind. A change from year A to year B uses two cells per series; simultaneous errors can widen the uncertainty in a difference between two gains to four points.
+
+If an exact second reading returns the original cell value, how many readings certify the observed unique winner? Across the 74 assignments the minimum totals **135 of 424 cell occurrences**. The per-assignment minimum ranged from zero to six. This counts each year pair separately, without caching shared cells. It is a conditional review budget: if a second reading changes a value, update the scores and plan again. The one-point error bound is an assumption about the input, not a measured error rate for vision workers.
+
+For each possible subset of the winning series' two cells, compute its lowest possible gain. For each rival, choose the fewest of its two cells needed to put its highest possible gain strictly below that floor. This works because different series use disjoint cells within an assignment. The replay independently checks the resulting minimum by enumerating all smaller subsets and finding a certifying subset of the claimed size.
+
+Run with Python 3.10+ and pass `test_human.json` and the directory of test CSV tables from [ChartQA revision 044eabfc](https://github.com/vis-nlp/ChartQA/tree/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test). The manifest hash covers exactly the 625 required files in filename order.
+
+```python
+import csv, hashlib, io, itertools, json, re, sys
+from collections import Counter
+from pathlib import Path
+
+questions, directory = map(Path, sys.argv[1:])
+raw = questions.read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"
+names = sorted({Path(r["imgname"]).with_suffix(".csv").name for r in json.loads(raw)})
+assert len(names) == 625
+manifest = hashlib.sha256()
+counts = Counter()
+examples = {}
+reviewed = Counter()
+selected = 0
+for name in names:
+    data = (directory / name).read_bytes()
+    manifest.update(f"{name}\t{hashlib.sha256(data).hexdigest()}\n".encode())
+    head, *rows = [row for row in csv.reader(io.StringIO(data.decode("utf-8-sig"))) if row]
+    if len(head) < 3 or len(set(head[1:])) != len(head)-1 or not all(head[1:]):
+        continue
+    years = {r[0]: r[1:] for r in rows if re.fullmatch(r"[0-9]{4}",r[0])}
+    if len(years) != len(rows):
+        continue
+    counted = False
+    for a,b in itertools.combinations(sorted(years),2):
+        old,new = years[a],years[b]
+        if not (len(old)==len(new)==len(head)-1):
+            continue
+        if not all(re.fullmatch(r"(?:100|[1-9]?[0-9])%",v) for v in old+new):
+            continue
+        values = [(int(x[:-1]),int(y[:-1])) for x,y in zip(old,new)]
+        gains = [y-x for x,y in values]
+        best = gains.index(max(gains))
+        if gains.count(gains[best]) > 1:
+            outcome = "already tied"
+        else:
+            x,y = values[best]
+            low = max(0,y-1)-min(100,x+1)
+            rivals = [min(100,n+1)-max(0,m-1) for j,(m,n) in enumerate(values) if j != best]
+            outcome = "stable" if low > max(rivals) else "tie possible" if low == max(rivals) else "can lose"
+            # A reviewed cell is fixed at its source value. Try both cells, either, or neither.
+            def bounds(pair, mask):
+                start,end = pair
+                ds,de = int(not (mask & 1)), int(not (mask & 2))
+                return max(0,end-de)-min(100,start+ds), min(100,end+de)-max(0,start-ds)
+            costs = []
+            for mask in range(4):
+                floor = bounds(values[best],mask)[0]
+                total = mask.bit_count()
+                for j,pair in enumerate(values):
+                    if j == best:
+                        continue
+                    choices = [m.bit_count() for m in range(4) if bounds(pair,m)[1] < floor]
+                    if not choices:
+                        break
+                    total += min(choices)
+                else:
+                    costs.append(total)
+            minimum = min(costs)
+            # Independent exhaustive subset check on these small rosters.
+            def certifies(fixed):
+                floor = max(0,y-(2*best+1 not in fixed))-min(100,x+(2*best not in fixed))
+                return all(j == best or min(100,n+(2*j+1 not in fixed))-max(0,m-(2*j not in fixed)) < floor
+                           for j,(m,n) in enumerate(values))
+            assert all(not certifies(set(f)) for size in range(minimum)
+                       for f in itertools.combinations(range(2*len(values)),size))
+            assert any(certifies(set(f)) for f in itertools.combinations(range(2*len(values)),minimum))
+            reviewed[minimum] += 1
+            selected += 2*len(values)
+        counts[outcome] += 1
+        examples.setdefault(outcome,(name,a,b))
+        counted = True
+    counts["tables"] += counted
+print(manifest.hexdigest(), dict(counts), dict(reviewed), selected, sum(n*v for n,v in reviewed.items()), examples)
+
+assert manifest.hexdigest() == "a0883ced671c8a369bfc2b3edd4655c5a13704e8aaea3a206832ba183dec1188"
+assert counts == {"tables":9,"can lose":38,"already tied":10,"tie possible":9,"stable":27}
+assert sum(reviewed.values()) == 74 and selected == 424 and sum(n*v for n,v in reviewed.items()) == 135
+```
