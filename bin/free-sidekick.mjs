@@ -108,6 +108,8 @@ const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os
 function windowsKeyEnvironment(extra) {
   const env={...process.env,...extra};
   for(const name of Object.keys(env)) if(name.toLowerCase()==='psmodulepath') delete env[name];
+  // The credential helper needs only inbox modules. Avoid scanning modules in the host's profile.
+  env.PSModulePath=path.join(path.dirname(windowsPowerShell),'Modules');
   return env;
 }
 
@@ -128,7 +130,11 @@ function loadSavedKeys(ids = Object.keys(providers)) {
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
       env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 20000, windowsHide: true});
-    if (result.status !== 0) { console.error('free-sidekick: could not decrypt saved keys for this Windows user.'); return; }
+    if (result.status !== 0) {
+      const outcome = result.error?.code ?? result.signal ?? ('exit ' + result.status);
+      console.error('free-sidekick: could not decrypt saved keys for this Windows user (' + outcome + ').');
+      return;
+    }
     try {
       const saved=JSON.parse(result.stdout);
       for(const [id] of files) {
