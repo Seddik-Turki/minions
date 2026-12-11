@@ -101029,3 +101029,54 @@ for truth in daily.values():
         checks += 1
 assert checks == 560
 ```
+
+## Can a coordinator identify a monthly total that is off by one?
+
+With all 359 weekly windows correct, we increased one of the 12 monthly replies by one, trying every month on each of the 70 flight series. A coordinator that knew at most one monthly reply was wrong identified the month and recovered all daily counts in **721 of 840 trials** without a reread. This includes all 420 trials for blank arrival delays and 301 of 420 for scheduled flights. The decoder allowed the replacement total to change in either direction by any integer amount.
+
+The remaining 119 trials each admitted two different nonnegative daily series. The suspect pair was May and June in 58 trials, July and August in 61. In each pair the shared month boundary supplies a first-week prefix sum that appears at no other boundary in 2013. Changing that prefix can shift counts between the two months while preserving the weekly windows. Asking for an independent exact reread of just the earlier suspect month selected the original daily series in all 119 cases.
+
+Continue the preceding replays. For each suspect, six other months determine a candidate daily series. The coordinator checks it against the other monthly totals and rejects negative daily counts. The source series supplies the injected fixture, the independent reread and the grading oracle.
+
+```python
+months = tuple(range(1, 13))
+basis = {suspect: next(tree for tree in valid if suspect not in tree)
+         for suspect in months}
+counts = Counter()
+ambiguous_months = Counter()
+for (kind, airport, carrier), truth in daily.items():
+    weekly = [sum(truth[i:i+7]) for i in range(359)]
+    offsets = [0]*365
+    for i in range(7, 365):
+        offsets[i] = offsets[i-7] + weekly[i-6] - weekly[i-7]
+    exact = {m: sum(truth[bounds[m-1]:bounds[m]]) for m in months}
+    correction = {m: sum(offsets[bounds[m-1]:bounds[m]]) for m in months}
+    for wrong in months:
+        observed = {**exact, wrong: exact[wrong] + 1}
+        adjusted = {m: observed[m] - correction[m] for m in months}
+        candidates = {}
+        for suspect in months:
+            prefix = prefixes(basis[suspect], weekly[0], adjusted)
+            prefix[7] = weekly[0]
+            predicted = {}
+            for m in months:
+                a, b = bounds[m-1:m+1]
+                predicted[m] = (b//7-a//7)*weekly[0] + prefix[b%7] - prefix[a%7] + correction[m]
+            if [m for m in months if predicted[m] != observed[m]] != [suspect]:
+                continue
+            series = [offsets[i] + prefix[i%7+1] - prefix[i%7] for i in range(365)]
+            if min(series) >= 0:
+                candidates[suspect] = series
+        assert candidates[wrong] == truth
+        counts[kind, len(candidates)] += 1
+        if len(candidates) > 1:
+            ambiguous_months[tuple(sorted(candidates))] += 1
+            # Compare one suspect with an independent, exact reread.
+            probe = min(candidates)
+            actual = exact[probe]
+            matches = [s for s in candidates.values() if sum(s[bounds[probe-1]:bounds[probe]]) == actual]
+            assert matches == [truth]
+print(counts, ambiguous_months)
+assert counts == {("missing", 1): 420, ("scheduled", 1): 301, ("scheduled", 2): 119}
+assert ambiguous_months == {(5, 6): 58, (7, 8): 61}
+```
