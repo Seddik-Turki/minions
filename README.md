@@ -87,6 +87,8 @@ Hosted workers use the provider's free allowance. Local workers use your hardwar
 
 After setup, run `free-sidekick triage build.log` from your project to diagnose a failed CI job. The command shares that log with an eligible worker and prints a diagnosis, a quote checked against the cited log line, the suggested next check, and which model served it. The worker interprets the evidence. Use `--local` to keep the log on your machine. Run it from a checkout with `node /path/to/minions/bin/free-sidekick.mjs triage build.log` from the directory containing your log.
 
+For a Python requirements change, [compare two pip dry-run reports](https://github.com/Seddik-Turki/minions/tree/master/demo/pip-plan-review) to see which packages changed version or became explicitly requested.
+
 For a Go CI job where several packages fail to build, the [Go test report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/go-test-failures) connects each package failure to the build ID and compiler output lines in the original JSONL report.
 
 To list actionable failing assertions and their physical line numbers before involving a model, use the [local TAP report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/tap-failures).

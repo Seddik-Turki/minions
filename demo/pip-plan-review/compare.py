@@ -1,0 +1,44 @@
+"""Compare the package selections in two pip install --report v1 files."""
+import argparse
+import json
+import re
+from pathlib import Path
+
+
+def selections(path):
+    with path.open(encoding="utf-8-sig") as stream:
+        report = json.load(stream)
+    if not isinstance(report, dict) or report.get("version") != "1" or not isinstance(report.get("install"), list):
+        raise ValueError("Expected a pip installation report with version 1 and an install list")
+    packages = {}
+    for index, item in enumerate(report["install"]):
+        metadata = item.get("metadata") if isinstance(item, dict) else None
+        name = metadata.get("name") if isinstance(metadata, dict) else None
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", name):
+            raise ValueError(f"Invalid distribution name in install[{index}]")
+        key = re.sub(r"[-_.]+", "-", name).lower()
+        version = metadata.get("version")
+        extras = item.get("requested_extras", [])
+        if (key in packages or not isinstance(version, str) or not version.strip()
+                or any(type(item.get(field)) is not bool for field in ("requested", "is_direct", "is_yanked"))
+                or not isinstance(extras, list) or not all(isinstance(extra, str) for extra in extras)):
+            raise ValueError(f"Duplicate or malformed selection in install[{index}]")
+        packages[key] = {"version": version, "requested": item["requested"], "directURL": item["is_direct"],
+                         "yanked": item["is_yanked"], "requestedExtras": sorted(set(extras))}
+    return packages
+
+
+def compare(before, after):
+    return [{"name": name, "before": before.get(name), "after": after.get(name)}
+            for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("after", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(compare(selections(args.before), selections(args.after)), indent=2))
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"{error}\n")
