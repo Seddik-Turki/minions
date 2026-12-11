@@ -92980,3 +92980,46 @@ assert distribution == {(0,0):16694, (0,2):10259, (0,4):19, (2,2):497}
 assert early_changes == 21588
 print(sorted(distribution.items()))
 ```
+
+#### Can a chart reviewer infer the answer unit from the reference label?
+
+Across all 32,719 ChartQA rows, 26,205 reference labels consist of one signed or unsigned ASCII integer or decimal under the grammar below. **Zero** of those scalar labels carry a percent sign, including 3,162 whose question mentions a percentage using the cue below. For human test row 6 (zero-based), the question explicitly asks “What percent” and the reference string is `62`. A worker returning `62%` would fail exact string comparison. That mismatch alone gives no evidence of a magnitude error. Conversely, stripping a percent sign from every worker answer could hide a genuine unit error, such as labeling a difference in percentage points as relative percent change.
+
+| Split | Scalar without question cue | Scalar with question cue | Other label strings |
+| --- | ---: | ---: | ---: |
+| Training | 20,172 | 2,675 | 5,452 |
+| Validation | 1,212 | 231 | 477 |
+| Test | 1,659 | 256 | 585 |
+
+When grading a worker, retain its original reply for exact scoring. For a unit-sensitive task, request the displayed magnitude and unit separately and check the requested operation against the question and chart. The cue counts wording only. A question can mention a percentage and ask for a count, and a chart axis can supply a unit omitted from the question. The remaining label strings include one training label containing a percent sign outside this scalar grammar.
+
+```python
+from collections import Counter
+from urllib.request import urlopen
+import json, re
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset")
+number = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\s*(%)?")
+cue = re.compile(r"%|\bpercent(?:age)?s?\b|\bper\s+cent\b", re.I)
+for split in ("train", "val", "test"):
+    tally = Counter()
+    percent_labels = 0
+    for source in ("human", "augmented"):
+        with urlopen(f"{root}/{split}/{split}_{source}.json", timeout=60) as response:
+            rows = json.load(response)
+        for i, row in enumerate(rows):
+            percent_labels += "%" in row["label"]
+            match = number.fullmatch(row["label"].strip())
+            if match is None:
+                tally["other"] += 1
+                continue
+            cell = (bool(cue.search(row["query"])), bool(match.group(1)))
+            tally[cell] += 1
+            if (split, source, i) == ("test", "human", 6):
+                assert cell == (True, False) and row["label"] == "62"
+    expected = {"train": (20172,2675,5452,1), "val": (1212,231,477,0), "test": (1659,256,585,0)}
+    assert tally[False, True] == tally[True, True] == 0
+    assert (tally[False, False], tally[True, False], tally["other"], percent_labels) == expected[split]
+    print(split, expected[split])
+```
