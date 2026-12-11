@@ -97318,3 +97318,72 @@ answer = data["run"]["answer"].splitlines()
 assert answer[0] == "```json" and answer[-1] == "```"
 assert json.loads("\n".join(answer[1:-1])) == dict(team=team, may=may, june=june, increase=june-may)
 ```
+
+### When does choosing the highest chart value answer a different question?
+
+Search all 2,500 ChartQA test questions for the comparative phrases in the replay below. Six human-written questions and zero augmented questions matched. Five ask for the largest increase; the sixth (human row 1047) asks for a sum of two maxima in a chart about sales growth. This wording filter gives a reproducible sample and can miss paraphrases.
+
+| Human row (zero-based) | Comparison checked from the source table | Greatest gain | Highest ending value among the same candidates |
+| ---: | --- | --- | --- |
+| 395 | Jamaica, adjacent calendar years with both values present | 2005 | 2005 |
+| 429 | Countries from 1975 to 1980 | Taiwan | Taiwan |
+| 639 | Annual change in ease-of-doing-business score | 2015 | 2018 |
+| 717 | Annual change in average wages | 2009 | 2019 |
+| 1177 | Devices from 2011 to 2014, percentage-point change | Tablets | Laptop |
+
+Ranking the changes reproduced all five reference answers. Ranking only the ending values returned three different answers. On row 1177, tablets rose from 5% to 40% (+35 points), smartphones from 29% to 63% (+34), and laptops from 39% to 70% (+31). An answer citing only the laptop's 70% misses the comparison. For a worker handoff, ask for both dated values for each candidate and compute the differences locally when the source table is available. For row 639, both absolute and relative growth select 2015. These five comparisons test the choice of calculation; they do not measure model accuracy.
+
+Replay with Python 3.10+ and network access to the pinned ChartQA revision. The annual comparisons use chronological year keys so descending storage order and missing years cannot silently reverse a subtraction or bridge a gap.
+
+```python
+import csv, hashlib, io, json, re
+from decimal import Decimal
+from urllib.request import urlopen
+
+base = "https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/"
+pattern = r"(largest|greatest|biggest|highest|most|maximum).{0,25}(increase|growth|rise)|(?:increas|grew|ris[ei]).{0,25}(most|greatest|maximum)"
+def read(name):
+    with urlopen(base + name, timeout=30) as response:
+        return response.read()
+def table(row):
+    name = row["imgname"].removesuffix(".png") + ".csv"
+    return list(csv.reader(io.StringIO(read("tables/" + name).decode("utf-8-sig"))))
+def number(s):
+    return Decimal(s.rstrip("%"))
+for kind, pin in [("human","5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+                  ("augmented","9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1")]:
+    raw = read("test_" + kind + ".json")
+    assert hashlib.sha256(raw).hexdigest() == pin
+    rows = json.loads(raw)
+    hits = [i for i,r in enumerate(rows) if re.search(pattern,r["query"],re.I)]
+    assert len(rows) == 1250 and hits == ([395,429,639,717,1047,1177] if kind == "human" else [])
+    for i in hits:
+        if i == 1047:  # asks for a sum of maxima on a growth chart
+            continue
+        header,*body = table(rows[i])
+        if i == 429:
+            pairs = [(r[0],number(r[header.index("1975")]),number(r[header.index("1980")])) for r in body if r[0] != "nan"]
+        elif i == 1177:
+            years = {r[0]: r[1:] for r in body}
+            pairs = [(name,number(a),number(b)) for name,a,b in zip(header[1:],years["2011"],years["2014"],strict=True)]
+        else:
+            if i == 395:
+                jamaica = next(r for r in body if r[0] == "Jamaica")
+                series = dict(zip(header[1:],jamaica[1:],strict=True))
+            else:
+                series = dict(body)
+            pairs = [(y,number(series[str(int(y)-1)]),number(v)) for y,v in series.items()
+                     if v != "nan" and series.get(str(int(y)-1),"nan") != "nan"]
+        def winner(score):
+            best = max(map(score,pairs))
+            names = [key for key,a,b in pairs if score((key,a,b)) == best]
+            assert len(names) == 1
+            return names[0]
+        gain = winner(lambda p: p[2]-p[1])
+        final = winner(lambda p: p[2])
+        assert gain == rows[i]["label"]
+        assert final == {395:"2005",429:"Taiwan",639:"2018",717:"2019",1177:"Laptop"}[i]
+        if i == 639:
+            assert winner(lambda p: (p[2]-p[1])/p[1]) == gain
+        print(i,gain,final)
+```
