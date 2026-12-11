@@ -7,17 +7,18 @@ import sys
 from types import CodeType
 
 
-def find_code(path, qualname):
+def find_code(path, qualname, first_line=None):
     root = compile(path.read_bytes(), str(path), "exec", dont_inherit=True, optimize=0)
     pending = [root]
     matches = []
     while pending:
         code = pending.pop()
-        if code.co_qualname == qualname:
+        if code.co_qualname == qualname and (first_line is None or code.co_firstlineno == first_line):
             matches.append(code)
         pending.extend(item for item in code.co_consts if isinstance(item, CodeType))
     if len(matches) != 1:
-        raise ValueError(f"{path}: expected one code object named {qualname!r}, found {len(matches)}")
+        where = "" if first_line is None else f" starting on line {first_line}"
+        raise ValueError(f"{path}: expected one code object named {qualname!r}{where}, found {len(matches)}")
     return matches[0]
 
 
@@ -41,14 +42,19 @@ def main():
     parser.add_argument("qualname", help="exact qualified name, e.g. Class.method or <module>")
     parser.add_argument("line", type=int, help="one-based old source line")
     parser.add_argument("--offset", type=int, help="old instruction byte offset, including cache slots")
+    parser.add_argument("--old-first-line", type=int, help="select the old frame by co_firstlineno")
+    parser.add_argument("--new-first-line", type=int, help="select the new frame by co_firstlineno")
     args = parser.parse_args()
     if sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 12):
         parser.error("requires CPython 3.12")
     if args.line < 1 or (args.offset is not None and args.offset < 0):
         parser.error("line must be positive and offset nonnegative")
+    if any(n is not None and n < 1 for n in (args.old_first_line, args.new_first_line)):
+        parser.error("frame definition lines must be positive")
     try:
-        result = relocate(find_code(args.before, args.qualname), find_code(args.after, args.qualname),
-                          args.line, args.offset)
+        before = find_code(args.before, args.qualname, args.old_first_line)
+        after = find_code(args.after, args.qualname, args.new_first_line)
+        result = relocate(before, after, args.line, args.offset)
     except (OSError, SyntaxError, ValueError, RecursionError, OverflowError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))

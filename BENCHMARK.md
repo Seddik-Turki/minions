@@ -86728,3 +86728,32 @@ assert len(paths) == 66 and counts == {"eligible": 955, "ambiguous name": 14,
     "changed instructions": 173, "tested": 513, "unique": 513}
 assert example == ("pip/_internal/__init__.py", "main", 11, [10])
 ```
+
+#### Can a reviewer distinguish repeated frame names within one source revision?
+
+The 14 ambiguous file/name groups above contain 33 code objects in each pip release. Within each group, the combination of qualified name and `co_firstlineno` selects exactly one object for all 66 selections. For example, `user_agent.<locals>.<lambda>` in `pip/_internal/network/session.py` occurs at lines 143 and 149 in both wheels. The start line identifies an object within one revision. A caller still needs evidence linking the selected objects across revisions.
+
+Use `--old-first-line N` and `--new-first-line M` with the source traceback locator when these coordinates are known. The positional line argument still specifies the old traceback location. Each optional selector applies to its own file. Two lambdas on the same source line remain ambiguous, and the locator rejects that selection.
+
+Continue the preceding pip wheel replay to verify each selection through the locator:
+
+```python
+import tempfile
+find_code = runpy.run_path("bench/relocate-python-line.py")["find_code"]
+selected = Counter()
+with tempfile.TemporaryDirectory() as directory:
+    source = Path(directory) / "module.py"
+    for path in paths:
+        left, right = collect(old[path], path), collect(new[path], path)
+        repeated = [name for name in left.keys() & right.keys() if max(len(left[name]), len(right[name])) > 1]
+        for side, groups, raw in (("old", left, old[path]), ("new", right, new[path])):
+            if repeated:
+                source.write_bytes(raw)
+            for name in repeated:
+                for obj in groups[name]:
+                    found = find_code(source, name, obj.co_firstlineno)
+                    assert found.co_code == obj.co_code and found.co_firstlineno == obj.co_firstlineno
+                    selected[side] += 1
+assert selected == {"old": 33, "new": 33}
+print(selected)
+```
