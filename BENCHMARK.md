@@ -92336,3 +92336,59 @@ assert results[4,2] == (1644,2507) and sum(counts.values()) == 2500
 From the repository root, run `python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 4 --max-lost-questions 1` to construct the assignments. Send each numbered dispatch separately, even when two payloads have identical questions. Join answers by paper and question ID, retaining the image association when a question spans several images. The guarantee assumes at most one dispatch loses its reply.
 
 For a chart with n questions, k packets of capacity C have kC slots. At most k times min(C,L) questions can be sent only once if losing any packet may leave at most L unanswered. Every other question needs two slots. The planner picks the smallest k satisfying both slot bounds and requires at least two packets whenever n exceeds L. It places single-copy entries first, then adjacent pairs of copies, cycling through the packets. This distributes single-copy entries evenly and places each repeated entry in two different dispatches. Construction is linear in the assignments emitted.
+
+#### Does the one-reply guarantee survive a whole worker outage on QASPER?
+
+The pinned test annotations give 253 image-dependent questions, including 52 that require multiple distinct figures. Score a question as incomplete if even one required paper-local figure has no surviving reply. With at most four question entries per single-image packet, drop each dispatch in turn and reconstruct all 322 required (paper, question, figure) associations from the survivors. Then distribute the same dispatches round-robin in output order across four workers and drop *all* replies from one worker at a time.
+
+| Allowed incomplete questions after one lost reply | Dispatches | Question entries | Incomplete after one lost reply | Incomplete after losing workers 1, 2, 3, 4 respectively |
+| ---: | ---: | ---: | --- | --- |
+| 0 | 578 | 644 | 0 for every reply | 0, 0, 0, 0 |
+| 1 | 317 | 327 | 1 for every reply | 78, 79, 79, 79 |
+| 2 | 293 | 322 | 1 for 264 replies, 2 for 29 | 82, 80, 81, 78 |
+
+For this roster and ordering, the zero-loss plan's replication also covers any single worker outage on two, four or eight round-robin workers. Check the actual placement before relying on that result. With the one-question allowance, losing a four-worker slot can leave 79 questions unfinished even though losing an individual dispatch leaves exactly one. The counts assume every surviving question–figure entry is answered correctly. They measure evidence coverage without inference calls.
+
+Run from the repository root with the pinned QASPER archive as the first argument.
+
+```python
+import hashlib, json, runpy, sys, tarfile
+from pathlib import Path
+from collections import Counter
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as src:
+    papers = json.load(src.extractfile("qasper-test-v0.3.json"))
+rows, required = [], set()
+marker = "FLOAT SELECTED: "
+for paper_id, paper in papers.items():
+    files = {item["caption"]: item["file"] for item in paper["figures_and_tables"]}
+    for q in paper["qas"]:
+        images = list(dict.fromkeys(files[e[len(marker):]] for ann in q["answers"]
+            if not ann["answer"]["unanswerable"] for e in ann["answer"]["evidence"] if e.startswith(marker)))
+        if images:
+            rows.append([paper_id, q["question_id"], images])
+            required.update((paper_id,q["question_id"],f) for f in images)
+plan = runpy.run_path("bench/plan-shared-images.py")["single_loss_plan"]
+for loss in (0,1,2):
+    packets = plan(rows, 4, loss)
+    parts = [{(p["paper"], q, p["images"][0]) for q,slots in p["questions"]} for p in packets]
+    assert set.union(*parts) == required
+    losses = []
+    for i in range(len(parts)):
+        missing = required - set.union(*(part for j,part in enumerate(parts) if j != i))
+        losses.append(len({(paper,q) for paper,q,f in missing}))
+    print(loss, len(parts), sum(map(len, parts)), sorted(Counter(losses).items()))
+    assert max(losses) <= loss
+    assert (len(parts), sum(map(len, parts))) == [(578,644), (317,327), (293,322)][loss]
+    for workers in (2,4,8):
+        missed = []
+        for offline in range(workers):
+            surviving = set.union(*(part for j,part in enumerate(parts) if j % workers != offline))
+            missed.append(len({(paper,q) for paper,q,f in required-surviving}))
+        print(workers, missed)
+        if workers == 4:
+            assert missed == [[0,0,0,0], [78,79,79,79], [82,80,81,78]][loss]
+print("roster", len(rows), len(required), sum(len(images)>1 for _,_,images in rows))
+```
