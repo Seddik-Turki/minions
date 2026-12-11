@@ -90835,3 +90835,53 @@ for target_days in (1, 7, 14, 21, 28):
 The grouped CSV checker can now produce these monthly decisions directly. Run `python bench/check-csv-joint-rate.py flights.csv --at-most arr_delay 15 --percent 90 --group-by origin --group-by month --group-by day --min-passing-groups 7`. In `groupTargets`, each airport-month reports its confirmed and maximum possible passing days. An unresolved target includes the minimum number of favorable or unfavorable row outcomes that could settle it. Supply a complete group roster with `--expected-groups` if an entire day might be absent from the CSV. A known empty day contributes zero passing days.
 
 Add `--group-target-plan` to identify the groups behind each minimum. For JFK in October, the pass plan needs one confirmed flight within the cutoff on October 16 and one on October 21. The failure plan needs just one confirmed miss on October 16. A coordinator can therefore ask about October 16 first: a miss settles the month, while a favorable answer leaves one more favorable outcome needed on October 21. The two plans describe alternative outcomes. Rows count distinct previously unresolved records in the named group. Ties are broken by the group key in lexical order.
+
+#### Does switching between days after a mixed reply reduce the number of flight checks?
+
+For LGA in August, a coordinator allowed to change days after each reply needs an average of **8.04 checks** to settle the seven-day monthly target. The best fixed order that finishes each day before starting another needs **8.54**. Either policy can still need all 19 checks. At JFK in October and LGA in March, allowing switches gave no improvement over the best fixed order.
+
+| Airport-month | Unknown flights in unresolved days | Best fixed order, mean checks | Adaptive, mean checks | Worst case for both |
+| --- | ---: | ---: | ---: | ---: |
+| JFK October | 2 | 1.50 | 1.50 | 2 |
+| LGA March | 21 | 5.67 | 5.67 | 21 |
+| LGA August | 19 | 8.54 | 8.04 | 19 |
+
+The unresolved days and thresholds come from the flight records. For this workload comparison each missing outcome is modeled as a separate fair binary draw. These averages are exact under that assumption. The records do not establish an outcome probability. Each check costs one, switching days is free, and the coordinator stops once the month is decided. The fixed-order baseline tries every day ordering. The adaptive replay tries every unresolved day at every state, then takes the cheaper continuation after each answer. Equal expected costs favor the smaller worst-case count.
+
+Continue from the preceding monthly replay's `months` mapping.
+
+```python
+from functools import lru_cache
+from fractions import Fraction
+from itertools import permutations
+
+@lru_cache(None)
+def reply_cost(days, needed, adaptive):
+    if needed <= 0 or needed > len(days):
+        return Fraction(0), 0
+    choices = []
+    for i in range(len(days) if adaptive else 1):
+        yes, no = days[i]
+        rest = days[:i] + days[i+1:]
+        good = (rest, needed - 1) if yes == 1 else (
+            days[:i] + ((yes - 1, no),) + days[i+1:], needed)
+        bad = (rest, needed) if no == 1 else (
+            days[:i] + ((yes, no - 1),) + days[i+1:], needed)
+        avg1, worst1 = reply_cost(*good, adaptive)
+        avg2, worst2 = reply_cost(*bad, adaptive)
+        choices.append((1 + (avg1 + avg2) / 2, 1 + max(worst1, worst2)))
+    return min(choices)
+
+for key in (("JFK", 10), ("LGA", 3), ("LGA", 8)):
+    days = tuple((p, f) for p, f in months[key] if min(p, f) > 0)
+    needed = 7 - sum(p <= 0 for p, f in months[key])
+    optimal = reply_cost(days, needed, True)
+    fixed = min(reply_cost(order, needed, False) for order in permutations(days))
+    total = sum(p + f - 1 for p, f in days)
+    print(key, total, str(optimal[0]), str(fixed[0]), optimal[1], fixed[1])
+    assert (total, *optimal, fixed[0], fixed[1]) == {
+        ("JFK", 10): (2, Fraction(3, 2), 2, Fraction(3, 2), 2),
+        ("LGA", 3): (21, Fraction(2973787, 524288), 21, Fraction(2973787, 524288), 21),
+        ("LGA", 8): (19, Fraction(526977, 65536), 19, Fraction(69933, 8192), 19),
+    }[key]
+```
