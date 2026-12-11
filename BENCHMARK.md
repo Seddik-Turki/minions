@@ -96194,6 +96194,44 @@ assert (counts["conflicts"], counts["screened"], counts["unique_cell"],
         counts["matches_a_label"], counts["matches_first"]) == (74, 33, 18, 17, 8)
 ```
 
+#### How often is an entity key enough to reopen a human-test chart row?
+
+Across the 625 tables referenced by the pinned ChartQA human-test annotations, an exact first-column lookup identifies **3,777 of 3,782 nonempty data records** with the expected column count. The five ambiguous records belong to two tables. In `6122.csv`, the entity `Good` occurs twice with different values (75 and 475). In `83600580007593.csv`, three records use the literal key `nan`. A worker citing only the table and entity leaves the coordinator unable to select the intended record in those cases. Request a row position or the relevant image evidence. Unique keys identify records even when individual series values are missing.
+
+Run with the directory containing the 625 human-test CSVs from revision `044eabfc306abfe9340c5741f0093aefc5973d06` as the first argument. The digest pins the sorted filenames and original bytes. Keys are scoped to a table and compared literally.
+
+```python
+import csv, hashlib, io, sys
+from pathlib import Path
+from collections import Counter
+root = Path(sys.argv[1])
+totals = Counter()
+manifest = hashlib.sha256()
+for path in sorted(root.glob("*.csv")):
+    raw = path.read_bytes()
+    manifest.update((path.name + " " + hashlib.sha256(raw).hexdigest() + "\n").encode())
+    records = (r for r in csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True) if r)
+    header = next(records)
+    rows = list(records)
+    keys = Counter(r[0] for r in rows)
+    totals["tables"] += 1
+    totals["rows"] += len(rows)
+    totals["repeated_key_tables"] += any(n > 1 for n in keys.values())
+    totals["duplicate_keys"] += sum(n > 1 for n in keys.values())
+    for r in rows:
+        if keys[r[0]] > 1:
+            totals["ambiguous_rows"] += 1
+        elif len(r) != len(header) or len(header) < 2:
+            totals["bad_width"] += 1
+        else:
+            totals["readable"] += 1
+    if any(n > 1 for n in keys.values()):
+        print(path.name, [(k,n) for k,n in keys.items() if n > 1][:2])
+print(totals, manifest.hexdigest())
+assert manifest.hexdigest() == "254042efff5aedade2d2cbe6c73f85bf7ff279fbce3d7bd1358f266d894d8c0c"
+assert [totals[k] for k in ("tables","rows","readable","ambiguous_rows","bad_width")] == [625,3782,3777,5,0]
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
