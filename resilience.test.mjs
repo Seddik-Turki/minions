@@ -399,10 +399,10 @@ test('the OpenCode worker runs standalone in a folder with only the authorized i
   await mkdir(fakeDir, {recursive: true});
   const report = path.join(fakeDir, 'report.json');
   // Fake CLI: records what it was given, then emits OpenCode-style JSON events.
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {readdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 const args=process.argv.slice(2);
 const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
-writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: process.env.HOME, dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
+writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: realpathSync(process.cwd()), home: process.env.HOME, resolvedHome: realpathSync(process.env.HOME), dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
 const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2,cache:{read:12,write:0}}}});
 if(args.at(-1).includes('fail after step')) {e({type:'tool_use',part:{tool:'grep',state:{status:'error'}}});e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
@@ -425,7 +425,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.ok(seen.inputs.includes('project data'));
   assert.deepEqual(result.sourceLines,[{file:'build.log',line:2,text:'ERROR E42 disk full'}]);
   assert.equal(seen.inheritedKey, false);
-  assert.equal(seen.home, path.join(path.dirname(seen.cwd), 'profile'));
+  assert.equal(seen.resolvedHome, path.join(path.dirname(seen.cwd), 'profile'));
   assert.equal(seen.dataHome, seen.home);
   assert.equal((await import('node:fs')).existsSync(seen.home), false);
   assert.equal(seen.cfg.permission.bash, 'deny');
