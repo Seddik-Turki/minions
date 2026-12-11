@@ -86258,3 +86258,38 @@ print(sorted(results.items()))
 assert results == {("redirected", False): 6, ("redirected", True): 29,
                    ("unresolved", False): 334, ("unresolved", True): 8}
 ```
+
+#### How much bundled source can workers review once across two npm releases?
+
+A coordinator preparing content-only review assignments for npm 11.0.0 and 11.1.0 starts with 418 bundled installations. Grouping by raw manifest bytes gives 196 candidate assignments. Comparing each candidate's owned files by relative path, archive mode and complete bytes confirms that all 196 groups can share one source review on these releases. Of the 186 repeated groups, 13 span different installation paths and account for 62 installation occurrences. The remaining ten groups occur just once.
+
+Sending each installation's uncompressed owned files separately would send 18,529,894 source bytes. Sending one verified copy per group would send 8,851,277, saving 9,678,617 bytes before transport framing. The coordinator still reads both archives to verify equality. A one-byte edit to a bundled JavaScript file in the control below leaves the manifest identical, so the manifest digest alone cannot authorize reuse. Path-sensitive findings and reviews of resolved dependencies need their own checks.
+
+Run the [owned-file inventory replay](#how-much-bundled-code-needs-another-review-when-npm-updates) with both pinned archives in release order, then continue in the same Python session:
+
+```python
+from collections import defaultdict
+
+groups = defaultdict(list)
+for inv in (old, new):
+    for root, (_, files) in sorted(inv.items()):
+        groups[files["package.json"][1]].append((root, files))
+
+repeated = [rows for rows in groups.values() if len(rows) > 1]
+cross_path = [rows for rows in repeated if len({root for root, _ in rows}) > 1]
+assert all(files == rows[0][1] for rows in repeated for _, files in rows)
+assert (len(groups), len(repeated), sum(map(len, repeated))) == (196, 186, 408)
+assert (len(cross_path), sum(map(len, cross_path))) == (13, 62)
+def review_bytes(files):
+    return sum(len(body) for _, body in files.values())
+before = sum(review_bytes(files) for rows in groups.values() for _, files in rows)
+after = sum(review_bytes(rows[0][1]) for rows in groups.values())
+print(before, after)
+
+# Control: an implementation-only edit keeps the manifest key.
+source = new["package/node_modules/minipass-flush/node_modules/minipass"][1]
+mode, body = source["index.js"]
+edited = {**source, "index.js": (mode, body + b"\n")}
+assert edited["package.json"] == source["package.json"] and edited != source
+assert (before, after) == (18529894, 8851277)
+```
