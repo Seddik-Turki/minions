@@ -101134,3 +101134,37 @@ for truth in daily.values():
         trials += 1
 assert trials == 910
 ```
+
+## Does the same two-day check work in leap years?
+
+A coordinator issuing monthly assignments needs to know whether February has 28 or 29 days. With all consecutive seven-day totals trusted, **January 3â€“4** supplies the single extra total needed to correct one wrong monthly or extra reply in a common year. In a leap year, request **January 2â€“5 inclusive** instead. Reusing the common-year check in a leap year loses the guarantee. Other date ranges with the same unordered boundary residues work equally well. Count boundaries from the start of January 1 as zero, regardless of the weekday.
+
+We checked every year from 2000 through 2399. The 303 common years and 97 leap years produced two distinct month graphs. For each graph, only one of the 21 distinct residue pairs repaired every weak cut. The test below checks all 63 nontrivial cuts up to exchanging sides. At least three replies must cross every cut so deleting any two suspect replies still leaves a connected graph. With only two crossing replies, shifting the prefixes on one side changes at most those two reports, allowing competing explanations for one wrong reply given sufficiently large daily counts. This is a calendar calculation over exact totals, independent of the observed flights.
+
+```python
+from calendar import monthrange
+from collections import Counter
+from itertools import accumulate, combinations
+
+def month_graph(year):
+    ends = [0, *accumulate(monthrange(year, month)[1] for month in range(1, 13))]
+    return tuple((a % 7, b % 7) for a, b in zip(ends, ends[1:]))
+
+# Each cut is counted once by keeping vertex 0 outside the selected set.
+cuts = [{v for v in range(1, 7) if mask & (1 << (v-1))} for mask in range(1, 64)]
+pairs = list(combinations(range(7), 2))
+def crosses(edge, cut):
+    a, b = edge
+    return (a in cut) != (b in cut)
+
+patterns = Counter(month_graph(year) for year in range(2000, 2400))
+for graph, years in patterns.items():
+    deficits = [(cut, 3 - sum(crosses(e, cut) for e in graph)) for cut in cuts]
+    deficits = [(cut, need) for cut, need in deficits if need > 0]
+    assert deficits
+    choices = [e for e in pairs if all(need == 1 and crosses(e, cut) for cut, need in deficits)]
+    assert choices == ([(1, 5)] if graph == month_graph(2000) else [(2, 4)])
+    print(years, choices)
+
+assert patterns == {month_graph(2000): 97, month_graph(2001): 303}
+```
