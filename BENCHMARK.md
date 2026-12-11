@@ -90137,3 +90137,81 @@ for total_cap in (32768,49152,65536):
         print(total_cap, reserve, len(selected), result["worstOutageBytes"], max(loads),
               sum(n > total_cap for n in loads))
 ```
+
+#### Can prior release size predict how many source-review backups an upgrade needs?
+
+Replay 26 adjacent upgrades across 27 digest-pinned pip wheels. For each `pip/*.py` source (including subdirectories), a prior review is reusable only for the same path and exact raw content digest. Assign primaries by path hash across eight workers. The coordinator chooses backups from the immediately preceding wheel before inspecting the target. Every target path with new or changed bytes needs a fresh review under this rule, including with all workers available.
+
+Compare three reserves for new review traffic: zero, half the total cap, and the previous upgrade's fresh bytes clipped to the total cap. Start the history rule at zero. Give the backup planner the remaining cap. Score each target by withdrawing each of the eight workers separately. A release passes only when all eight single-outage queues fit. Slot counts below sum the number of copies selected at each upgrade; they do not measure peak storage or incremental copy traffic.
+
+| Total cap | Upgrades where new bodies alone exceed cap | Releases passing, zero / half / prior reserve (of 26) | Backup slots across upgrades, zero / half / prior |
+| --- | ---: | ---: | ---: |
+| 1 MiB | 22 | 0 / 0 / 3 | 0 / 333 / 9,112 |
+| 2 MiB | 8 | 8 / 8 / 14 | 0 / 0 / 3,291 |
+| 4 MiB | 2 | 23 / 23 / 23 | 0 / 0 / 796 |
+
+At 2 MiB the prior-size rule raised the number of individual outages that fit from 103 to 129 of 208. The bitmap decoder independently reconstructed the resend byte count for all 208 history-based queues. Eight upgrades could never fit a 2 MiB cap under this review policy, even with a backup for every reusable review. At 4 MiB the history rule selected 796 copies without changing the count of successful outages (191). This is a replay of one package's release history. It charges missing source body bytes only; announcements, review results and setup are additional.
+
+Run from the repository root with the pinned wheels in the temporary study directory:
+
+```python
+import hashlib, os, runpy
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-review-backups.py")["plan"]
+bitmap = runpy.run_path("bench/review-cache-bitmap.py")
+inventories = []
+for filename, pin in sorted(pins.items(), key=lambda item: tuple(map(int, item[0].split("-")[1].split(".")))):
+    wheel = Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / filename
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    entries = {}
+    with ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            if name.startswith("pip/") and name.endswith(".py"):
+                body = archive.read(name)
+                key = name + "@" + hashlib.sha256(body).hexdigest()
+                worker = hashlib.sha256(name.encode()).digest()[0] % 8
+                entries[key] = [key, worker, len(body)]
+    inventories.append(entries)
+assert len(inventories) == 27
+for mib in (1, 2, 4):
+    cap = mib * 1024**2
+    stats = Counter()
+    previous_fresh = 0
+    for upgrade, (old, new) in enumerate(zip(inventories, inventories[1:]), 1):
+        shared = [new[k] for k in old.keys() & new.keys()]
+        fresh = sum(new[k][2] for k in new.keys() - old.keys())
+        stats["unavoidable"] += fresh > cap
+        for label, reserve in (("zero", 0), ("half", cap//2), ("previous", min(previous_fresh, cap))):
+            chosen = plan(list(old.values()), 8, max_outage_bytes=cap-reserve)["copies"]
+            backed = {k for k, _, _ in chosen}
+            loads = [fresh] * 8
+            for key, worker, size in shared:
+                if key not in backed:
+                    loads[worker] += size
+            stats[label+"Slots"] += len(chosen)
+            stats[label+"Pass"] += max(loads) <= cap
+            stats[label+"Outages"] += sum(n <= cap for n in loads)
+            if mib == 2 and label == "previous":
+                def digest(k):
+                    return hashlib.sha256(k.encode()).hexdigest()
+                roster = [digest(k) for k in old]
+                target = {digest(k): v[2] for k, v in new.items()}
+                held = [set() for _ in range(8)]
+                for key, worker, size in old.values():
+                    held[worker].add(digest(key))
+                    if key in backed:
+                        held[(worker+1)%8].add(digest(key))
+                packets = [bitmap["encode"](roster, "pip-source/v1", sorted(h)) for h in held]
+                for i in range(8):
+                    queue = bitmap["missing"](roster, "pip-source/v1", list(target), packets[:i]+packets[i+1:])
+                    assert sum(target[k] for k in queue) == loads[i]
+        previous_fresh = fresh
+    print(mib, dict(stats))
+    assert (stats["unavoidable"], stats["previousPass"], stats["previousOutages"], stats["previousSlots"]) == {
+        1: (22, 3, 24, 9112), 2: (8, 14, 129, 3291), 4: (2, 23, 191, 796)
+    }[mib]
+```
