@@ -439,6 +439,31 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  arena:{
+    checkedAt:'2026-12-12',
+    model:'coding-router-preview',
+    findings:[
+      {claim:'Arena offers an authenticated OpenAI-compatible API and a models endpoint. Its coding router reports arena-router as the model and hides the underlying model identity.',
+        source:'https://platform.arena.ai/docs/api'},
+      {claim:'Router promotional funds can cover router calls. Direct model calls require paid funds or promotional funds valid for all models. The API documents funding refusals when eligible funds run out.',
+        source:'https://platform.arena.ai/docs/errors'},
+      {claim:'Arena documents host setup for Codex, Claude Code and OpenCode.',
+        source:'https://platform.arena.ai/docs/quickstart'}
+    ],
+    unknown:['Promotional eligibility and remaining funds for this workspace','A provider-enforced way to restrict this key to promotional funds','Tool-backed Minions worker verification'],
+    caution:'A model listing does not establish that a request will be covered by a grant.'
+  },
+  openai:{
+    checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Eligible ChatGPT Pro and Business subscribers can claim promotional API credits for a linked API organization. Purchased credits can fund requests after the promotional balance runs out.',
+        source:'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions'},
+      {claim:'Some API organizations qualify for complimentary tokens on eligible traffic shared with OpenAI. Eligibility, enrollment and exclusions apply.',
+        source:'https://help.openai.com/en/articles/10306912-sharing-feedback-evals-and-api-data-with-openai'}
+    ],
+    unknown:['Eligibility, applicable models and expiry for this organization','Whether the intended worker traffic qualifies','A provider-enforced promotional-only spending limit'],
+    caution:'Check credit grants in the linked API organization. ChatGPT access alone does not establish an API grant.'
+  },
   zenmux:{
     checkedAt:'2026-11-28',
     model:'z-ai/glm-4.6v-flash-free',
