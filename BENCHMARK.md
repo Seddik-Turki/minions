@@ -85779,3 +85779,48 @@ for version, pin in pins.items():
                 assert second["dependency"] == dep and second["manifest"] == queue[dep]
         print(version, base, sorted(shared))
 ```
+
+#### Does a final manifest citation identify the two-hop chain that reached it?
+
+A worker assigned to review a particular dependency chain can return the correct final manifest through the wrong intermediate installation. Enumerating regular and optional declarations from the 209 bundled requesters in each pinned npm archive yields the following counts. The outer npm package is excluded. A chain is an ordered pair of declared dependency keys followed from a specific requesting manifest.
+
+| npm release | Two-hop chains | Distinct requester and final path pairs | Pairs with multiple intermediate paths | Chains in those ambiguous pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 11.0.0 | 832 | 690 | 99 | 241 |
+| 11.1.0 | 831 | 690 | 98 | 239 |
+
+For example, starting at `pacote`, both `@npmcli/package-json → glob` and `cacache → glob` satisfy the same `--expect-target-manifest` check for the top-level `glob/package.json`. Both are valid ways to reach the file. To grade a worker asked specifically for the `cacache` chain, compare its first dependency and intermediate manifest as well. An assignment asking only for the final file can reuse the same file review across these two routes.
+
+Run from the repository root with the archive pins and `NPM_ARCHIVES` setting above:
+
+```python
+from collections import Counter, defaultdict
+from pathlib import Path
+import os, runpy
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+for version, pin in pins.items():
+    archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    manifests = locator["load_manifests"](archive, pin)
+    edges = {path: {name: locator["lookup"](manifests, path, name, True)["manifest"]
+                    for name in sorted(set(m.get("dependencies", {})) | set(m.get("optionalDependencies", {})))}
+             for path, m in manifests.items() if path != "package/package.json"}
+    groups = defaultdict(list)
+    for start, first in edges.items():
+        for a, middle in first.items():
+            for b, end in edges[middle].items():
+                groups[start, end].append((a, b, middle))
+    histogram = Counter(map(len, groups.values()))
+    shared = {k:v for k,v in groups.items() if len(v)>1}
+    print(version,histogram,sum(map(len,groups.values())),len(shared))
+    assert len(groups) == 690 and all(len({p[2] for p in v}) == len(v) for v in shared.values())
+    assert (sum(map(len, groups.values())), len(shared)) == {"11.0.0": (832, 99), "11.1.0": (831, 98)}[version]
+    key = ("package/node_modules/pacote/package.json", "package/node_modules/glob/package.json")
+    assert {p[:2] for p in shared[key]} == {("@npmcli/package-json", "glob"), ("cacache", "glob")}
+    import json, subprocess, sys
+    for first, second, middle in shared[key]:
+        cmd = [sys.executable, "bench/locate-npm-dependency.py", str(archive), key[0], first,
+               "--follow", second, "--expect-target-manifest", key[1]]
+        a, b = json.loads(subprocess.check_output(cmd))
+        assert a["manifest"] == b["requester"] == middle and b["manifest"] == key[1]
+    print(key, shared[key])
+```
