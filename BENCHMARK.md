@@ -83201,3 +83201,56 @@ print(stats)
 assert stats == {"stable": [202, 572, 61], "round-robin": [33, 479, 48],
                  "prefer cached": [202, 456, 50]}
 ```
+
+#### Do equal file counts balance the bytes workers must review?
+
+Across 26 pip upgrades, 3,557 added or changed Python files needed a fresh content review after reusing all 202 previously reviewed path-and-digest pairs. Sorting those fresh paths alphabetically and distributing them round-robin among eight workers keeps their file counts within one. The busiest worker by source bytes still reads more than under largest-file-first assignment in every upgrade.
+
+Summing each upgrade’s largest worker load gives 10,036,193 bytes for round-robin and 6,298,177 for largest-file-first, a 37.2% reduction in that measure. Both assign exactly the same total source bytes. Each upgrade’s largest file and its total bytes divided by eight (rounded up) give two lower bounds on its peak load. Taking the larger bound each time gives a sum of 6,290,200 bytes. The byte-aware schedule reaches the bound on five upgrades and finishes only 7,977 bytes above the summed bound. A worker handling one large generated file may still do less reasoning than one handling a small complex file. This replay measures uncompressed source bytes, with no inference or timing measurements.
+
+Replay from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+reviewed = set()
+previous = {}
+rows = []
+for release, (name, pin) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        current = {}
+        fresh = []
+        for info in archive.infolist():
+            path = info.filename
+            if path.startswith("pip/") and path.endswith(".py"):
+                digest = hashlib.sha256(archive.read(info)).digest()
+                current[path] = digest
+                if previous.get(path) != digest and (path, digest) not in reviewed:
+                    fresh.append((path, info.file_size))
+    reviewed.update(current.items())
+    previous = current
+    if not release:
+        continue
+    by_count = [0] * 8
+    by_size = [0] * 8
+    for i, (_, size) in enumerate(sorted(fresh)):
+        by_count[i % 8] += size
+    for _, size in sorted(fresh, key=lambda item: (-item[1], item[0])):
+        worker = min(range(8), key=lambda i: (by_size[i], i))
+        by_size[worker] += size
+    assert sum(by_count) == sum(by_size)
+    bound = max((sum(by_size) + 7) // 8, max((size for _, size in fresh), default=0))
+    rows.append((len(fresh), max(by_count), max(by_size), bound))
+print(tuple(map(sum, zip(*rows))))
+print(sum(b < a for _, a, b, _ in rows), sum(b == bound for _, _, b, bound in rows))
+assert tuple(map(sum, zip(*rows))) == (3557, 10036193, 6298177, 6290200)
+assert all(bound <= b < a for _, a, b, bound in rows)
+assert sum(b == bound for _, _, b, bound in rows) == 5
+```
