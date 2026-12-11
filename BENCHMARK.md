@@ -91267,3 +91267,31 @@ for policy in ("figure order", "first question", "widest question"):
         "widest question": (195, 257, 4),
     }[policy]
 ```
+
+Use `python bench/plan-shared-images.py roster.json --max-images 3` to export these assignments. Each input row is `[paperID,questionID,[filename,...]]` with filenames in source order. Each packet carries the paper ID, an ordered list of filenames, and question IDs paired with zero-based indices into that packet's list. A coordinator joins results by paper and question. Repeated filenames within a question collapse to one attachment. Filenames are references to assets the caller supplies.
+
+Continue from the whole-question sharing replay to verify the CLI against the annotated assignments:
+
+```python
+import subprocess, sys, tempfile
+from collections import defaultdict
+rows = [[pid, qid, list(dict.fromkeys(item["file"] for item in papers[pid]["figures_and_tables"]
+                                      if item["file"] in required))]
+        for (pid, qid), required in tickets.items()]
+with tempfile.TemporaryDirectory() as tmp:
+    roster = Path(tmp) / "roster.json"
+    roster.write_text(json.dumps(rows), encoding="utf-8")
+    packets = json.loads(subprocess.check_output([sys.executable, "bench/plan-shared-images.py", str(roster)]))
+seen = set()
+decoded = defaultdict(set)
+for packet in packets:
+    paper, images = packet["paper"], packet["images"]
+    assert 1 <= len(images) <= 3
+    for name in images:
+        assert (paper, name) not in seen
+        seen.add((paper, name))
+    for question, indices in packet["questions"]:
+        decoded[paper, question].update(images[i] for i in indices)
+assert decoded == tickets
+assert (len(packets), len(seen), sum(len(p["questions"]) for p in packets)) == (195, 289, 257)
+```
