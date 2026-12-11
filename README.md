@@ -87,6 +87,10 @@ After setup, run `free-sidekick triage build.log` from your project to diagnose 
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
 
+### Explain why a dependency is in a bundle
+
+Give a worker the importing source locations and asset records from a Webpack build, then ask for a short PR comment. The [bundle-review walkthrough](https://github.com/Seddik-Turki/minions/tree/master/demo/bundle-review) includes a worker bundle and a multiple-entrypoint build where changing one import leaves two other inclusion reasons.
+
 ### Use Docker Model Runner as a local worker
 
 Enable host TCP access in Docker Model Runner and make a tool-capable model available. From your project, list the model IDs, then connect the one you want:
