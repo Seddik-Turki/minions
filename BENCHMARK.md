@@ -93680,3 +93680,42 @@ for k in (1, 10, 25, 50, 100):
           round(expected_charts / total, 2), round(expected_questions / total, 2))
 assert sum(widths[:23]) == 99 and sum(widths[:24]) == 103
 ```
+
+#### How many random checks would expose a mistake both chart reviewers made?
+
+Suppose both workers give the same wrong answer on 25 distinct rows of the 2,500-question ChartQA test roster. A coordinator checking **281 uniformly sampled questions without replacement** has at least a 95% chance of encountering one of those rows, wherever the errors sit. Checking 280 falls below the threshold. The 281 questions would require opening 266.23 distinct charts on average if the coordinator reuses images. Detection assumes the reviewer can recognize a wrong answer when inspecting it.
+
+Choosing charts uniformly and checking every question on each chart gives a different workload. If the 25 errors occupy 25 different charts, the minimum is 170 charts, or 281.64 question checks on average. If the errors are concentrated on five five-question charts, the minimum rises to 680 charts, or 1,126.57 question checks on average. Both placements fit the actual roster. The latter is the worst placement for uniform chart sampling because no chart holds more than five questions. A host with a question budget can sample question IDs first and group the selected rows by image afterward. These thresholds assume a fixed set of 25 errors before sampling; they do not estimate the workers' error rate.
+
+Continue the preceding pinned-roster replay. For a population of size N with B affected items, the exact probability of missing every affected item in d draws is C(N−d,B) / C(N,B). Both sampling units use the same 95% threshold.
+
+```python
+from math import comb
+from fractions import Fraction
+
+def first_sample(population, affected):
+    def reaches_target(draws):
+        return 20 * comb(population - draws, affected) <= comb(population, affected)
+    lo, hi = 0, population
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if reaches_target(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    assert reaches_target(lo) and (lo == 0 or not reaches_target(lo - 1))
+    return lo
+
+k = 25
+least = next(i for i in range(1, k+1) if sum(widths[:i]) >= k)
+for bad_charts in (least, k):
+    draws = first_sample(len(widths), bad_charts)
+    expected_rows = Fraction(draws * n, len(widths))
+    print("charts", bad_charts, draws, round(float(expected_rows), 2))
+draws = first_sample(n, k)
+expected_images = sum(count * (1 - Fraction(comb(n-draws, w), comb(n, w)))
+                      for w, count in histogram.items())
+print("rows", k, draws, round(float(expected_images), 2))
+assert first_sample(n, 25) == 281
+assert (first_sample(len(widths), least), first_sample(len(widths), 25)) == (680, 170)
+```
