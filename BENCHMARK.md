@@ -92222,6 +92222,8 @@ for mode, wanted in expected.items():
 
 #### Does the daily free-provider catalog show a fallback for a large chart request?
 
+For a worker reading a chart and listening to its recorded commentary in the same request, pass both `--input-modality image` and `--input-modality audio`. The model must advertise every requested input type. At 32,768 prompt and 4,096 completion tokens, the pinned snapshot yields two model IDs with possible capacity: Muse Ember via Google or Meta, and Nemotron Nano Omni via Nvidia. None of these three upstream listings discloses all the limits needed to confirm that budget. The catalog describes model input types; a live mixed-input request would be needed to verify a specific upstream.
+
 Run `python bench/check-provider-capacity.py CATALOG.json --input-modality image --prompt-tokens 32768 --completion-tokens 4096` on a saved catalog. Add `--offline Nvidia` to exclude that upstream, or repeat the option to simulate multiple outages. The output lists providers per model. The `possible` list includes the `documented` providers and providers whose published limits leave room for the task but lack one or more limits. Empty lists expose models with no remaining candidate. This check reads the snapshot offline.
 
 For the December 11 snapshot on master at `82d605fa`, filter OpenRouter listings to models advertising image input. Check three separate token limits for each provider endpoint: total context, maximum prompt and maximum completion. A possible fit passes all disclosed limits. A fully documented fit also publishes all three limits. Then remove each exact provider label in turn and count the minimum number of distinct surviving model IDs. The unit changes from endpoint pairs before the outage to model IDs after it.

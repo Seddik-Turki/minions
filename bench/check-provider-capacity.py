@@ -7,6 +7,7 @@ from pathlib import Path
 def check(catalog, modality, prompt, completion, offline):
     if min(prompt, completion) < 0:
         raise ValueError("Token requirements must be nonnegative")
+    required_inputs = {modality} if isinstance(modality, str) else set(modality)
     models = catalog["openRouterFreeEndpoints"]
     reported = {host for model in models for host in model["providers"]}
     unknown = offline - reported
@@ -19,7 +20,7 @@ def check(catalog, modality, prompt, completion, offline):
         name = model["model"]
         if name in result:
             raise ValueError(f"Repeated model: {name}")
-        if modality not in model["inputModalities"]:
+        if not required_inputs.issubset(model["inputModalities"]):
             continue
         active = set(model["providers"]) - offline
         observed, possible, documented = set(), set(), set()
@@ -46,7 +47,8 @@ def check(catalog, modality, prompt, completion, offline):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
-    parser.add_argument("--input-modality", required=True)
+    parser.add_argument("--input-modality", required=True, action="append", metavar="TYPE",
+                        help="required model input type; repeat for each type in the same task")
     parser.add_argument("--prompt-tokens", type=int, required=True)
     parser.add_argument("--completion-tokens", type=int, required=True)
     parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER")
