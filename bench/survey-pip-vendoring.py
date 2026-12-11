@@ -2793,15 +2793,15 @@ if __name__ == "__main__":
     parser.add_argument("--require-one-citation", action="store_true",
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
-                        help="for --python-source-line or --python-source-span, cap compact UTF-8 JSON including its final LF")
+                        help="for a source line, source span or --read-notice, cap compact UTF-8 JSON including its final LF")
     parser.add_argument("--fit-span", action="store_true",
                         help="with a capped single-line span, return the longest fitting prefix; resume at its end")
     args = parser.parse_args()
     if args.fit_span and (args.max_reply_bytes is None or not args.python_source_span):
         parser.error("--fit-span needs --python-source-span and --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.python_source_line or args.python_source_span):
-            parser.error("--max-reply-bytes needs a nonnegative limit and a source line or span")
+        if args.max_reply_bytes < 0 or not (args.python_source_line or args.python_source_span or args.read_notice):
+            parser.error("--max-reply-bytes needs a nonnegative limit and a source line, source span or notice read")
     if (args.previous_line is not None or args.following_line is not None) and not args.match_source_line:
         parser.error("--previous-line and --following-line require --match-source-line")
     if args.at_file_end and not args.match_source_line:
@@ -3073,7 +3073,8 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         if len(body) > args.max_reply_bytes:
-            parser.exit(1, f"Source reply requires {len(body)} bytes (limit {args.max_reply_bytes})\n")
+            kind = "Notice" if args.read_notice else "Source"
+            parser.exit(1, f"{kind} reply requires {len(body)} bytes (limit {args.max_reply_bytes})\n")
         sys.stdout.buffer.write(body)
     elif args.compact_examples:
         sys.stdout.buffer.write(compact_doctest_packet(result))
