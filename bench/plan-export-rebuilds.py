@@ -33,10 +33,24 @@ def load_manifest(path):
     return first, daily, (fields, data["headerSha256"])
 
 
-def compare(old, new, width):
+def load_cached_starts(path):
+    values = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(values, list):
+        raise ValueError("Expected a JSON array of cached start dates")
+    starts = {date.fromisoformat(value).toordinal() for value in values}
+    if len(starts) != len(values):
+        raise ValueError("Repeated cached start date")
+    return starts
+
+
+def compare(old, new, width, cached_starts=None):
     if width < 1:
         raise ValueError("Window must be positive")
     old_start, old_days, old_schema = old
+    if cached_starts is not None and any(
+        not old_start <= start <= old_start + len(old_days) - width for start in cached_starts
+    ):
+        raise ValueError("Cached start outside old complete windows")
     new_start, new_days, new_schema = new
     rebuild = []
     reused = 0
@@ -47,7 +61,7 @@ def compare(old, new, width):
             last_changed = i
         start = i-width+1
         if start >= 0:
-            if start <= last_changed:
+            if start <= last_changed or (cached_starts is not None and new_start+start not in cached_starts):
                 rebuild.append(date.fromordinal(new_start+start).isoformat())
             else:
                 reused += 1
@@ -59,9 +73,11 @@ def main():
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path)
     parser.add_argument("--window", required=True, type=int)
+    parser.add_argument("--cached-starts", type=Path, help="JSON list of available old export start dates")
     args = parser.parse_args()
     try:
-        result = compare(load_manifest(args.old), load_manifest(args.new), args.window)
+        cached = load_cached_starts(args.cached_starts) if args.cached_starts else None
+        result = compare(load_manifest(args.old), load_manifest(args.new), args.window, cached)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         parser.exit(1, f"Invalid input: {exc}\n")
     print(json.dumps(result, separators=(",", ":")))
