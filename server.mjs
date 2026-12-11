@@ -170,7 +170,7 @@ async function respond(msg){
     case 'tools/list':{
       if(lean){
         const roster=await modelRoster({compact:true});
-        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions worker delegation. For local-only requests, set onlyRoute to local. A worker on a free route reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions delegates to free workers. Set onlyRoute to local for local-only requests. Workers read files, logs and screenshots and cite evidence. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
       } else {
         const snapshot=await catalog();
         const detailed=await modelRoster({},snapshot);
