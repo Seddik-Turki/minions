@@ -312,6 +312,32 @@ def python_source_span(directory, version, member, start, end):
             "text": "\n".join(excerpt)}
 
 
+def fitted_span_body(span, limit):
+    row, start = span["start"].split(":")
+    if row != span["end"].split(":")[0]:
+        raise ValueError("--fit-span requires a single-line source span")
+    body = compact_json_line(span)
+    if len(body) <= limit or not span["text"]:
+        return body
+    text = span["text"]
+    start = int(start)
+
+    def prefix(size):
+        value = text[:size]
+        end = start + len(value.encode("utf-8"))
+        return compact_json_line({**span, "end": f"{row}:{end}", "text": value})
+
+    # Both escaped text length and the end column's digit count are nondecreasing.
+    low, high = 1, min(len(text), limit + 1)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(prefix(middle)) <= limit:
+            low = middle
+        else:
+            high = middle - 1
+    return prefix(low)  # The caller rejects an oversized first character.
+
+
 def main_guard_lines(directory, version, member):
     _, tree, lines = parsed_python_member(directory, version, member)
     matches = []
@@ -2745,7 +2771,11 @@ if __name__ == "__main__":
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="for --python-source-line or --python-source-span, cap compact UTF-8 JSON including its final LF")
+    parser.add_argument("--fit-span", action="store_true",
+                        help="with a capped single-line span, return the longest fitting prefix; resume at its end")
     args = parser.parse_args()
+    if args.fit_span and (args.max_reply_bytes is None or not args.python_source_span):
+        parser.error("--fit-span needs --python-source-span and --max-reply-bytes")
     if args.max_reply_bytes is not None:
         if args.max_reply_bytes < 0 or not (args.python_source_line or args.python_source_span):
             parser.error("--max-reply-bytes needs a nonnegative limit and a source line or span")
@@ -3006,7 +3036,10 @@ if __name__ == "__main__":
     elif args.python_path_delta or args.apply_python_path_delta or args.changed_python_bitmap:
         sys.stdout.buffer.write(compact_json_line(result))
     elif args.max_reply_bytes is not None:
-        body = compact_json_line(result)
+        try:
+            body = fitted_span_body(result, args.max_reply_bytes) if args.fit_span else compact_json_line(result)
+        except ValueError as error:
+            parser.error(str(error))
         if len(body) > args.max_reply_bytes:
             parser.exit(1, f"Source reply requires {len(body)} bytes (limit {args.max_reply_bytes})\n")
         sys.stdout.buffer.write(body)

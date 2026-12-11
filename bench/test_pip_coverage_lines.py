@@ -25,6 +25,18 @@ class CoverageLinesTest(unittest.TestCase):
             self.assertEqual(matches("  x", at_file_end=True), [3])
             self.assertEqual(matches("", at_file_end=True), [])
 
+    def test_fitted_span_uses_largest_whole_character_that_fits(self):
+        text = 'a"\\\t' + chr(0x1f600) + 'b' * 15
+        span = {"version": "1", "member": "m.py", "start": "3:8",
+                "end": f"3:{8+len(text.encode())}", "text": text}
+        bodies = [survey["compact_json_line"]({**span, "end": f"3:{8+len(text[:i].encode())}",
+                                               "text": text[:i]}) for i in range(1, len(text)+1)]
+        for limit in range(len(bodies[-1])+2):
+            expected = max((b for b in bodies if len(b) <= limit), key=len, default=bodies[0])
+            self.assertEqual(survey["fitted_span_body"](span, limit), expected)
+        with self.assertRaisesRegex(ValueError, "single-line"):
+            survey["fitted_span_body"]({**span, "end": "4:0"}, 4096)
+
     def test_source_span_uses_utf8_boundaries_and_exclusive_end(self):
         from unittest.mock import patch
 

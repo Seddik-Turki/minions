@@ -82813,3 +82813,5 @@ for wheel, digest in survey["PUBLISHED"].items():
 print(counts, example)
 assert counts == {"blocked": 133, "character packets": 323, "peak packets per line": 3}
 ```
+
+To retrieve a long line in bounded pieces, add `--fit-span --max-reply-bytes 4096` to a single-line `--python-source-span` request. For example, request pip 22.0 member `pip/_vendor/pygments/unistring.py` from `74:0` to `74:10457`. Use each returned exclusive `end` as the next `start` and keep the requested end fixed. Three CLI replies reconstruct that line. A nonempty span must advance by at least one complete Unicode character or the command exits 1 with empty stdout.
