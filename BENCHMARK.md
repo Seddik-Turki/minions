@@ -55155,6 +55155,73 @@ for field, counts in enumerate(expected):
         assert (("numpy/__init__.pyi", "flatiter", "__array__"), 4, 4) in witnesses
 ```
 
+#### Which matching overloads need a second look at their imports?
+
+Of 1,684 pairs with identical parsed arguments and return annotations, two referenced a name whose direct module-level `from` import changed between NumPy 2.1.3 and 2.2.3.
+
+| Overload group | Local name | Evidence to reopen |
+|---|---|---|
+| `generic.astype` in `numpy/__init__.pyi` | `_CopyMode` | The old stub declares a local enum at line 3508. The new stub imports the name from `numpy._globals` at line 509. |
+| `trapezoid` in `numpy/lib/_function_base_impl.pyi` | `bool_` | The imported source name changes from `numpy.bool` to `numpy.bool_`. |
+
+When the review concerns a type's meaning, a worker can return the declaration and the two import sites together. A changed import is a lead for inspection. Aliases can still denote the same type. The other 1,682 pairs agree under this narrow screen, which skips conditional and wildcard imports, string annotations, local shadowing and changes inside imported modules. Run with the two pinned archives in release order.
+
+```python
+import ast, sys, tarfile
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+def inventory(path, pin):
+    assert sha256(Path(path).read_bytes()).hexdigest() == pin
+    rows = {}
+    with tarfile.open(path, "r:gz") as archive:
+        for entry in archive:
+            file = entry.name.partition("/")[2]
+            if not (entry.isfile() and file.startswith("numpy/") and file.endswith(".pyi")
+                    and "tests" not in file.split("/")):
+                continue
+            tree = ast.parse(archive.extractfile(entry).read(), filename=file)
+            imports = defaultdict(set)
+            for node in tree.body:
+                if isinstance(node, ast.ImportFrom):
+                    for item in node.names:
+                        if item.name != "*":
+                            imports[item.asname or item.name].add(
+                                ("." * node.level + (node.module or ""), item.name))
+            def visit(body, scope):
+                for node in body:
+                    if isinstance(node, ast.ClassDef):
+                        visit(node.body, (*scope, node.name))
+                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                            isinstance(d, ast.Name) and d.id == "overload" for d in node.decorator_list):
+                        pieces = [node.args] + ([node.returns] if node.returns else [])
+                        key = (file, *scope, node.name, tuple(map(ast.dump, pieces)))
+                        names = {n.id for piece in pieces for n in ast.walk(piece) if isinstance(n, ast.Name)}
+                        rows.setdefault(key, []).append({n: imports[n] for n in names if n in imports})
+            visit(tree.body, ())
+    return rows
+
+left = inventory(sys.argv[1], "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761")
+right = inventory(sys.argv[2], "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+total = affected = 0
+changes = Counter()
+for key in sorted(left.keys() & right.keys()):
+    for old in left[key]:
+        for new in right[key]:
+            total += 1
+            affected += old != new
+            for name in old.keys() | new.keys():
+                if old.get(name) != new.get(name):
+                    changes[name, tuple(sorted(old.get(name, ()))), tuple(sorted(new.get(name, ())))] += 1
+print(total, affected, changes.most_common(5))
+assert (total, affected) == (1684, 2)
+assert changes == {
+    ("_CopyMode", (), (("numpy._globals", "_CopyMode"),)): 1,
+    ("bool_", (("numpy", "bool"),), (("numpy", "bool_"),)): 1,
+}
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
