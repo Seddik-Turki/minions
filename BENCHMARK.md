@@ -88815,3 +88815,64 @@ for cap in (0, 16384, 65536, 146031, 146032):
 assert completed_counts == [111,134,162,182,183]
 assert (requests, traffic) == (1487,22712422)
 ```
+
+#### Which two research questions should share a worker packet?
+
+In the pinned QASPER test split, select the first three nonblank body positions per question using the survey's paper-local BM25 ranking. A packet can carry up to two questions from one paper. Give each question its own ordered list of passage references, and send each referenced position's text once per packet. The host can choose pairs using the retrieval results available before any worker answers.
+
+Across 1,451 questions, sending the retrieved passage bodies separately costs 2,822,195 UTF-8 bytes. Pairing adjacent questions in archive order saves 277,250 bytes. Pairing for the largest overlap in passage bytes saves **487,160 bytes (17.3%)**, improving on adjacent pairing in 187 papers. Both pairing policies use 828 packets. They preserve each question’s retrieval results, including their order. The calculation counts passage text only. Packet identifiers, reference lists, question text, prompt framing and model responses carry additional costs. The study measures neither answer quality nor billed tokens.
+
+Each paper has at most ten questions here. For an odd question count, add an empty partner for the one singleton. Enumerate possible partners for the first remaining question and memoize the best total overlap on the remaining pool. Positions distinguish two occurrences of identical wording. Run from the repository root:
+
+```python
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+import hashlib, json, os, runpy, tarfile
+
+path = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(path) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+survey = runpy.run_path("bench/survey-qasper.py")
+totals = Counter()
+for paper in papers.values():
+    rows = [s for section in paper["full_text"] for s in section["paragraphs"] if s.strip()]
+    terms = [Counter(survey["tokens"](s)) for s in rows]
+    freq = Counter(w for t in terms for w in t)
+    lengths = [sum(t.values()) for t in terms]
+    sizes = [len(s.encode("utf-8")) for s in rows]
+    ranked = [survey["rank_paragraphs"](q, terms, freq, lengths, "bm25")[:3] for q in paper["qas"]]
+    n = len(ranked)
+    # An empty dummy question takes the singleton slot in odd-sized papers.
+    sets = [set(ids) for ids in ranked] + ([set()] if n % 2 else [])
+    def overlap(i, j):
+        return sum(sizes[k] for k in sets[i] & sets[j])
+    @lru_cache(None)
+    def match(pool):
+        if not pool:
+            return 0, ()
+        i, *rest = pool
+        options = []
+        for j in rest:
+            saved, pairs = match(tuple(k for k in rest if k != j))
+            options.append((saved + overlap(i,j), ((i,j),) + pairs))
+        return max(options)
+    optimal, pairs = match(tuple(range(len(sets))))
+    adjacent = sum(overlap(i,i+1) for i in range(0,len(sets),2))
+    independent = sum(sizes[k] for ids in ranked for k in ids)
+    assert sorted(i for pair in pairs for i in pair) == list(range(len(sets)))
+    dispatched = sum(sum(sizes[k] for k in sets[i] | sets[j]) for i,j in pairs)
+    for i,j in pairs:
+        table = sorted(sets[i] | sets[j])
+        for q in (i,j):
+            if q < n:
+                refs = [table.index(k) for k in ranked[q]]
+                assert [table[ref] for ref in refs] == ranked[q]
+    assert dispatched + optimal == independent and optimal >= adjacent
+    totals.update(questions=n, packets=len(pairs), independent=independent,
+                  adjacentSaved=adjacent, optimalSaved=optimal, improvedPapers=int(optimal>adjacent))
+print(dict(totals))
+assert totals == dict(questions=1451, packets=828, independent=2822195,
+                      adjacentSaved=277250, optimalSaved=487160, improvedPapers=187)
+```
