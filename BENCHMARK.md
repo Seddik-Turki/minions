@@ -86054,3 +86054,61 @@ for depth in range(3):
         break
     queue |= {source for (source, name), hop in before.items() if hop["manifest"] in queue}
 ```
+
+#### Can adding an identical nested dependency invalidate an old citation?
+
+Starting from the 209 bundled installations in npm 11.1.0, simulate one change at a time. If an installed package resolves a declared dependency from an ancestor and that dependency declares no regular or optional dependencies of its own, copy its manifest to the nearest vacant installation slot immediately under the requester. Each trial adds one manifest path and leaves every existing manifest untouched. These are synthetic edits to the pinned manifest map.
+
+Of 173 distinct insertions, **149 changed at least one existing requester's two-hop path report**. Across those trials 366 requester reports changed, with a maximum of ten for one insertion. The remaining 24 insertions changed direct lookups but no existing two-hop report. A dispatcher that follows only the old incoming edges of the newly added path finds no old requesters: that path never appeared as a resolved target.
+
+To recover the affected queue, index the vacant candidate paths visited before each dependency's old winning manifest. An insertion redirects exactly the old lookups that passed over its location. Since the inserted and formerly resolved manifests are both leaves, a changed first hop cannot create a second hop through that leaf. A two-hop citation changes when the redirected lookup is its second hop. Taking the old direct dependents of those redirected lookup owners predicted the exact affected requester set in all 173 trials. The leaf condition matters; new outgoing dependencies require additional checks.
+
+Set `NPM_ARCHIVES` to the pinned tarball directory and run from the repository root:
+
+```python
+from collections import Counter, defaultdict
+from pathlib import Path, PurePosixPath
+import os, runpy
+
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+archive = Path(os.environ["NPM_ARCHIVES"]) / "minions-npm-11.1.0.tgz"
+pin = "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+base = locator["load_manifests"](archive, pin)
+def graph(manifests):
+    return {p: {d: locator["lookup"](manifests, p, d, True)["manifest"]
+                for d in sorted(set(m.get("dependencies", {})) | set(m.get("optionalDependencies", {})))}
+            for p, m in manifests.items() if p != "package/package.json"}
+
+def paths(edges, p):
+    return {(a,b): (m,t) for a,m in edges[p].items() for b,t in edges[m].items()}
+
+original = graph(base)
+edits = {}
+searchers = defaultdict(set)
+for p, outgoing in original.items():
+    for name, target in outgoing.items():
+        for parent in PurePosixPath(p).parents:
+            if parent.name == "node_modules":
+                continue
+            candidate = str(parent / "node_modules" / name / "package.json")
+            if candidate == target:
+                break
+            searchers[candidate].add(p)
+        nested = str(PurePosixPath(p).parent / "node_modules" / name / "package.json")
+        if nested not in base and not original[target]:
+            edits[nested] = base[target]
+stats = Counter()
+for nested, manifest in edits.items():
+    revised = graph({**base, nested: manifest})
+    affected = {p for p in original if paths(original,p) != paths(revised,p)}
+    redirected = {p for p in original if original[p] != revised[p]}
+    assert redirected == searchers[nested]
+    predicted = {p for p in original if set(original[p].values()) & searchers[nested]}
+    assert affected == predicted
+    stats["edits"] += 1
+    stats["visible"] += bool(affected)
+    stats["assignments"] += len(affected)
+    stats["peak"] = max(stats["peak"], len(affected))
+print(stats)
+assert stats == {"edits": 173, "visible": 149, "assignments": 366, "peak": 10}
+```
