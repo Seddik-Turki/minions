@@ -97966,3 +97966,55 @@ fits, upper = reply_limits(500000)
 assert sorted(h for h, n in upper.items() if n >= 524288) == ["Google", "Meta"]
 assert all(n < 524288 for n in fits.values())
 ```
+
+### Can one worker read a QASPER paper once for all its questions?
+
+In the pinned test split, packaging the title, abstract and full section text with all question IDs and questions from that paper takes 2,119,346 input-body tokens across 416 requests. Repeating the paper for each of its 1,451 questions takes 7,151,135. Grouping removes 5,031,789 serialized input tokens (70.4%) on this corpus. The two arrangements give each question the same paper text. Answer quality, output length, provider caching and billed usage were unmeasured.
+
+| Context window | Papers fitting with 1,024 tokens reserved | Questions in those papers |
+|---:|---:|---:|
+| 4,096 | 74 | 237 |
+| 8,192 | 361 | 1,261 |
+| 16,384 | 414 | 1,449 |
+| 32,768 | 416 | 1,451 |
+
+The reserve is per request, shared by all its answers. The largest body is 29,693 tokens for paper `1810.13414`, which has just one question. Splitting the questions cannot make that paper fit a 16,384-token window. It needs a larger context or a narrower selection of passages. The table sizes text only. A coordinator must separately budget instructions, message framing, tool schemas and any figure attachments. A provider's tokenizer can give different counts.
+
+Run this Python block with the pinned QASPER test archive as the first argument and `js-tiktoken@1.0.21` available to Node. Each body uses compact JSON and one final LF.
+
+```python
+import hashlib, json, subprocess, sys, tarfile
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
+# Retain text evidence and questions; exclude gold answers and annotations.
+records = []
+for paper_id, paper in papers.items():
+    questions = [[q["question_id"],q["question"]] for q in paper["qas"]]
+    records.append([paper_id,paper["title"],paper["abstract"],paper["full_text"],questions])
+counter = r"""
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0,'utf8'));
+const sizes = [];
+for (const [id,title,abstract,sections,qs] of rows) {
+  const count = questions => enc.encode(JSON.stringify([id,title,abstract,sections,questions])+'\n').length;
+  sizes.push([id,qs.length,count(qs),qs.reduce((n,q)=>n+count([q]),0)]);
+}
+console.log(JSON.stringify(sizes));
+"""
+sizes = json.loads(subprocess.check_output(["node","-e",counter],
+                   input=json.dumps(records,ensure_ascii=False).encode("utf8")))
+print("papers, questions, grouped, separate", len(sizes), *(sum(r[i] for r in sizes) for i in (1,2,3)))
+print("largest",max(sizes,key=lambda r:r[2]))
+for window in (4096,8192,16384,32768):
+    fits = [r for r in sizes if r[2]+1024 <= window]
+    print(window,len(fits),sum(r[1] for r in fits))
+
+assert (len(sizes), *(sum(r[i] for r in sizes) for i in (1,2,3))) == (416,1451,2119346,7151135)
+assert [(sum(r[2]+1024 <= w for r in sizes), sum(r[1] for r in sizes if r[2]+1024 <= w))
+        for w in (4096,8192,16384,32768)] == [(74,237),(361,1261),(414,1449),(416,1451)]
+```
