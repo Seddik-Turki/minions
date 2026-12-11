@@ -91160,3 +91160,59 @@ assert len(tickets) == sum(len(batch) for _, batch, _ in components) == 253
 assert sum(map(len, tickets.values())) == 322
 assert sum(len(images) for _, _, images in components) == 289
 ```
+
+#### Can three-image packets cover every selected visual without sending any image twice?
+
+Yes on this archive. Within each paper, assign each selected filename to a single packet, then include each question ID in every packet containing evidence for it. The 289 images fit into **195 packets**. Workers return 257 question-level partial results: 249 questions appear in one packet each and four appear in two. The fifth question belonging to an oversized component in the preceding study still fits wholly within one of that component's packets.
+
+Two independent capacity bounds certify this result. A paper with (n) distinct images needs at least `ceil(n/3)` packets. Summed across the 188 papers this gives 195. A question citing (k) distinct images must appear at least `ceil(k/3)` times. Summed across the 253 questions this gives 257. The same partition attains both bounds. A coordinator can therefore avoid retransmitting any selected figure without asking extra questions beyond the four unavoidable splits. Across split packets it must collect the partial evidence by paper and question ID before making a final answer. This counts annotated evidence assignments; whether a model can answer correctly from separate views was not tested.
+
+Continue from the preceding replay's `tickets` mapping. The search places the first remaining image with every possible set of zero, one or two partners and minimizes packet count followed by question appearances. This exhaustive search is intended for the small paper-local rosters in this corpus.
+
+```python
+from collections import defaultdict
+from functools import lru_cache
+from itertools import combinations
+
+by_paper = defaultdict(dict)
+for (pid, qid), images in tickets.items():
+    by_paper[pid][qid] = images
+
+packet_count = fragments = lower_packets = lower_fragments = 0
+split = []
+for pid, questions in sorted(by_paper.items()):
+    roster = tuple(sorted(set.union(*questions.values())))
+    @lru_cache(None)
+    def pack(remaining):
+        if not remaining:
+            return 0, 0, ()
+        options = []
+        for width in range(1, min(3, len(remaining)) + 1):
+            for extra in combinations(remaining[1:], width - 1):
+                packet = (remaining[0],) + extra
+                body = set(packet)
+                count, cost, rest = pack(tuple(x for x in remaining if x not in body))
+                touched = sum(bool(body & required) for required in questions.values())
+                options.append((1 + count, touched + cost, (packet,) + rest))
+        return min(options)
+    count, cost, batches = pack(roster)
+    assert sorted(x for b in batches for x in b) == list(roster)
+    reconstructed = defaultdict(set)
+    for batch in batches:
+        assert 1 <= len(batch) <= 3
+        for qid, images in questions.items():
+            reconstructed[qid].update(images.intersection(batch))
+    assert reconstructed == questions
+    for qid, images in questions.items():
+        hits = sum(bool(images.intersection(batch)) for batch in batches)
+        if hits > 1:
+            split.append((pid, qid, hits))
+    packet_count += count
+    fragments += cost
+    lower_packets += (len(roster) + 2) // 3
+    lower_fragments += sum((len(images) + 2) // 3 for images in questions.values())
+    pack.cache_clear()
+print(packet_count, fragments, lower_packets, lower_fragments, split)
+assert (packet_count, lower_packets, fragments, lower_fragments) == (195, 195, 257, 257)
+assert len(split) == 4 and all(hits == 2 for _, _, hits in split)
+```
