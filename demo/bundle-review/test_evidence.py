@@ -19,6 +19,20 @@ class ModuleEvidenceTest(unittest.TestCase):
         self.assertEqual([row["asset"] for row in rows if "asset" in row], ["child.js"])
         self.assertIn("import reasons missing or filtered", [row.get("status") for row in rows])
 
+    def test_chunk_only_record_keeps_membership_separate_from_explicit_ids(self):
+        chunk = {"id": 2, "modules": [{"name": "target", "size": 10}]}
+        stats = {"chunks": [chunk], "assets": [{"name": "bundle.js", "size": 60, "chunks": [2]}]}
+        rows = evidence(stats, "stats.json", "target", True)
+        self.assertEqual(next(row["listedInChunk"] for row in rows if "module" in row), 2)
+        self.assertFalse(any("asset" in row for row in rows))
+        chunk["modules"][0]["chunks"] = [2]
+        rows = evidence(stats, "stats.json", "target", True)
+        self.assertEqual([row["asset"] for row in rows if "asset" in row], ["bundle.js"])
+        stats["modules"] = chunk["modules"]
+        rows = evidence(stats, "stats.json", "target", True)
+        self.assertEqual(sum("module" in row for row in rows), 1)
+        self.assertFalse(any("listedInChunk" in row for row in rows))
+
 
 if __name__ == "__main__":
     unittest.main()

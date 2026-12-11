@@ -37,6 +37,26 @@ def chunk_ids(value):
     return value
 
 
+def matching_modules(compilation, target):
+    def matches(module):
+        return module.get("name") == target and module.get("type", "module") == "module"
+
+    found = False
+    for module in descendants(compilation.get("modules", []), ("modules", "children")):
+        if matches(module):
+            found = True
+            yield module, {}
+    if found:
+        return
+
+    # Some stats presets list modules only inside chunks. Keep each occurrence scoped
+    # to its listing; unrelated chunk IDs in another compilation may be identical.
+    for chunk in objects(compilation.get("chunks", [])):
+        for module in descendants(chunk.get("modules", []), ("modules", "children")):
+            if matches(module):
+                yield module, {"listedInChunk": chunk.get("id")}
+
+
 def evidence(stats, source, target, local):
     if not isinstance(stats, dict):
         raise ValueError("expected a Webpack stats object")
@@ -45,12 +65,11 @@ def evidence(stats, source, target, local):
         assets = [item if isinstance(item, str) else item["name"] for item in entry["assets"]]
         records.append({"rootEntrypoint": name, "assets": assets})
     for compilation, path in compilations(stats):
-        scope = {"compilation": compilation.get("name") or "(root)"}
+        compilation_scope = {"compilation": compilation.get("name") or "(root)"}
         if local:
-            scope["compilationPath"] = path
-        for module in descendants(compilation.get("modules", []), ("modules", "children")):
-            if module.get("name") != target or module.get("type", "module") != "module":
-                continue
+            compilation_scope["compilationPath"] = path
+        for module, listing in matching_modules(compilation, target):
+            scope = {**compilation_scope, **listing}
             chunks = chunk_ids(module.get("chunks"))
             records.append({**scope, "module": target, "moduleStatBytes": module.get("size"), "chunks": chunks})
             joined = False
