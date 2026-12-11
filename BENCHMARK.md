@@ -83895,3 +83895,66 @@ assert len(groups["different JSON"]) == 18 and groups["same JSON"] == [23]
 assert groups["unparsed as standalone JSON"] == [1, 34, 37, 43] and duplicates == {23}
 assert len(old_pairs) == 5 and [j for j,(x,y) in enumerate(zip(old_pairs,new_pairs),1) if x!=y] == [1,2]
 ```
+
+#### How often does a worker encounter repeated JSON keys across the npm manuals?
+
+The generated npm 11.0.0 and 11.1.0 manuals contain 426 and 427 page-scope `pre` blocks. In each release, 108 blocks parse as a complete JSON value. Preserving the name-value pairs of every object while parsing flags two page/block locations per release, both block 23 on the two configuration pages. Each contains the five top-level `repository` entries. The scan found no nested repeats in these manuals. The remaining 318 and 319 blocks were outside the standalone JSON check; a result of zero repeated names says nothing about those blocks.
+
+For a review worker, the two locations can share one text inspection per release while retaining both page citations. A synthetic control below guards the recursive check: two equivalent spellings of a name inside the same nested object count as a repeat, while the same name used once in each of two sibling objects is valid.
+
+Continue the preceding replay with the two digest-verified tarballs in release order.
+
+```python
+from collections import Counter
+
+class Pairs(list):
+    pass
+
+def repeats(value, depth=0):
+    if isinstance(value, Pairs):
+        counts = Counter(k for k, _ in value)
+        yield from ((depth, k, n) for k, n in counts.items() if n > 1)
+        children = (child for _, child in value)
+    elif isinstance(value, list):
+        children = value
+    else:
+        return
+    for child in children:
+        yield from repeats(child, depth + 1)
+
+def reject_constant(name):
+    raise ValueError(name)
+
+def audit(path):
+    pages = blocks = parsed = 0
+    findings = {}
+    with tarfile.open(path) as archive:
+        for m in archive:
+            if not (m.isfile() and m.name.startswith("package/docs/output/") and m.name.endswith(".html")):
+                continue
+            pages += 1
+            reader = Blocks()
+            reader.feed(archive.extractfile(m).read().decode())
+            reader.close()
+            for i, text in enumerate(reader.texts, 1):
+                blocks += 1
+                try:
+                    value = json.loads(text, object_pairs_hook=Pairs, parse_constant=reject_constant)
+                except ValueError:
+                    continue
+                parsed += 1
+                hits = list(repeats(value))
+                if hits:
+                    findings[m.name, i] = hits
+    return (pages, blocks, parsed), findings
+
+locations = {(f"package/docs/output/configuring-npm/{name}.html", 23): [(0, "repository", 5)]
+             for name in ("package-json", "npm-json")}
+for path, expected in zip(sys.argv[1:3], [(84, 426, 108), (85, 427, 108)], strict=True):
+    counts, findings = audit(path)
+    print(counts, findings)
+    assert counts == expected and findings == locations
+nested = json.loads(r'[{"scope":{"x":1,"\u0078":2}}]', object_pairs_hook=Pairs)
+assert list(repeats(nested)) == [(2, "x", 2)]
+assert list(repeats(json.loads('[{"x":1},{"x":2}]', object_pairs_hook=Pairs))) == []
+```
