@@ -186,6 +186,29 @@ async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
   return {workspace, child};
 }
 
+test('terraform-changes preserves planned replacement order and omits raw plan data',()=>{
+  const secret='private-fixture-value';
+  const row=(actions,extra={})=>({mode:'managed',address:secret,change:{actions,before:{secret},after:{secret}},...extra});
+  const plan={format_version:'1.2',configuration:{},complete:false,errored:false,applyable:true,
+    resource_changes:[row(['create','delete']),row(['delete','create']),row(['delete'],{action_reason:'delete_because_no_resource_config'}),
+      row(['update'],{previous_address:'old.'+secret}),row(['no-op'],{previous_address:'moved.'+secret}),
+      row(['delete'],{mode:'data'})],resource_drift:[row(['delete'])],deferred_changes:[{reason:secret}]};
+  const run=(body,...args)=>spawnSync(process.execPath,[bin,'terraform-changes',...args],{input:JSON.stringify(body),encoding:'utf8'});
+  const result=run(plan);
+  assert.equal(result.status,0,result.stderr);
+  assert.ok(!result.stdout.includes(secret));
+  const report=JSON.parse(result.stdout);
+  assert.deepEqual(report.counts,{create:0,update:1,delete:1,replace:2,forget:0,createAndForget:0,read:0,unchanged:1,moved:2});
+  assert.equal(report.deferredChanges,1); assert.equal(report.complete,false);
+  assert.deepEqual(report.changes.map(c=>c.actions),plan.resource_changes.slice(0,5).map(r=>r.change.actions));
+  assert.equal(report.changes[2].reason,'delete_because_no_resource_config');
+  assert.equal(JSON.parse(run(plan,'--addresses').stdout).changes[3].previousAddress,'old.'+secret);
+  for(const bad of [{format_version:'1.0',values:{}},{...plan,format_version:'2.0'},{...plan,resource_changes:[row([secret])]},
+    {...plan,deferred_changes:null},{...plan,errored:'false'}]) {
+    const failed=run(bad); assert.equal(failed.status,1); assert.equal(failed.stdout,''); assert.ok(!failed.stderr.includes(secret));
+  }
+});
+
 test('compose-env reports only the requested service variable state',()=>{
   const run=(input,key='TOKEN',service='api')=>spawnSync(process.execPath,[bin,'compose-env',service,key],{input,encoding:'utf8'});
   const secret='private-fixture-value';

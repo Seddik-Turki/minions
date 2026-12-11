@@ -51,6 +51,18 @@ free-sidekick upgrade-check ci/runner-inventory.txt "actions/checkout v5" --guid
 
 Both files are available to the worker. With `--local`, Minions uses a local model and reads the guide from disk. Keep the guide revision with your project so others can reproduce the review.
 
+### Review deletions and replacements in a Terraform plan
+
+Pipe an existing saved plan into Minions before deciding whether to apply it:
+
+```sh
+terraform show -json tfplan | free-sidekick terraform-changes
+```
+
+The local report lists planned managed resource actions in their original order. Each index points into Terraform's `resource_changes` array. A replacement keeps its order (delete then create, or create then delete). A move can also have an update. For an unexpected deletion, confirm the Terraform root and workspace, then check the resource declaration and any `moved` blocks.
+
+The default output omits addresses and before/after values. Add `--addresses` for local inspection when you need the resource names and instance keys. Counts exclude data sources, drift observations and deferred changes. Check the plan status and deferred count before interpreting zero deletions. Older plans can omit status flags, which appear as `null`. [Terraform plan JSON reference](https://developer.hashicorp.com/terraform/internals/json-format)
+
 ### Check a Compose variable without sharing its value
 
 When an app cannot find a variable from your `.env` file, run this in the Compose project:
