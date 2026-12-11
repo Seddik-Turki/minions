@@ -94717,7 +94717,7 @@ import ast, warnings
 from collections import defaultdict
 from inspect import Parameter, Signature
 
-def signatures(path, digest):
+def signatures(path, digest, *, full_nodes=False):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
     found = defaultdict(list)
     with ZipFile(path) as archive:
@@ -94745,7 +94745,7 @@ def signatures(path, digest):
                     continue
                 for node in tree.body:
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        found[name.split("/",1)[-1], node.name].append((node.args, block))
+                        found[name.split("/",1)[-1], node.name].append((node if full_nodes else node.args, block))
     return found
 
 old = signatures(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
@@ -94832,4 +94832,55 @@ except TypeError:
 else:
     raise AssertionError("Old keyword call unexpectedly bound")
 assert edited_defaults == []
+```
+
+#### Which changes survive a stable call signature?
+
+Comparing the syntax trees of the same 470 uniquely matched top-level functions on Python 3.12.16 flagged three definitions. The binding comparison found `prepend`; the wider screen also found two cases with stable parameter binding that warrant different kinds of review.
+
+| Page and block in both manuals | Definition | Review evidence |
+|---|---|---|
+| itertools, 31 | `factor` | A loop changed from `while True` with a conditional break to `while not n % prime`. The statements changed. The comparison alone establishes no behavioral regression. |
+| itertools, 30 | `prepend` | Parameter name, docstring and the statement referencing that parameter changed. |
+| typing, 58 | `with_lock` | The new declaration places `[**P, R]` on the function. The previous example declared the type variables outside the function. Comparing just the parameters passed by a caller misses that change. |
+
+For a coordinator, the three locations form a focused queue for declaration and body changes. The other 467 matched on the fields below. Comments, formatting and code outside each definition are outside this screen; inherited context can still affect the example. In particular the typing example requires a parser supporting Python 3.12 type parameter syntax.
+
+Run the earlier manual recipe inventory with the same two archive arguments and Python 3.12.16, then use its parser with full definition nodes:
+
+```python
+old = signatures(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa", full_nodes=True)
+new = signatures(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a", full_nodes=True)
+
+def components(node):
+    doc = ast.get_docstring(node, clean=False)
+    body = node.body if doc is None else node.body[1:]
+    return {
+        "statements": tuple(ast.dump(s) for s in body),
+        "docstring": doc,
+        "parameters": ast.dump(node.args),
+        "returnAnnotation": ast.dump(node.returns) if node.returns else None,
+        "decorators": tuple(ast.dump(d) for d in node.decorator_list),
+        "kind": type(node).__name__,
+        "typeParameters": tuple(ast.dump(p) for p in getattr(node, "type_params", ())),
+    }
+
+pairs = 0
+changed = {}
+for key in sorted(old.keys() & new.keys()):
+    if len(old[key]) != 1 or len(new[key]) != 1:
+        continue
+    pairs += 1
+    (a, i), (b, j) = old[key][0], new[key][0]
+    left, right = components(a), components(b)
+    fields = [f for f in left if left[f] != right[f]]
+    if fields:
+        changed[key] = fields
+        print(key, i, j, fields)
+print(pairs, len(changed))
+assert pairs == 470 and changed == {
+    ("library/itertools.html", "factor"): ["statements"],
+    ("library/itertools.html", "prepend"): ["statements", "docstring", "parameters"],
+    ("library/typing.html", "with_lock"): ["typeParameters"],
+}
 ```
