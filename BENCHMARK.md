@@ -98651,3 +98651,54 @@ assert [complete[a,b] for a in ("overlap","bm25") for b in ("overlap","bm25")] =
 assert [traffic[a,b] for a in ("overlap","bm25") for b in ("overlap","bm25")] == [11675760,11672230,11672908,11671937]
 assert [paired[a,k] for a in ("overlap","bm25") for k in ("gain","loss")] == [139,84,77,131]
 ```
+
+### Which missed citations are impossible to fit, even with perfect passage selection?
+
+Across the 2,672 eligible QASPER annotations, the exact cited paragraphs for **2,658 fit in a single 4,096-byte packet**. BM25 actually retrieved complete evidence for 1,228. Of the 1,444 incomplete first reads, 14 needed more space even with perfect selection; the other 1,430 could have fit at the existing cap. This gives a coordinator two distinct reasons to retry: gather a better set of passages or distribute genuinely larger evidence across reads.
+
+With two packets, 2,671 annotations have a feasible allocation of all their cited paragraphs. BM25 on both reads reached 1,700, leaving 971 feasible annotations incomplete and one beyond the two-packet limit. The exceptional question, `07d98dfa88944abd12acd45e98fb7d3719986aeb`, has an annotation with 13 cited texts occupying 10,169 bytes. Three packets suffice: sort its rows largest first and place each in the first packet with space, giving loads of 4,095, 4,077 and 1,997 bytes.
+
+This is a hindsight bound from the annotated references. Each annotation is scored independently, with no distractors or neighboring context required; a worker does not know the gold passages at dispatch time. For duplicate paragraph text, take the shortest serialized coordinate row, consistent with scoring by exact cited text. For two packets, a subset must fit in the first and leave at most 4,096 bytes for the second. The sum of their capacities alone would not prove feasibility.
+
+Run with the pinned test archive as the first argument.
+
+```python
+import hashlib, json, sys, tarfile
+from collections import Counter
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
+cap = 4096
+bounds = Counter()
+for paper in papers.values():
+    cheapest = {}
+    for s,sec in enumerate(paper["full_text"],1):
+        for p,t in enumerate(sec["paragraphs"],1):
+            if t.strip():
+                cost = len((json.dumps([s,p,t],ensure_ascii=False,separators=(",",":"))+"\n").encode())
+                cheapest[t] = min(cost,cheapest.get(t,cost))
+    for q in paper["qas"]:
+        for ann in q["answers"]:
+            gold = {t for t in ann["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if not gold or not gold <= cheapest.keys():
+                continue
+            sizes = [cheapest[t] for t in gold]
+            total = sum(sizes)
+            bounds["graded"] += 1
+            if total <= cap:
+                bounds["one"] += 1
+            if total <= 2*cap:
+                bounds["withinTotal"] += 1
+                reachable = 1
+                for size in sizes:
+                    reachable |= reachable << size
+                if any((reachable >> k) & 1 for k in range(max(0,total-cap),min(total,cap)+1)):
+                    bounds["two"] += 1
+                else:
+                    print("fragmented",q["question_id"],sorted(sizes),total)
+print(dict(bounds))
+assert bounds == dict(graded=2672,one=2658,withinTotal=2671,two=2671)
+```
