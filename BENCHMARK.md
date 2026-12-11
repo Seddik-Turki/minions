@@ -101174,3 +101174,56 @@ assert patterns == {month_graph(2000): 97, month_graph(2001): 303}
 Run `python bench/check-monthly-totals.py REPORT.json`. Supply a JSON object with `year`, `weekly` (every exact seven-day sum in start-date order, beginning January 1), and `monthly` (12 counts in calendar order). Optionally supply `check`, the total for January 3â€“4 in common years or January 2â€“5 in leap years. All counts are nonnegative integers for the same series.
 
 The checker tests whether at most one monthly or check reply needs correction. It reports `consistent` or `unique` with exit 0, and `ambiguous` or `inconsistent` with exit 3. Each possible repair names the report and gives its observed and corrected values. Invalid input exits 1. The command leaves the report file untouched. Its diagnosis assumes the rolling sums are trustworthy and the date assignments are correct.
+
+## What if an event is counted in the adjacent month?
+
+A worker can report the right annual total while counting a midnight event in the wrong month. We simulated both directions at every interior month boundary for each NYC flight series, moving one count only when the source boundary day contained an event. This produced 889 transfers. The trusted rolling sums and the January 3â€“4 check stayed unchanged.
+
+With monthly replies alone alongside the rolling sums, the single-error checker called 119 transfers consistent, proposed a unique repair in 119, and flagged 651 as inconsistent. Adding the January check exposed all 889 discrepancies, but **238 produced a unique, incorrect single-reply repair**. For example, counting one May event in April for the EWR/9E scheduled-flight series led the checker to propose raising December from 165 to 166. The observed annual total was already correct. The two affected months violate the single-error assumption.
+
+When the coordinator independently knows one event was transferred between adjacent months, it can reverse each of the 22 directed transfers and check the resulting totals. Using the January check, this identified the correct transfer uniquely in **543 cases** and retained two candidate transfers in **346**. These candidates satisfy the monthly and rolling totals with nonnegative daily counts. Independent event timestamps could distinguish them. The experiment tests aggregate consistency and does not identify an individual flight.
+
+Run from the repository root after building `daily` and `bounds` in the daily-count and monthly-prefix replays above.
+
+```python
+from runpy import run_path
+diagnose = run_path("bench/check-monthly-totals.py")["diagnose"]
+outcomes = Counter()
+example = None
+transfer_candidates = Counter()
+for key, days in sorted(daily.items()):
+    weekly = [sum(days[i:i+7]) for i in range(359)]
+    monthly = [sum(days[a:b]) for a, b in zip(bounds, bounds[1:])]
+    for boundary in range(1, 12):
+        for src, dst, day in [(boundary-1, boundary, bounds[boundary]-1),
+                              (boundary, boundary-1, bounds[boundary])]:
+            if days[day] == 0:
+                continue
+            shifted = monthly.copy()
+            shifted[src] -= 1
+            shifted[dst] += 1
+            report = dict(year=2013, weekly=weekly, monthly=shifted)
+            for extra in (False, True):
+                if extra:
+                    report["check"] = sum(days[2:4])
+                result = diagnose(report)
+                outcomes[extra, result["status"]] += 1
+                if extra and result["status"] == "unique" and example is None:
+                    example = key, src+1, dst+1, result["repairs"]
+            plausible = []
+            for j in range(11):
+                for source, destination in [(j, j+1), (j+1, j)]:
+                    trial = shifted.copy()
+                    if trial[destination] == 0:
+                        continue
+                    trial[destination] -= 1
+                    trial[source] += 1
+                    if diagnose({**report, "monthly": trial})["status"] == "consistent":
+                        plausible.append((source, destination))
+            assert (src, dst) in plausible
+            transfer_candidates[len(plausible)] += 1
+print(sorted(outcomes.items()), example, transfer_candidates)
+assert outcomes == {(False,"consistent"):119, (False,"inconsistent"):651, (False,"unique"):119,
+                    (True,"inconsistent"):651, (True,"unique"):238}
+assert transfer_candidates == {1:543, 2:346}
+```
