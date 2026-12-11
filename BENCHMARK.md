@@ -92545,3 +92545,57 @@ for start in range(0, len(order), 2):
         loads[owner] += len(jobs[i]["questions"])
 assert recover(owners) == [(768, 1250, 2304)] * 2
 ```
+
+#### Can a chart worker reuse an answer when only a number in the question changes?
+
+A coordinator might group questions by replacing numbers with placeholders. Across 32,719 ChartQA rows, this found 261 additional same-chart matches. Reusing the first matching row's label would disagree with the recorded label on 249 of them (95.4%). On test chart `2950.png`, the percentage of people who know most of their neighbors is labeled 20 for ages 18–29 and 44 for ages 18–49. A worker can share the image and lookup procedure across these questions while returning a separate answer for each source row.
+
+| Split | Exact hits / disagreements | Additional case and whitespace hits / disagreements | Additional number-template hits / disagreements |
+| --- | ---: | ---: | ---: |
+| Train | 231 / 70 | 0 / 0 | 230 / 219 |
+| Validation | 12 / 4 | 0 / 0 | 14 / 14 |
+| Test | 10 / 0 | 0 / 0 | 17 / 16 |
+
+Each split starts with empty caches. Read human rows first, then augmented rows, in source order. Use the most specific available key and keep the first observed source label for each key. All keys include the chart filename. The template replaces each run of ASCII digits with one placeholder, retaining punctuation. Counts compare literal annotation strings and measure the risk of this particular reuse rule.
+
+```python
+from urllib.request import urlopen
+import json, re
+from collections import Counter
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset")
+def folded(text):
+    return " ".join(text.casefold().split())
+
+def template(text):
+    return re.sub(r"[0-9]+", "#", folded(text))
+
+for split in ("train", "val", "test"):
+    rows = []
+    for source in ("human", "augmented"):
+        with urlopen(f"{root}/{split}/{split}_{source}.json", timeout=60) as response:
+            rows.extend(json.load(response))
+    exact, folded_cache, template_cache = {}, {}, {}
+    hits, conflicts = Counter(), Counter()
+    example = None
+    for row in rows:
+        image, query, label = (row[k] for k in ("imgname", "query", "label"))
+        keys = [(exact, query, "exact"), (folded_cache, folded(query), "folded"),
+                (template_cache, template(query), "template")]
+        for cache, key, level in keys:
+            if (image, key) in cache:
+                prev_query, prev_label = cache[image, key]
+                hits[level] += 1
+                conflicts[level] += prev_label != label
+                if level == "template" and prev_label != label and example is None:
+                    example = (image, prev_query, prev_label, query, label)
+                break
+        for cache, key, _ in keys:
+            cache.setdefault((image, key), (query, label))
+    totals = [(hits[k], conflicts[k]) for k in ("exact", "folded", "template")]
+    expected = {"train": [(231, 70), (0, 0), (230, 219)],
+                "val": [(12, 4), (0, 0), (14, 14)], "test": [(10, 0), (0, 0), (17, 16)]}
+    assert totals == expected[split]
+    print(split, totals, example)
+```
