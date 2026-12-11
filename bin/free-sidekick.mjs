@@ -941,6 +941,7 @@ Commands:
   --version                                    Print the installed Minions package version
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   probe kilo <publisher/model:free>                       Verify a Kilo model with a synthetic tool round trip
+  discover arena [--json]                                 List model IDs accessible to your Arena API key
   discover kilo [--vision]                                List advertised free tool-capable Kilo models
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
@@ -1794,6 +1795,13 @@ else switch (command) {
     break;
   }
   case 'discover': {
+    if (rest[0] === 'arena') {
+      if (rest.length > 2 || (rest.length === 2 && rest[1] !== '--json')) fail('Usage: free-sidekick discover arena [--json]');
+      const {discoverArena}=await import('../discovery.mjs');
+      try { console.log(JSON.stringify(await discoverArena(process.env.ARENA_API_KEY),null,2)); }
+      catch(error) { console.error('Arena discovery failed: '+error.message); process.exitCode=1; }
+      break;
+    }
     if (rest[0] === 'kilo') {
       const flags = rest.slice(1);
       if (flags.some(flag => !['--vision', '--json'].includes(flag)) || new Set(flags).size !== flags.length) {

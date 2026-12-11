@@ -5,7 +5,26 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {discoverKilo,discoverOpenRouter,probeKilo} from './discovery.mjs';
+import {discoverArena,discoverKilo,discoverOpenRouter,probeKilo} from './discovery.mjs';
+test('Arena discovery lists accessible IDs without inferring funding or tool support',async t=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls++;
+    assert.equal(url,'https://api.arena.ai/v1/models');
+    assert.equal(opts.redirect,'error');
+    assert.equal(opts.headers.Authorization,'Bearer fixture-key');
+    if (calls===2) return new Response('private error details',{status:403});
+    return Response.json({data:[{id:'z'},{id:'a'},{id:'z'}]});
+  });
+  await assert.rejects(discoverArena(''),/ARENA_API_KEY/);
+  const result=await discoverArena('fixture-key');
+  assert.deepEqual(result.models,['a','z']);
+  assert.equal(result.funding,'unchecked');
+  assert.equal(result.toolUse,'unchecked');
+  await assert.rejects(discoverArena('fixture-key'),{message:'Arena model catalog returned HTTP 403.'});
+  assert.equal(calls,2);
+});
+
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');

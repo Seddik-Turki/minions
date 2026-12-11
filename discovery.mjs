@@ -55,6 +55,18 @@ export function searchProviderCatalog(query,snapshot) {
   return {namedRoutes,openRouterEndpoints,unverifiedProviders};
 }
 
+export async function discoverArena(key) {
+  if (!key?.trim()) throw Error('Set ARENA_API_KEY privately in the process environment, then retry.');
+  const source='https://api.arena.ai/v1/models';
+  const response=await fetch(source,{headers:{Authorization:'Bearer '+key},redirect:'error',credentials:'omit',
+    signal:AbortSignal.timeout(15000)}).catch(()=>{throw Error('Could not reach the Arena model catalog.');});
+  if (!response.ok) throw Error('Arena model catalog returned HTTP '+response.status+'.');
+  const body=await response.json().catch(()=>null);
+  if (!Array.isArray(body?.data) || body.data.some(row=>typeof row?.id!=='string' || !row.id.trim()))
+    throw Error('Expected an Arena model catalog with model IDs.');
+  return {provider:'arena',source,funding:'unchecked',toolUse:'unchecked',models:[...new Set(body.data.map(row=>row.id))].sort()};
+}
+
 export async function discoverKilo(vision=false) {
   const source='https://ai-gateway.kilo.ai/api/v1/models';
   const inventory=await metadata(source);
