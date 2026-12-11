@@ -91394,3 +91394,57 @@ with tempfile.TemporaryDirectory() as tmp:
     print(len(completed), len(current) - len(pending), len(pending))
     assert (len(completed), len(current) - len(pending), len(pending)) == (106, 84, 111)
 ```
+
+#### Which pending visual packets finish the most questions within a retry budget?
+
+In the interrupted QASPER replay, 113 of 253 questions already have every required packet marked complete. With 25 more successful packet returns, original dispatch order brings that number to 146. Choosing the packet that immediately finishes the most questions at each step brings it to **170**, the maximum achievable with that budget.
+
+| Additional packets returned | Questions complete in dispatch order | Immediate-gain order | Exact maximum |
+| ---: | ---: | ---: | ---: |
+| 0 | 113 | 113 | 113 |
+| 10 | 126 | 140 | 140 |
+| 25 | 146 | 170 | 170 |
+| 50 | 178 | 195 | 195 |
+| 100 | 240 | 245 | 245 |
+| 111 | 253 | 253 | 253 |
+
+A question counts once all its packets have returned. The greedy order breaks ties by original dispatch order. For an independent optimum, enumerate subsets of pending packets within each paper, retain the best score for each local packet count, then combine those counts across papers by dynamic programming. Greedy matches the exact maximum at all 112 budgets on this roster. That equality is corpus-specific: a pair of packets that finishes several shared questions can have zero immediate gain until both arrive. This replay assigns equal cost to every return and measures evidence coverage. Worker latency and answer quality remain unmeasured.
+
+Continue from the interrupted-run replay and its CLI verification's `packets` list.
+
+```python
+from itertools import combinations
+waiting = set(pending)
+per_paper = defaultdict(dict)
+for packet, digest in zip(packets, current, strict=True):
+    for q, _ in packet["questions"]:
+        needs = per_paper[packet["paper"]].setdefault(q, set())
+        if digest in waiting:
+            needs.add(digest)
+requirements = [needs for questions in per_paper.values() for needs in questions.values()]
+def finished(selected):
+    return sum(needs <= selected for needs in requirements)
+
+best = [0]
+for questions in per_paper.values():
+    local = set().union(*questions.values())
+    by_count = [max(sum(needs <= set(subset) for needs in questions.values())
+                    for subset in combinations(local, n)) for n in range(len(local)+1)]
+    merged = [-1] * (len(best) + len(local))
+    for previous, score in enumerate(best):
+        for n, extra in enumerate(by_count):
+            merged[previous+n] = max(merged[previous+n], score+extra)
+    best = merged
+
+selected = set()
+greedy = [finished(selected)]
+for _ in pending:
+    pick = max((d for d in pending if d not in selected), key=lambda d: finished(selected | {d}))
+    selected.add(pick)
+    greedy.append(finished(selected))
+print([(n, finished(set(pending[:n])), greedy[n], best[n]) for n in (0, 10, 25, 50, 100, 111)])
+print([(i, b-g) for i, (b,g) in enumerate(zip(best, greedy)) if b != g])
+assert len(best) == len(greedy) == 112 and best == greedy
+assert [(finished(set(pending[:n])), best[n]) for n in (0, 10, 25, 50, 100, 111)] == [
+    (113, 113), (126, 140), (146, 170), (178, 195), (240, 245), (253, 253)]
+```
