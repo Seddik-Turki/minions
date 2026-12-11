@@ -1027,21 +1027,24 @@ else switch (command) {
     }
     const usesLocal=mode==='auto' || mode==='local';
     if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp [--model ID] [--workspace DIR]');
-    // The local runtime to verify and its model. Auto mode only looks for an installed Ollama model unless a runtime
-    // already has a saved selection; connect local checks the runtimes in order, or just the one named by --runtime.
+    // Preserve existing model selections; on a fresh profile, auto can discover all three runtimes.
     let local;
     const localReasons={};
     if(usesLocal) {
       const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse}=await import('../local-runtimes.mjs');
       // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
       const order=options.runtime ? [options.runtime] : options.model && mode==='local' ? ['ollama'] : localRuntimeIds;
+      const discoverFresh=mode==='auto' && !options.model && !localRuntimeIds.some(id=>process.env[localRuntimes[id].modelEnv]);
+      let discoveryDeadline;
       for(const id of order) {
         const rt=localRuntimes[id];
         const chosen=options.model && id===(options.runtime ?? 'ollama') ? options.model : process.env[rt.modelEnv];
-        if(mode==='auto' && id!=='ollama' && !chosen) continue;
+        if(mode==='auto' && id!=='ollama' && !chosen && !discoverFresh) continue;
+        if(discoverFresh && id!=='ollama') discoveryDeadline??=AbortSignal.timeout(30000);
+        if(discoveryDeadline?.aborted) break;
         try {
           if(chosen) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
-          const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
+          const listed=await listLocalEntries(id,discoveryDeadline ?? AbortSignal.timeout(5000));
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
             for(const m of listed.sort((x,y)=>x.size-y.size)) {
@@ -1053,7 +1056,7 @@ else switch (command) {
             const candidates=[...new Set(names)];
             const batch=candidates.slice(0,3);
             for(const name of batch) {
-              try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
+              try {await probeToolUse(id,name,discoveryDeadline);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
             }
             if(!local && candidates.length>batch.length) {
               localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length]+'.';

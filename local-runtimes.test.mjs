@@ -301,6 +301,28 @@ test('a repeated model ID leaves a probe slot for a working local model', async 
   assert.equal(fixture.seen.filter(r => r.body?.model === 'plain').length, 1);
 });
 
+test('plain connect discovers unsaved local runtimes and verifies the worker for Codex', async t => {
+  for (const [id, prefix] of [['lmstudio','LMSTUDIO'], ['llamacpp','LLAMACPP']]) {
+    const fixture = await startRuntime(t, {kind:id, models:['embed-a','text-only','worker'], toolCalls:m=>m==='worker'});
+    const home = await profile(t);
+    const guard = path.join(home, 'loopback-only.mjs');
+    await writeFile(guard, `const original=globalThis.fetch;globalThis.fetch=(url,...args)=>{
+      if(new URL(url).origin!==${JSON.stringify(fixture.url)}) throw Error('Disabled in fixture');
+      return original(url,...args);
+    };`);
+    const run = await runCli(home, ['connect','--host','codex','--fallback','FreeOnly'], {
+      NODE_OPTIONS:'--import '+pathToFileURL(guard).href,
+      SIDEKICK_GROQ_FREE_KEY:'', SIDEKICK_NVIDIA_FREE_KEY:'', ['SIDEKICK_'+prefix+'_URL']:fixture.url
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const receipt = JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
+    assert.equal(receipt.verified, true);
+    assert.deepEqual([receipt.worker.provider,receipt.worker.model], [id,'worker']);
+    assert.ok(receipt.registeredHosts.includes('codex'));
+    assert.equal(JSON.parse(await readFile(path.join(home,'.free-sidekick','settings.json'),'utf8'))['SIDEKICK_'+prefix+'_MODEL'], 'worker');
+  }
+});
+
 test('connect local reports each failing runtime and saves nothing', async t => {
   const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models: ['plain']});
   const home = await profile(t);
