@@ -192,7 +192,12 @@ test('CI triage requires a source-backed finding and prints the served model',as
   const mock=path.join(dir,'worker.mjs');
   await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
     if(!String(url).includes('groq.com')) throw Error('unexpected URL');
-    const {model,messages}=JSON.parse(opts.body);
+    const {model,messages,tools,tool_choice}=JSON.parse(opts.body);
+    if(model!=='openai/gpt-oss-120b') throw Error('unexpected model');
+    if(messages.at(-1).role==='tool') {
+      const paged=messages.at(-1).content.includes('[Continue read_file');
+      if(paged!==Boolean(tools) || (!paged && tool_choice!==undefined)) throw Error('unexpected answer tool settings');
+    }
     const message=messages.at(-1).role==='tool' ?
       {role:'assistant',content:process.env.TEST_FINDING} :
       {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:process.env.TEST_LOG})}}]};
@@ -216,6 +221,9 @@ test('CI triage requires a source-backed finding and prints the served model',as
     const bad=run(finding,'build.log');
     assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/no verifiable/);
   }
+  await writeFile(path.join(dir,'paged.log'),'setup\nERROR expected 2, got 3\n'+'progress\n'.repeat(81));
+  const paged=run(JSON.stringify(answer),'paged.log');
+  assert.equal(paged.status,0,paged.stderr);
   const textFile='build output.txt';
   await writeFile(path.join(dir,textFile),'setup\nERROR expected 2, got 3\nexit 1\n');
   const text=run(JSON.stringify(answer),textFile);

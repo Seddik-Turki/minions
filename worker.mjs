@@ -872,6 +872,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if (gateway && (gateway.protocol!=='http:' || gateway.hostname!=='127.0.0.1')) throw Error('Expected loopback FreeLLMAPI');
   // Large or multi-file inputs often need several reads before the answer round.
   const rounds=Math.min(12,envMs('SIDEKICK_WORKER_ROUNDS',8));
+  // Groq GPT-OSS can invent a function call when asked for a structured triage answer.
+  // Keep tools available until one read actually delivers the whole log.
+  const groqTriage=input.triageLog && direct && route.platform==='groq' && route.model==='openai/gpt-oss-120b';
+  let completeTriageRead=false;
   let forceFinal=false;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
@@ -888,9 +892,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
     if(isLocalRuntime(route.platform)) await inspectLocalRuntimeModel(route.platform,route.model,signal);
-    const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
+    const finalRound=!input.editFiles && receipt.tools.length>0 && (completeTriageRead || forceFinal || !allowFollowUpTools || round===rounds-1);
     // Groq rejects the entire response if the model requests a read while tool_choice is none.
-    const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
+    const allowGroqRead=finalRound && !completeTriageRead && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
@@ -908,7 +912,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained || completeTriageRead ? {} : {tools:roundTools}),...(completeTriageRead || direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -992,6 +996,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       }
       return m.content;
     }
+    if(completeTriageRead) throw Error('Worker requested an unavailable tool on the triage answer round');
     if(m.tool_calls.length>8) throw Error('Worker tool-call limit exceeded');
     // Some providers (Cloudflare) reject a null content on replayed tool-call messages.
     messages.push({...m,content:m.content??''});
@@ -1024,7 +1029,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.targetedFiles??=[];
           if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
         }
-        if(/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
+        const hasMore=/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result);
+        if(hasMore) allowFollowUpTools=true;
+        if(groqTriage && call.function.name==='read_file' && (args.line??1)===1 && args.column===undefined && !hasMore)
+          completeTriageRead=true;
       }
       catch(e){
         receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
@@ -1106,7 +1114,7 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),singleFileLineReferences=false}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1221,6 +1229,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   }
   if(candidates.length && requires.includes('vision') && !images.length) return {delegationId,name,status:'needs_input',reason:'Supply the original PNG or JPEG path in images',attempts};
   const items=candidates.length ? await snapshot(files,images) : null;
+  if(items && triageLog) items.triageLog=true;
   if(items) items.editFiles=editFiles;
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
@@ -1385,7 +1394,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
       try {
-        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items,singleFileLineReferences);
+        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items,triageLog);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
