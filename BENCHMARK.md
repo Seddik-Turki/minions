@@ -97299,3 +97299,22 @@ for prompt, reply, expected in [(32768, 4096, (18, 177, 0)), (65536, 16384, (17,
     if short:
         print("example", *sorted(short)[0])
 ```
+
+### Can a chart worker distinguish the biggest increase from the highest final value?
+
+In this [synthetic chart](bench/receipts/chart-team-increase.png), Aster closed the most tickets in June (65), while Birch had the largest increase (36 to 62, up 26). Aster gained 24 and Cedar gained 9. The worker received only the image and the question. In one live request Groq served `qwen/qwen3.8-27b` and returned the correct team and all three numbers. It used 885 input and 35 output tokens. The [receipt](bench/receipts/chart-team-increase.json) preserves the reply, including a Markdown fence despite the request for just JSON. A strict JSON consumer would have rejected it. The following offline check accepts one enclosing fence and verifies the answer against the counts used to draw the image.
+
+```python
+import hashlib, json
+from pathlib import Path
+
+receipt = Path("bench/receipts/chart-team-increase.json")
+data = json.loads(receipt.read_text(encoding="utf-8"))
+assert hashlib.sha256(receipt.with_name(data["image"]).read_bytes()).hexdigest() == data["imageSha256"]
+rows = data["monthlyCounts"]
+team = max(rows, key=lambda k: rows[k][1] - rows[k][0])
+may, june = rows[team]
+answer = data["run"]["answer"].splitlines()
+assert answer[0] == "```json" and answer[-1] == "```"
+assert json.loads("\n".join(answer[1:-1])) == dict(team=team, may=may, june=june, increase=june-may)
+```

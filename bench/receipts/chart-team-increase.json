@@ -1,0 +1,66 @@
+{
+  "task": "Using the chart only, which team had the largest increase from May to June? Return just a JSON object with team, may, june and increase, using integers for the three counts.",
+  "image": "chart-team-increase.png",
+  "imageSha256": "0773b2c5511a5b9bf543a2b2523cc2402a2e96965c878b6455cbab597e0ba8fb",
+  "monthlyCounts": {
+    "Aster": [
+      41,
+      65
+    ],
+    "Birch": [
+      36,
+      62
+    ],
+    "Cedar": [
+      48,
+      57
+    ]
+  },
+  "run": {
+    "delegationId": "718124d6-ea40-4ad9-acbb-4f9752d968db",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b"
+    },
+    "switched": false,
+    "answer": "```json\n{\"team\": \"Birch\", \"may\": 36, \"june\": 62, \"increase\": 26}\n```",
+    "attempts": [
+      {
+        "delegationId": "718124d6-ea40-4ad9-acbb-4f9752d968db",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "image",
+        "platform": "groq",
+        "route": "groq-vision",
+        "model": "qwen/qwen3.8-27b",
+        "requests": 1,
+        "inputTokens": 885,
+        "outputTokens": 35,
+        "usageComplete": true,
+        "tools": [],
+        "httpAttempts": 1,
+        "rateLimits": {
+          "observedAt": "2026-12-11T11:29:57.464Z",
+          "requestsPerDay": {
+            "limit": 1000,
+            "remaining": 999,
+            "resetAt": "2026-12-11T11:31:23.864Z"
+          },
+          "tokensPerMinute": {
+            "limit": 8000,
+            "remaining": 5756,
+            "resetAt": "2026-12-11T11:30:14.294Z"
+          }
+        },
+        "elapsedMs": 691
+      }
+    ],
+    "turn": 1
+  },
+  "review": {
+    "rawJson": false,
+    "oneFenceAllowed": "accepted"
+  }
+}
