@@ -103031,3 +103031,53 @@ print(summary)
 assert summary == [(1380,0,0,0), (1396,0,0,0), (1397,1,1,1), (1400,1,1,1),
                    (1440,200089,200089,184), (1800,328277,328277,185)]
 ```
+
+## Can a sum-only worker locate the flights whose clock estimates need another day?
+
+Suppose the coordinator already has the ordered flight IDs and clock estimates, but the worker can return only a sum of recorded delays for a requested range. Assume each estimate is either correct or exactly 1,440 minutes low. The difference between a range's recorded and estimated sums, divided by 1,440, is then the exact number of exceptions in that range. A zero settles every row; a count equal to the range length also settles every row. For a mixed range, request the left half's sum and infer the right half's exception count by subtraction.
+
+Across the 185 airline-months, **185 initial sums and 285 follow-up sums** identified all 29 exceptional flights and reproduced every recorded delay. The 470 integer replies used **2,228 ASCII bytes** including final newlines, excluding requests, range identifiers and transport framing. The deepest search took 12 splits after the initial sum. Ordered requests and a shared immutable roster are assumed.
+
+The short replies still require source work. Recomputing every requested sum from its rows cost **386,899 row visits**, 58,378 more than scanning the 328,521 recorded delays once and returning the exceptions directly. This protocol fits a sum-only interface or existing range-sum index. The one-sided correction assumption is essential: a positive and a negative correction in the same range could otherwise cancel.
+
+Continue the departure-clock replay using its `groups` roster. The source is consulted for requested sums and independently to verify the reconstruction.
+
+```python
+cost = Counter()
+recovered = set()
+for group in groups.values():
+    roster = sorted(group)  # Ascending source record ID.
+    truth = {i for i, delay, clock in roster if delay != clock}
+    assert all(delay-clock in (0, 1440) for i, delay, clock in roster)
+
+    def ask(start, stop):
+        cost["sum replies"] += 1
+        cost["row visits"] += stop-start
+        recorded = sum(roster[j][1] for j in range(start, stop))
+        cost["sum reply bytes"] += len(str(recorded).encode("ascii")) + 1  # Decimal integer and LF.
+        estimated = sum(roster[j][2] for j in range(start, stop))
+        count, remainder = divmod(recorded-estimated, 1440)
+        assert remainder == 0 and 0 <= count <= stop-start
+        return count
+
+    found = set()
+    queue = [(0, len(roster), ask(0, len(roster)), 0)]
+    while queue:
+        lo, hi, count, depth = queue.pop()
+        cost["max split depth"] = max(cost["max split depth"], depth)
+        if count == 0:
+            continue
+        if count == hi-lo:
+            found.update(roster[j][0] for j in range(lo, hi))
+            continue
+        mid = (lo+hi)//2
+        left = ask(lo, mid)
+        queue.extend([(lo, mid, left, depth+1), (mid, hi, count-left, depth+1)])
+    assert found == truth
+    recovered.update(found)
+    fixed = [(i, clock+1440*(i in found)) for i, _, clock in roster]
+    assert all(value == delay for (_, value), (_, delay, _) in zip(fixed, roster))
+print(len(recovered), cost)
+assert len(recovered) == 29 and cost == {"sum replies":470, "row visits":386899,
+                                        "sum reply bytes":2228, "max split depth":12}
+```
