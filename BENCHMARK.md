@@ -88714,3 +88714,74 @@ assert stats["member"] == stats["suffix"] + stats["reread"] - stats["skippedGap"
 ```
 
 Use `python bench/plan-range-retry.py spans.json --received N` to plan one retry. The JSON file contains the required absolute byte spans inside the original response, each written as a half-open pair. For `[[100,110],[120,130]]`, receiving 15 bytes ends in the gap and gives `retrySpan: [120,130]`. Receiving 23 bytes keeps the three-byte prefix of the second span and gives `[123,130]`; adding `--discard-partial` gives `[120,130]`. Complete input gives a null retry. To form an HTTP Range header from a returned pair, subtract one from its exclusive end. The caller must bind every response to the same archive and verify content digests before accepting completed members.
+
+#### When can repeated range retries stop making progress?
+
+Suppose each response delivers at most a fixed number of bytes before the connection closes. Retry immediately on the same pinned archive, using the 183 range assignments from the 256 KiB plan. A worker retaining partial compressed data finishes all 183 even at a 16 KiB cutoff. A worker retaining only complete members finishes 111 there. It can finish a range exactly when its largest required compressed member fits in one response: after complete members or a gap the next request advances, but a request starting at an oversized member keeps returning the same prefix.
+
+| Delivered bytes per response | Complete ranges retaining partial bytes | Requests retaining partial bytes | Complete ranges discarding partial bytes |
+|---:|---:|---:|---:|
+| 16,384 | 183 | 1,486 | 111 |
+| 65,536 | 183 | 478 | 154 |
+| 162,415 | 183 | 276 | 182 |
+| 162,416 | 183 | 276 | 183 |
+
+With complete-member checkpoints the smallest cutoff that completes the entire workload is 162,416 bytes, exactly the largest selected compressed member. At that cutoff, keeping partial data takes 276 requests and 25,210,691 bytes; discarding it takes 278 requests and 27,468,203 bytes. The simulation stops a stalled range on the first identical retry; these fixed cutoffs describe a reproducible failure scenario.
+
+For repeated calls to the planner on the original span list, compute the effective prefix length from offsets: current reply start plus delivered length minus original range start. Summing delivered lengths would count retransmitted bytes twice or miss skipped gaps. The worker must retain all earlier required data it claims as complete. The replay verifies each finished member from the actual reply bytes and any retained compressed prefix.
+
+```python
+plan_retry = runpy.run_path("bench/plan-range-retry.py")["plan"]
+def repeat_download(raw, spans, ceiling, discard):
+    spec = [[a,b] for a,b,_,_ in spans]
+    first = 0
+    pending = b""
+    start, limit = spec[0][0], spec[-1][1]
+    requests = traffic = 0
+    while True:
+        reply = raw[start:min(start+ceiling,limit)]
+        stop = start + len(reply)
+        requests += 1
+        traffic += len(reply)
+        result = plan_retry(spec, stop-spec[0][0], discard)
+        for k in range(first, result["completeSpans"]):
+            a,b,method,digest = spans[k]
+            member = pending + reply[max(a-start,0):b-start]
+            pending = b""
+            body = zlib.decompress(member,-15) if method == ZIP_DEFLATED else member
+            assert hashlib.sha256(body).digest() == digest
+        first = result["completeSpans"]
+        retry = result["retrySpan"]
+        if retry is None:
+            return True, requests, traffic
+        if retry[0] == start:
+            assert discard and spans[first][1]-spans[first][0] > ceiling
+            return False, requests, traffic
+        assert retry[0] > start
+        if not discard:
+            a = spans[first][0]
+            pending += reply[max(a-start,0):]
+            assert len(pending) == result["retainPartialBytes"]
+        start = retry[0]
+
+def interrupted_counts(ceiling):
+    completed = [0,0]
+    requests = [0,0]
+    traffic = [0,0]
+    for name, spans in release_spans.items():
+        raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == pins[name]
+        for i,j in bounded_ranges(spans,256*1024,65536):
+            for discard in (False, True):
+                done,n,size = repeat_download(raw, spans[i:j], ceiling, discard)
+                assert done == (not discard or max(b-a for a,b,_,_ in spans[i:j]) <= ceiling)
+                completed[discard] += done
+                requests[discard] += n
+                traffic[discard] += size
+    return completed, requests, traffic
+
+counts = [interrupted_counts(c) for c in (16384,65536,162415,162416)]
+assert [r[0] for r in counts] == [[183,111], [183,154], [183,182], [183,183]]
+assert [r[1][0] for r in counts] == [1486,478,276,276]
+assert counts[-1][1:] == ([276,278], [25210691,27468203])
+```
