@@ -88515,3 +88515,67 @@ for workers in range(2,7):
     for field in (0,1):
         assert best(field,workers) == min(combinations(range(1,len(names)),workers-1), key=lambda c: score(c,field))
 ```
+
+#### How many range requests does it take to recover the uncached wheel members?
+
+A worker reviews all 27 pinned pip wheels in release order with a private two-release content cache. It can read individual compressed members by byte range. When required spans are nearby, it can include the bytes between them in one response. Bridging gaps of up to 128 bytes eliminates 2,751 of 4,096 requests (67.2%) for 175,779 extra bytes (0.96%). Fetching one range per release reduces requests to 27 but more than doubles the response bytes.
+
+| Largest gap bridged (bytes) | Range requests | Response body bytes |
+|---:|---:|---:|
+| 0 | 4,096 | 18,404,297 |
+| 128 | 1,345 | 18,580,076 |
+| 1,024 | 1,012 | 18,727,982 |
+| 4,096 | 622 | 19,614,287 |
+| 65,536 | 108 | 27,076,669 |
+| Unbounded | 27 | 47,685,469 |
+
+The coordinator knows the member offsets and verified decoded content identities in advance. Within each wheel it chooses the smallest compressed copy of each missing payload, breaking ties by earliest offset. For those fixed copies, if each request costs H byte equivalents, bridging a gap saves one request and adds exactly the gap size. Each gap decision is independent, so bridging gaps up to H minimizes response bytes plus H times requests, with ties favoring fewer requests. The replay slices the pinned archives locally and decodes every requested member from its simulated response. Network latency, headers, index acquisition, verification setup and retries are outside the totals.
+
+```python
+import hashlib, io, os, runpy, struct, zlib
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+names = sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split("."))))
+history = []
+totals = {gap: [0, 0] for gap in (0, 128, 1024, 4096, 65536, float('inf'))}
+for name in names:
+    raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == pins[name]
+    copies = {}
+    with ZipFile(io.BytesIO(raw)) as archive:
+        for info in archive.infolist():
+            if info.is_dir() or info.filename.endswith(".dist-info/RECORD"):
+                continue
+            digest = hashlib.sha256(archive.read(info)).digest()
+            at = info.header_offset
+            assert raw[at:at+4] == b"PK\x03\x04"
+            name_len, extra_len = struct.unpack_from("<HH", raw, at+26)
+            start = at + 30 + name_len + extra_len
+            entry = (info.compress_size, start, info.compress_type)
+            copies[digest] = min(entry, copies.get(digest, entry))
+    misses = copies.keys() - set().union(*history)
+    history = (history + [copies.keys()])[-2:]
+    spans = sorted((start, start+size, method, digest) for digest in misses
+                   for size, start, method in [copies[digest]] if size)
+    for limit, total in totals.items():
+        batches = []
+        for start, end, method, digest in spans:
+            if not batches or start - batches[-1][-1][1] > limit:
+                batches.append([])
+            batches[-1].append((start, end, method, digest))
+        for batch in batches:
+            base = batch[0][0]
+            reply = raw[base:batch[-1][1]]
+            total[0] += 1
+            total[1] += len(reply)
+            for start, end, method, digest in batch:
+                member = reply[start-base:end-base]
+                assert method in (ZIP_DEFLATED, ZIP_STORED)
+                body = zlib.decompress(member, -15) if method == ZIP_DEFLATED else member
+                assert hashlib.sha256(body).digest() == digest
+print(totals)
+assert list(totals.values()) == [[4096,18404297], [1345,18580076], [1012,18727982],
+                                 [622,19614287], [108,27076669], [27,47685469]]
+```
