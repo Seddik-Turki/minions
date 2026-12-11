@@ -93987,3 +93987,48 @@ for a, b, shared in [(281,281,281), (300,300,276), (341,341,0)]:
 assert (n, len(sizes)) == (2500, 1509)
 assert round(float(2*images(341, 5) - images(682, 5)), 2) == 41.04
 ```
+
+#### Can a chart worker reuse an answer when the exact question text repeats?
+
+Across the 2,500 human and augmented ChartQA test rows, a cache keyed by exact question text can reuse a previous answer 37 times. Even if the first answer for every key matches its reference perfectly, **23 of those 37 reuses disagree with the later row's reference** in file order (human first, then augmented). Changing row order produces between 23 and 24 mismatches. For example, human rows 58 and 568 both ask “Which country is represented by brown color bar?” The reference is Libya for `87105639008514.png` and Sri Lanka for `93336229007592.png`.
+
+| Cache key on this fixed test snapshot | Distinct keys | Repeated keys | Keys with conflicting reference strings | Reuses | Mismatching reuses in file order |
+|---|---:|---:|---:|---:|---:|
+| Exact question | 2,463 | 29 | 19 | 37 | 23 |
+| Chart filename and exact question | 2,490 | 7 | 0 | 10 | 0 |
+
+Including the chart filename removes 27 apparent hits and leaves ten matching-label reuses, just 0.4% of the roster. For a coordinator this is a reason to cache image loading separately from answer reuse. The filename identifies the chart within this pinned split directory. Across mutable collections, carry the image content identity and the answer instructions as well. The replay compares reference strings; it assumes first answers are correct to isolate cache-key errors and makes no claim about inference cost or worker accuracy.
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+from urllib.request import urlopen
+import json
+
+base = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/")
+rows = []
+for split, pin in [("human", "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+                   ("augmented", "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1")]:
+    with urlopen(base + "test_" + split + ".json", timeout=30) as f:
+        raw = f.read()
+    assert sha256(raw).hexdigest() == pin
+    rows.extend((split, i, r["imgname"], r["query"], r["label"])
+                for i, r in enumerate(json.loads(raw)))
+for include_chart in (False, True):
+    groups = defaultdict(list)
+    for split, i, image, query, label in rows:
+        groups[(image, query) if include_chart else query].append((split, i, image, label))
+    repeated = [g for g in groups.values() if len(g) > 1]
+    conflict = [g for g in repeated if len({r[-1] for r in g}) > 1]
+    reuse = sum(len(g)-1 for g in repeated)
+    wrong = sum(r[-1] != g[0][-1] for g in repeated for r in g[1:])
+    print(include_chart, len(groups), len(repeated), len(conflict), reuse, wrong)
+    counts = [Counter(r[-1] for r in g) for g in repeated]
+    low = sum(sum(c.values()) - max(c.values()) for c in counts)
+    high = sum(sum(c.values()) - min(c.values()) for c in counts)
+    print("wrong reuses across possible orders", low, high)
+    assert (len(groups), len(repeated), len(conflict), reuse, wrong) == (
+        (2490, 7, 0, 10, 0) if include_chart else (2463, 29, 19, 37, 23))
+    assert (low, high) == ((0, 0) if include_chart else (23, 24))
+```
