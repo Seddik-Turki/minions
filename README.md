@@ -114,6 +114,7 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | If you want to… | Start here |
 | --- | --- |
 | Configure keys, privacy, routing, or fallback | [User manual](docs/MANUAL.md) |
+| Browse free OpenRouter endpoints and zero-price provider leads awaiting access verification | [Daily provider catalog](https://github.com/Seddik-Turki/minions/blob/master/docs/free-provider-catalog.json) |
 | See what each worker handles | [Model guide](skills/free-sidekick/MODELS.md) |
 | Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
