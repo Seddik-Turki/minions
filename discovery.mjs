@@ -81,11 +81,15 @@ export function assessOpenRouterBudget(models, promptTokens, completionTokens, i
       const missing = Object.keys(needed).filter(key => endpoint[key] == null);
       if (model.contextLength == null) missing.push('modelContextLength');
       if (!modalities.length) missing.push('inputModalities');
-      const replyLimits = [model.contextLength, endpoint.contextLength]
-        .filter(limit => limit != null).map(limit => limit - promptTokens);
-      if (endpoint.maxCompletionTokens != null) replyLimits.push(endpoint.maxCompletionTokens);
-      const replyCeiling = replyLimits.length ? Math.min(...replyLimits) : null;
-      const row = {model: model.model, ...endpoint, replyCeiling};
+      const windows = [model.contextLength, endpoint.contextLength].filter(limit => limit != null);
+      const ceiling = (cap, reserved) => {
+        const limits = windows.map(size => size - reserved);
+        if (cap != null) limits.push(cap);
+        return limits.length ? Math.min(...limits) : null;
+      };
+      const row = {model: model.model, ...endpoint,
+        replyCeiling: ceiling(endpoint.maxCompletionTokens, promptTokens),
+        promptCeiling: ceiling(endpoint.maxPromptTokens, completionTokens)};
       if (missing.length) unknown.push({...row, missing});
       else fits.push(row);
     }

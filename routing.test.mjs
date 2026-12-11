@@ -2069,6 +2069,23 @@ test('OpenRouter budget distinguishes exact fits, missing limits and known short
       assert.equal(overLimit.fits.length + overLimit.unknown.length, 0);
     }
   }
+  for (const [modelContext, endpointContext, input, ceiling] of [
+    [10, 12, 9, 8], [12, 9, 10, 7], [15, 12, 6, 6],
+    [null, 13, null, 11], [null, null, 5, 5], [null, null, null, null],
+  ]) {
+    const sample = [{...image, contextLength:modelContext, endpointLimits:[
+      {...endpoint, contextLength:endpointContext, maxPromptTokens:input}
+    ]}];
+    const assess = prompt => assessOpenRouterBudget(sample, prompt, 2, 'image');
+    const report = assess(1);
+    const [row] = [...report.fits, ...report.unknown];
+    assert.equal(row.promptCeiling, ceiling);
+    if (ceiling != null) {
+      const atLimit = assess(ceiling), overLimit = assess(ceiling + 1);
+      assert.equal(atLimit.fits.length + atLimit.unknown.length, 1);
+      assert.equal(overLimit.fits.length + overLimit.unknown.length, 0);
+    }
+  }
   assert.deepEqual(fallback.fittingHosts, ['exact']);
   assert.deepEqual(fallback.possibleOnlyHosts, ['maybe']);
   assert.deepEqual(fallback.unknown.map(row => row.missing), [['modelContextLength'], ['modelContextLength']]);
