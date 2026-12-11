@@ -73,18 +73,24 @@ export function assessOpenRouterBudget(models, promptTokens, completionTokens, i
   for (const model of models) {
     const modalities = model.inputModalities;
     if (modalities.length && !modalities.includes(inputModality)) continue;
+    if (model.contextLength != null && model.contextLength < promptTokens + completionTokens) continue;
     for (const endpoint of model.endpointLimits) {
       const needed = {contextLength: promptTokens + completionTokens, maxPromptTokens: promptTokens,
         maxCompletionTokens: completionTokens};
       if (Object.entries(needed).some(([key, count]) => endpoint[key] != null && endpoint[key] < count)) continue;
       const missing = Object.keys(needed).filter(key => endpoint[key] == null);
+      if (model.contextLength == null) missing.push('modelContextLength');
       if (!modalities.length) missing.push('inputModalities');
       const row = {model: model.model, ...endpoint};
       if (missing.length) unknown.push({...row, missing});
       else fits.push(row);
     }
   }
-  return {promptTokens, completionTokens, inputModality, fits, unknown};
+  const namedHosts = rows => new Set(rows.map(row => row.provider).filter(Boolean));
+  const fittingHosts = namedHosts(fits);
+  const possibleHosts = [...namedHosts(unknown)].filter(host => !fittingHosts.has(host));
+  return {promptTokens, completionTokens, inputModality, fits, unknown,
+    fittingHosts: [...fittingHosts].sort(), possibleOnlyHosts: possibleHosts.sort()};
 }
 // Simulate removing one exact catalog provider name. Unnamed endpoints supply no evidence of a fallback.
 export function openRouterProviderCoverage(models) {

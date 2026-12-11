@@ -345,7 +345,7 @@ test('full MCP discovery exposes and applies the image filter', async t => {
   await writeFile(stub, `const base = {pricing:{prompt:'0',completion:'0'}, supported_parameters:['tools']};
 globalThis.fetch = async url => {
   if(url.endsWith('/models')) return Response.json({data:['image','text'].map(input=>({...base,
-    id:'test/'+input+':free', architecture:{input_modalities:[input]}}))});
+    id:'test/'+input+':free', context_length:12, architecture:{input_modalities:[input]}}))});
   if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[
     {...base,provider_name:'exact',context_length:12,max_prompt_tokens:10,max_completion_tokens:2},
     {...base,provider_name:'short',context_length:11,max_prompt_tokens:10,max_completion_tokens:2},
@@ -374,6 +374,8 @@ globalThis.fetch = async url => {
       ...(vision?['--vision']:[]),'--prompt-tokens','10','--completion-tokens','2'],{env,encoding:'utf8'}));
     assert.deepEqual(budget,cli.budget);
     assert.equal(budget.inputModality,modality);
+    assert.deepEqual(budget.fittingHosts,['exact']);
+    assert.deepEqual(budget.possibleOnlyHosts,['unknown']);
     assert.deepEqual(budget.fits.map(row=>[row.model,row.provider]),[['test/'+modality+':free','exact']]);
     assert.deepEqual(budget.unknown.map(row=>[row.provider,row.missing]),[['unknown',['maxCompletionTokens']]]);
   }

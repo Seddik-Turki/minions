@@ -2033,7 +2033,7 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
 test('OpenRouter budget distinguishes exact fits, missing limits and known shortfalls', async () => {
   const {assessOpenRouterBudget} = await import('./discovery.mjs');
   const endpoint = {provider: 'exact', contextLength: 10, maxPromptTokens: 8, maxCompletionTokens: 2};
-  const image = {model: 'image', inputModalities: ['image'], endpointLimits: [
+  const image = {model: 'image', contextLength: 10, inputModalities: ['image'], endpointLimits: [
     endpoint, {...endpoint, provider: 'unpublished', maxPromptTokens: null},
     {...endpoint, provider: 'short', maxPromptTokens: null, contextLength: 9},
     {...endpoint, provider: 'zero', maxCompletionTokens: 0}
@@ -2046,4 +2046,13 @@ test('OpenRouter budget distinguishes exact fits, missing limits and known short
     ['image', ['maxPromptTokens']], ['no-modalities', ['inputModalities']]
   ]);
   assert.deepEqual(assessOpenRouterBudget(models, 9, 2, 'image').fits, []);
+  const fallback = assessOpenRouterBudget([
+    {...image, contextLength: 9, endpointLimits: [{...endpoint, provider:'too-small'}]},
+    {...image, contextLength: null, endpointLimits: [endpoint, {...endpoint,provider:'maybe'}]},
+    {...image, endpointLimits: [endpoint, endpoint, {...endpoint,provider:null}]}
+  ], 8, 2, 'image');
+  assert.deepEqual(fallback.fittingHosts, ['exact']);
+  assert.deepEqual(fallback.possibleOnlyHosts, ['maybe']);
+  assert.deepEqual(fallback.unknown.map(row => row.missing), [['modelContextLength'], ['modelContextLength']]);
+  assert.ok(![...fallback.fits,...fallback.unknown].some(row => row.provider === 'too-small'));
 });
