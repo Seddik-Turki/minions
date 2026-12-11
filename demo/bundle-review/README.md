@@ -11,7 +11,7 @@ python demo/bundle-review/evidence.py with-worker-loader > worker-bundle.jsonl
 Open Codex or Claude Code in the directory containing the packet and ask:
 
 ```text
-Use Minions to draft a short PR comment explaining why Lodash is in this build. Give the worker only worker-bundle.jsonl. Cite the packet lines for the importing source location and affected asset. Explain what the reported size measures. End with one thing the author should check before changing the import. Leave the comment in chat.
+Use Minions to draft a short PR comment explaining why Lodash is in this build. Give the worker only worker-bundle.jsonl. Cite the packet lines for the importing source location and affected asset. Use the exact byte count: assetBytes is the size reported for the output asset, and moduleStatBytes is the module statistic. These inputs do not measure gzip, transfer size, load timing, or savings. If the module is in a worker compilation, ask when the app starts that worker. If there are several importers, name them and ask which would still need the module after changing one import. Leave proposed library substitutions and refactors out of the comment. Return the draft in chat.
 ```
 
 Check the comment against the packet. The import comes from `src/timeout.worker.js` at `1:10-27`. The worker compilation emits `bundle.worker.js` at 72,438 bytes; the root `main` entry lists `bundle.js`. The 542,563-byte figure belongs to the Lodash module stat. Ask when the application starts the worker before attributing any of those bytes to initial page load. [Pinned worker build](https://github.com/webpack/webpack-bundle-analyzer/blob/a90b30c6dedae8343acaed2b0f7857c95ec89bd1/test/stats/with-worker-loader/stats.json)
