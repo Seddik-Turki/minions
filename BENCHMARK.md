@@ -94409,6 +94409,8 @@ For example, suppose the first dispute on paper 1607.07514 concerns Table 3. Its
 
 The last row is a coverage calculation. It assumes the coordinator has retained accepted evidence separately for each question and image and can combine it across replies. A worker that needs to compare figures together may still require a whole-question retry. None of these counts measure model tokens or answer quality.
 
+The planner can emit the last policy directly. With `--review-disputes current.json --accepted-figures accepted.json`, supply a JSON array of [paper ID, question ID, image filename] triples drawn from accepted evidence on the same roster and source assets. The planner expands disputes before dropping individual pairs, so a previously seen figure can still be assigned for a different question. Repeated triples are harmless; an unknown triple fails validation. Leave this option off for workers that need to see all of a question's figures together.
+
 To replay, run the preceding snippet through the assignment of `plan` (loading the digest-checked archive), then run:
 
 ```python
@@ -94443,6 +94445,9 @@ for paper, data in papers.items():
             reopen = {q for q, _ in outstanding}
             totals["wholeQuestions"] += sum(len(figs) for _, q, figs in rows if q in reopen)
             totals["missingCells"] += len(outstanding)
+            accepted = [[paper, q, f] for q, f in received]
+            retry = plan(rows, 1, disputes=[[paper, new]], accepted_figures=accepted)
+            assert Counter(pair for p in retry for pair in cells(p)) == Counter(outstanding)
             # Recover the original missing packet, then apply the completed-dispute delta.
             assert wanted <= received | cells(lost) | incremental
 print(dict(totals))

@@ -88,7 +88,7 @@ def disputed_images(papers, disputes):
 
 
 def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None, replies=None,
-         selected_ids=None, completed_disputes=None):
+         selected_ids=None, completed_disputes=None, accepted_figures=None):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -108,6 +108,18 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False, dispute
         if question in questions:
             raise ValueError(f"Repeated question in {paper}: {question}")
         questions[question] = list(dict.fromkeys(images))
+
+    accepted = defaultdict(set)
+    if accepted_figures is not None:
+        if not isinstance(accepted_figures, list):
+            raise ValueError("Expected an array of accepted [paper, question, image] entries")
+        for entry in accepted_figures:
+            if not isinstance(entry, list) or len(entry) != 3 or not all(isinstance(k, str) for k in entry):
+                raise ValueError("Expected an accepted [paper, question, image] entry")
+            paper, question, image = entry
+            if image not in papers.get(paper, {}).get(question, ()):
+                raise ValueError(f"Unknown accepted figure: {paper}/{question}/{image}")
+            accepted[paper, question].add(image)
 
     if selected_ids is not None:
         found = set()
@@ -137,6 +149,10 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False, dispute
 
     packets = []
     for paper, questions in papers.items():
+        if accepted:
+            questions = {q: [f for f in files if f not in accepted[paper, q]]
+                         for q, files in questions.items()}
+            questions = {q: files for q, files in questions.items() if files}
         if not questions:
             continue
         if minimize_attachments:
@@ -376,6 +392,8 @@ if __name__ == "__main__":
                       help="List changed current packet digests and paper-local filenames new to the roster")
     selection.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
                       help="pack all questions sharing a paper-local image with a disputed question")
+    parser.add_argument("--accepted-figures", type=Path, metavar="TRIPLES_JSON",
+                        help="With --review-disputes, exclude accepted [paper, question, image] evidence")
     parser.add_argument("--completed-disputes", type=Path, metavar="PREVIOUS_JSON",
                         help="With --review-disputes, omit questions fully reviewed by a previous dispute queue")
     selection.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
@@ -383,6 +401,8 @@ if __name__ == "__main__":
     selection.add_argument("--audit-worker", nargs=2, metavar=("AUDIT_JSON", "WORKER"),
                       help="pack only the globally unique question IDs assigned to this worker by the review sampler")
     args = parser.parse_args()
+    if args.accepted_figures is not None and args.review_disputes is None:
+        parser.error("--accepted-figures requires --review-disputes")
     if args.completed_disputes is not None and args.review_disputes is None:
         parser.error("--completed-disputes requires --review-disputes")
     if any((args.review_disputes, args.compare_reviewers, args.audit_worker)) and (
@@ -427,6 +447,11 @@ if __name__ == "__main__":
                 disputes = json.loads(args.review_disputes.read_text(encoding="utf-8-sig"))
                 if disputes is None:
                     raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
+            accepted_figures = None
+            if args.accepted_figures is not None:
+                accepted_figures = json.loads(args.accepted_figures.read_text(encoding="utf-8-sig"))
+                if accepted_figures is None:
+                    raise ValueError("Expected an array of accepted [paper, question, image] entries")
             completed_disputes = None
             if args.completed_disputes is not None:
                 completed_disputes = json.loads(args.completed_disputes.read_text(encoding="utf-8-sig"))
@@ -437,7 +462,8 @@ if __name__ == "__main__":
                 path, worker = args.audit_worker
                 selected_ids = audit_ids(json.loads(Path(path).read_text(encoding="utf-8-sig")), int(worker))
             packets = plan(rows, args.max_images, args.max_questions, selected_ids=selected_ids,
-                           minimize_attachments=args.minimize_attachments, disputes=disputes, completed_disputes=completed_disputes,
+                           minimize_attachments=args.minimize_attachments, disputes=disputes,
+                           completed_disputes=completed_disputes, accepted_figures=accepted_figures,
                            replies=([json.loads(path.read_text(encoding="utf-8-sig"))
                                      for path in args.compare_reviewers] if args.compare_reviewers else None))
         if args.changed_since is not None:

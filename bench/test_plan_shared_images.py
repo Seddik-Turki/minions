@@ -55,6 +55,15 @@ class SharedImageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan(rows, 2, replies=[invalid, right])
 
+    def test_accepted_figures_filter_after_dispute_expansion(self):
+        rows = [["p", "bridge", ["x", "y"]], ["p", "peer", ["x"]], ["other", "peer", ["x"]]]
+        accepted = [["p", "bridge", "x"], ["other", "peer", "x"]]
+        packets = plan(rows, 2, disputes=[["p", "bridge"]], accepted_figures=accepted * 2)
+        self.assertEqual(packets, plan([["p", "bridge", ["y"]], ["p", "peer", ["x"]]], 2))
+        for invalid in [{}, [["p", "bridge"]], [["other", "peer", "y"]]]:
+            with self.assertRaises(ValueError):
+                plan(rows, 1, disputes=[], accepted_figures=invalid)
+
     def test_completed_disputes_exclude_reviewed_questions_across_shared_images(self):
         rows = [["p", "a", ["x"]], ["p", "bridge", ["x", "y"]], ["p", "b", ["y"]],
                 ["other", "b", ["y"]]]
@@ -199,14 +208,14 @@ class SharedImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "roster.json"
             command = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(path)]
-            rows = [["A", "q1", ["ÃƒÂ©"]], ["B", "q1", ["x"]]]
+            rows = [["A", "q1", ["\u00e9"]], ["B", "q1", ["x"]]]
             path.write_text(json.dumps(rows), encoding="utf-8")
             packets = json.loads(subprocess.check_output(command))
             first, second = json.loads(subprocess.check_output(command + ["--list-packet-digests"]))
             body = subprocess.check_output(command + ["--packet-sha256", first.upper()])
             self.assertEqual(hashlib.sha256(body).hexdigest(), first)
             self.assertEqual(json.loads(body), packets[0])
-            for replacement in [["A", "new", ["ÃƒÂ©"]], ["A", "q1", ["other"]]]:
+            for replacement in [["A", "new", ["\u00e9"]], ["A", "q1", ["other"]]]:
                 path.write_text(json.dumps([replacement, rows[1]]), encoding="utf-8")
                 result = subprocess.run(command + ["--packet-sha256", first], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
