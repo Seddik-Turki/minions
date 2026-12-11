@@ -147,6 +147,10 @@ docker compose config --format json | free-sidekick compose-env api DATABASE_URL
 
 Minions reads the rendered configuration locally and returns only the service, variable name and status. `absent` means the service has no entry for that name, `empty` means the value is an empty string, `unresolved` means Compose emitted a null value, and `set` means a nonempty string. If the result is `absent`, check the service’s `environment` and `env_file` entries. A project `.env` file supplies interpolation values; an entry there alone does not pass the variable to the service. For `empty`, check whether an override cleared the value. For `set`, check which project and service launched the running container. This command checks the rendered configuration before launch. [Docker Compose config reference](https://docs.docker.com/reference/cli/docker/compose/config/)
 
+### Review translated UI strings in parallel
+
+Give one worker each locale and the screen context for the changed keys. Minions can flag a translation that changes what a button does even when its placeholders match. The six-string example includes a French move action translated as delete and an Estonian sidebar heading translated as laptop computers. Run the copyable prompt, verify each worker’s citations, and compare the results with the answer key. [Try the translation review](https://github.com/Seddik-Turki/minions/tree/master/demo/translation-review)
+
 ### Check a runbook command against installed CLI help
 
 Save the relevant subcommand's help from the version your team uses, then compare it with the runbook excerpt. For example:

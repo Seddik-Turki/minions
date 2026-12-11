@@ -1,0 +1,8 @@
+{
+  "debug.block": "Block",
+  "note.move": "Move note to {folder}",
+  "chat.attach": "Attach file to chat",
+  "sidebar.notebooks": "Notebooks",
+  "sync.disable": "Disable sync",
+  "note.open": "Open note {name}"
+}
