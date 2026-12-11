@@ -3284,7 +3284,7 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   const m=(id,input,cost=0)=>({id,tool_call:true,cost:{input:cost,output:cost},...(input===undefined?{}:{modalities:{input,output:['text']}})});
   // A synthetic public catalog. Every listing is $0 except the one under "paid".
   const catalog={
-    visionlab:{id:'visionlab',models:{
+    visionlab:{id:'visionlab',api:'https://visionlab.example/v1',models:{
       a:m('vl-image',['text','IMAGE']),b:m('vl-text',['text']),c:m('vl-unknown'),d:m('vl-empty',[])}},
     openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text'])}},
     'opencode-go':{id:'opencode-go',models:{a:m('go-vision',['image']),b:m('go-unknown')}},
@@ -3327,6 +3327,9 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.deepEqual([row('visionlab').models,row('visionlab').candidates,row('visionlab').byAccess],[['vl-image'],1,{unverified:1}]);
   // Absent and empty modality lists are counted separately, never presented as vision models.
   assert.equal(vision.unknownModalityModels,2);
+  assert.equal(vision.unknownApiLocationModels,1);
+  assert.equal(row('openrouter').unknownApiLocationModels,1);
+  assert.equal(row('visionlab').unknownApiLocationModels,0);
   assert.deepEqual([row('openrouter').models,row('openrouter').candidates,row('openrouter').byAccess,row('openrouter').namedVisionRouteMatches],
     [['lab/see:free'],1,{free_variant:1},0]);
   for(const p of vision.providers) assert.ok(p.models.every(id=>typeof id==='string'),p.provider);

@@ -375,19 +375,23 @@ export async function providerSummary({vision=false}={}) {
     if(!p) {
       const platform=curatedProvider(m.provider)?.id??(routes.some(r=>r.platform===m.provider)?m.provider:null);
       p={provider:m.provider,docs:m.docs,platform,namedRouteMatches:0,candidates:0,byAccess:{}};
-      if(vision) { p.models=[]; p.namedVisionRouteMatches=0; }
+      if(vision) { p.models=[]; p.namedVisionRouteMatches=0; p.unknownApiLocationModels=0; }
       providers.set(m.provider,p);
     }
     const matchingRoutes=p.platform ? routes.filter(r=>r.platform===p.platform && r.model===m.model) : [];
     if(matchingRoutes.length) p.namedRouteMatches++;
     if(vision && matchingRoutes.some(r=>r.capabilities?.includes('vision'))) p.namedVisionRouteMatches++;
-    if(vision) p.models.push(m.model);
+    if(vision) {
+      p.models.push(m.model);
+      if(m.loopbackApi !== false) p.unknownApiLocationModels++;
+    }
     if(m.loopbackApi === true) p.loopbackApiCandidates=(p.loopbackApiCandidates??0)+1;
     p.candidates++;
     p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
   }
   const summary={source:report.source,observedAt:report.observedAt,stale,byAccess:counts,providers:[...providers.values()]};
-  if(vision) return {...summary,inputModality:'image',unknownModalityModels};
+  if(vision) return {...summary,inputModality:'image',unknownModalityModels,
+    unknownApiLocationModels:summary.providers.reduce((n,p)=>n+p.unknownApiLocationModels,0)};
   return {...summary,
     addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null,
     changedSincePreviousRefresh:report.changed?.length??null};
