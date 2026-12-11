@@ -390,6 +390,25 @@ class CombinedHandoffTest(unittest.TestCase):
             archive.addfile(member, io.BytesIO(data))
         return [sys.executable, survey["__file__"], str(path)]
 
+    def test_pinned_passage_manifest(self):
+        text = "é😀\n"
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder, text)
+            archive_hash = hashlib.sha256(Path(cli[-1]).read_bytes()).hexdigest()
+            cli += ["--passage-manifest", "--expect-archive-sha256", archive_hash]
+            row = {"id": "p/S1P1", "length": 3, "textSha256": hashlib.sha256(text.encode()).hexdigest()}
+            single = cli + ["--read-passage", "p/S1P1"]
+            self.assertEqual(json.loads(subprocess.check_output(single)), row)
+            batch = cli + ["--read-paper-positions", "p", "0", "0"]
+            payload = (json.dumps([row, row]) + "\n").encode()
+            self.assertEqual(subprocess.check_output(batch + ["--max-reply-bytes", str(len(payload))]), payload)
+            for bad in (batch + ["--max-reply-bytes", str(len(payload) - 1)],
+                        single + ["--passage-offset", "0", "--max-reply-bytes", "200"],
+                        single + ["--expect-archive-sha256", "0" * 64], cli):
+                r = subprocess.run(bad, capture_output=True)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertEqual(r.stdout, b"")
+
     def test_batch_paper_positions(self):
         papers = {"p": {"full_text": [{"paragraphs": ["", "same"]}, {"paragraphs": [" ", "same"]}]}}
         first = {"id": "p/S1P2", "text": "same"}

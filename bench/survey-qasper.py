@@ -771,6 +771,12 @@ def read_paper_position(papers, paper_id, position):
     return read_paper_positions(papers, paper_id, [position])[0]
 
 
+def passage_identity(passage):
+    text = passage["text"]
+    return {"id": passage["id"], "length": len(text),
+            "textSha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+
+
 def passage_page(passage, offset, cap):
     text = passage["text"]
     if not 0 <= offset <= len(text):
@@ -2253,6 +2259,8 @@ if __name__ == "__main__":
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
     source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
                                help="Read source paragraphs in request order as one JSON array")
+    parser.add_argument("--passage-manifest", action="store_true",
+                        help="return each requested passage ID, code-point length and UTF-8 text SHA-256")
     section_format = parser.add_mutually_exclusive_group()
     section_format.add_argument("--section-or-sizes", action="store_true",
                                 help="return a section's size inventory if the complete section exceeds the cap")
@@ -2392,6 +2400,9 @@ if __name__ == "__main__":
     if args.section_reply_sizes and not args.section_passages:
         parser.error("--section-reply-sizes requires --section-passages")
     single_passage = args.read_passage is not None or args.read_paper_position is not None
+    if args.passage_manifest and (args.passage_offset is not None or not (
+            single_passage or args.read_passages or args.read_paper_positions)):
+        parser.error("--passage-manifest requires a passage lookup without --passage-offset")
     if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
         parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -2594,6 +2605,9 @@ if __name__ == "__main__":
                           else read_passage(papers, args.read_passage))
                 if args.passage_offset is not None:
                     result = passage_page(result, args.passage_offset, args.max_reply_bytes)
+            if args.passage_manifest:
+                result = ([passage_identity(row) for row in result] if isinstance(result, list)
+                          else passage_identity(result))
             if args.max_reply_bytes is None:
                 print(json.dumps(result))
             else:

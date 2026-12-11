@@ -89490,3 +89490,31 @@ for paper, rows, questions, ranked, _ in dispatch_inputs:
 print(dict(counts))
 assert counts == {"overlappingRetries": 527, "losses": 1014, "positions": 487}
 ```
+
+#### How can the coordinator obtain the expected digest for a paged passage?
+
+Use a trusted copy of the archive to run `python bench/survey-qasper.py ARCHIVE --expect-archive-sha256 HEX --read-paper-positions PAPER INDEX [INDEX ...] --passage-manifest`. Each entry contains the original citation ID, length in Unicode code points, and SHA-256 of the exact UTF-8 passage text. Supply those three values to `bench/reassemble-passage-pages.py ID LENGTH PAGES.jsonl --expect-text-sha256 DIGEST`. Obtain the manifest independently of the worker whose reply is being checked. A worker able to replace both the text and its expected digest can make a substitution pass.
+
+On the 1,451 three-position retrieval lists, the serialized manifests totaled 543,055 bytes and the largest was 380 bytes. Sending the same ordered lists with full text totaled 3,002,832 bytes. This is the cost of supplying verification metadata; a coordinator that still needs the passage bodies must fetch or receive them separately. One triple of short texts had a larger manifest than its full reply. Continue the question-pairing setup:
+
+```python
+counts = Counter()
+for paper, rows, questions, ranked, _ in dispatch_inputs:
+    for positions in ranked:
+        records = survey["read_paper_positions"](papers, paper, list(map(str, positions)))
+        manifest = [survey["passage_identity"](row) for row in records]
+        encoded = survey["passage_reply_bytes"](manifest)
+        for item, pos in zip(json.loads(encoded), positions, strict=True):
+            source = survey["read_passage"](papers, item["id"])
+            assert source["text"] == rows[pos]
+            assert item["length"] == len(rows[pos])
+            assert item["textSha256"] == hashlib.sha256(rows[pos].encode("utf-8")).hexdigest()
+        counts["batches"] += 1
+        counts["bodyBytes"] += len(survey["passage_reply_bytes"](records))
+        counts["manifestBytes"] += len(encoded)
+        counts["peakManifest"] = max(counts["peakManifest"], len(encoded))
+        counts["largerManifests"] += len(encoded) > len(survey["passage_reply_bytes"](records))
+print(dict(counts))
+assert counts == {"batches": 1451, "bodyBytes": 3002832, "manifestBytes": 543055,
+                  "peakManifest": 380, "largerManifests": 1}
+```
