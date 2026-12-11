@@ -100199,3 +100199,30 @@ print(counts)
 print(examples)
 assert counts == {"changed": 3448, "same": 561, "line change": 5, "text or count change": 2}
 ```
+
+### Can a worker distinguish a removed lint rule from the same text inside a string?
+
+A synthetic two-release capture put `PLR0912` inside a string in the new excerpt and removed it from the function's suppression comment. The task asked for the removed rule, the retained rule, and both physical source lines. Cerebras `gpt-oss-120b` used `read_file` and returned all four fields correctly: `PLR0912`, `C901`, 119 and 120. The worker used 523 input and 260 output tokens across two requests. This single trial measured extraction accuracy on these excerpts. The receipt includes the complete task, input, answer and usage in [lint-rule-citation.json](bench/receipts/lint-rule-citation.json).
+
+Replay from the repository root. Python's tokenizer finds the actual comments; the line numbers come from the source labels inside the capture.
+
+```python
+import io
+import json
+from pathlib import Path
+import tokenize
+
+receipt = json.loads(Path("bench/receipts/lint-rule-citation.json").read_bytes())
+comments = []
+for row in receipt["terminalOutput"].splitlines():
+    label, _, source = row.partition(": ")
+    if label.isdecimal():
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.COMMENT:
+                comments.append((int(label), set(token.string.removeprefix("# noqa: ").split(", "))))
+(old_line, old_rules), (new_line, new_rules) = comments
+removed, = old_rules - new_rules
+retained, = old_rules & new_rules
+expected = dict(removedRule=removed, retainedRule=retained, oldLine=old_line, newLine=new_line)
+assert json.loads(receipt["run"]["answer"]) == receipt["expected"] == expected
+```

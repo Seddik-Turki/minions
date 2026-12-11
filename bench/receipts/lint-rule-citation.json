@@ -1,0 +1,46 @@
+{
+  "task": "Compare the old and new suppression on the executable statement. Return a JSON object with removedRule, retainedRule, oldLine, newLine (the physical source line numbers). Ignore string contents. Do not infer whether a linter emits a warning.",
+  "terminalOutput": "Synthetic release A, widget.py\n118: note = \"# noqa: E501\"\n119: def build_widget(items):  # noqa: C901, PLR0912\nSynthetic release B, widget.py\n119: note = \"# noqa: PLR0912\"\n120: def build_widget(items):  # noqa: C901",
+  "expected": {
+    "removedRule": "PLR0912",
+    "retainedRule": "C901",
+    "oldLine": 119,
+    "newLine": 120
+  },
+  "run": {
+    "delegationId": "9533c79f-f448-4ea5-b66e-77942854acc8",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "cerebras",
+      "model": "gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "{\n  \"removedRule\": \"PLR0912\",\n  \"retainedRule\": \"C901\",\n  \"oldLine\": 119,\n  \"newLine\": 120\n}",
+    "attempts": [
+      {
+        "delegationId": "9533c79f-f448-4ea5-b66e-77942854acc8",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "cerebras",
+        "route": "sidekick-cerebras-gptoss",
+        "model": "gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 523,
+        "outputTokens": 260,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 900
+      }
+    ],
+    "turn": 1
+  },
+  "review": "accepted"
+}
