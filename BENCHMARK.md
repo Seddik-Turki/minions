@@ -83600,3 +83600,56 @@ assert ("library/typing.html", 159, 58) in missed
 for before, after in [(["A", "B"], ["B", "A"]), (["A", "A"], ["A"])]:
     assert before != after and set(before) == set(after)
 ```
+
+#### How many page digests should a manual worker group before a follow-up?
+
+Suppose the coordinator holds the Python 3.12.0 example digests, a worker holds 3.12.1, and both know the same sorted roster of 515 shared page paths. Sending every target page digest in one Base64 reply costs 14,974 tokens. Grouping eight consecutive pages at a time reduces this to 6,603 tokens across three message bodies: 1,917 for the group digests, 41 to request the differing groups by zero-based index, and 4,645 for their page digests. The coordinator recovers exactly the 29 pages whose ordered examples changed.
+
+Group widths 2, 4, 8, 16, 32 and 64 cost 9,140, 6,716, 6,603, 8,471, 12,641 and 13,253 tokens respectively. Wider groups shrink the initial reply but resend more unchanged page digests in the follow-up. Eight is the cheapest width tested for this upgrade. Counts use js-tiktoken 1.0.21 o200k_base and include a final LF for each compact JSON body. They exclude roster setup, instructions, envelopes and the added round-trip time. New and deleted paths need a separate roster comparison.
+
+Continue the inventory replay under “Can an unchanged heading outline hide a changed documentation example?” with `old`, `new` and `changed`. The page hash matches `--block-sequence-sha256`.
+
+```python
+import base64
+import json
+import subprocess
+
+def digest(data):
+    return hashlib.sha256(data).digest()
+
+def page_hash(blocks):
+    return digest(b"".join(digest(block.encode()) for block in blocks))
+
+paths = sorted(old.keys() & new.keys())
+prior = [page_hash(old[p][1]) for p in paths]
+target = [page_hash(new[p][1]) for p in paths]
+def body(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+def pack(values):
+    return body(base64.b64encode(b"".join(values)).decode())
+
+def unpack(packet):
+    raw = base64.b64decode(json.loads(packet), validate=True)
+    assert len(raw) % 32 == 0
+    return [raw[i:i+32] for i in range(0, len(raw), 32)]
+
+messages = [[pack(target)]]
+for width in (2, 4, 8, 16, 32, 64):
+    groups = [range(i, min(i + width, len(paths))) for i in range(0, len(paths), width)]
+    def root(values, group):
+        return digest(b"".join(values[i] for i in group))
+    summary = pack([root(target, g) for g in groups])
+    request = body([j for j, h in enumerate(unpack(summary)) if h != root(prior, groups[j])])
+    selected = [i for j in json.loads(request) for i in groups[j]]
+    reply = pack([target[i] for i in selected])
+    found = {paths[i] for i, h in zip(selected, unpack(reply), strict=True) if h != prior[i]}
+    assert found == changed
+    messages.append([summary, request, reply])
+js = """const e=require('js-tiktoken').getEncoding('o200k_base');
+const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(r=>r.map(s=>e.encode(s).length))))"""
+costs = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(messages).encode()))
+print(costs, list(map(sum, costs)))
+assert list(map(sum, costs)) == [14974, 9140, 6716, 6603, 8471, 12641, 13253]
+```
