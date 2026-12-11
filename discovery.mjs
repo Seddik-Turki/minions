@@ -168,10 +168,17 @@ export async function advertisedFreeModels() {
     throw error;
   }
   validateCatalog(catalog);
+  const eligibility = new Map();
   const models=[];
   for(const p of Object.values(catalog)) {
     for(const model of Object.values(p.models)) {
-      if(model.tool_call!==true || !zeroCost(model.cost)) continue;
+      const key = JSON.stringify([p.id, model.id]);
+      const eligible = model.tool_call === true && zeroCost(model.cost);
+      if (eligibility.has(key) && eligibility.get(key) !== eligible) {
+        throw Error('Provider catalog has an unexpected format: duplicate listings disagree on free tool eligibility');
+      }
+      eligibility.set(key, eligible);
+      if (!eligible) continue;
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
         contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }

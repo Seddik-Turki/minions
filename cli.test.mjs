@@ -1276,7 +1276,9 @@ test('provider catalog refreshes report material limit, modality and docs change
   const snapshot = await readFile(file, 'utf8');
   for (const broken of [
     {models:{}}, {id:'bad',models:'payload-marker'}, {id:'bad',models:[]},
-    {id:'bad',models:{x:null}}, {id:'bad',models:{x:{id:' '}}}
+    {id:'bad',models:{x:null}}, {id:'bad',models:{x:{id:' '}}},
+    {id:'bad',models:{first:model('shared'),second:model('shared',{cost:{input:1,output:0}})}},
+    {id:'bad',models:{first:model('shared',{tool_call:false}),second:model('shared')}}
   ]) {
     await writeFile(state,JSON.stringify({catalog:{...catalog(),broken}}));
     const rejected = spawnSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
