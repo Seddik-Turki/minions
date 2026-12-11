@@ -104283,3 +104283,70 @@ assert max(totals) == 34
 ```
 
 The wheel locator now supports `--include-parameters`. Each destination match includes `declarationThroughParameters.text` and its one-based `endLine`. Run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_vendor/rich/console.py 625 --same-file --include-parameters` with pip 26.2 on both sides to recover the constructor through line 658. Across all 131,112 supported occurrences in this replay, appending a dummy body to the extracted declaration and parsing it again reproduced the original function kind, name and parameter AST.
+
+## Which API review tickets need more than the same parameter declaration?
+
+Across adjacent releases of the 27 pinned pip wheels, **117,260 function or method pairs** had the same member path, enclosing class name (if any), function name, sync/async kind and parameter AST. In **1,314 pairs**, the parsed decorators, return annotation or both still differed. A worker comparing parameter declarations alone would have no evidence of those changes.
+
+| Change outside the matching parameters | Adjacent-release pairs |
+|---|---:|
+| Decorators only | 42 |
+| Return annotation only | 1,269 |
+| Both | 3 |
+| Neither | 115,946 |
+
+In pip 20.1, `DownloadCommand.run` gained `@with_cleanup` while its parameters stayed the same. In 21.2, `autocomplete` gained an explicit `-> None`. In 24.1, `_get_glibc_version` changed from `@functools.lru_cache()` to `@functools.lru_cache` and from a `Tuple[int, int]` to a `tuple[int, int]` return annotation. These are observable declaration changes. Determining their effect on callers requires examining the relevant code and runtime.
+
+The replay compares top-level functions and direct class methods only, drops a key if it resolves to multiple declarations in either release, preserves decorator order, and ignores formatting and function bodies. It counts comparisons per release pair. Run on Python 3.12 from the research package root with the pinned wheel directory as the argument.
+
+```python
+import ast, hashlib, sys, warnings, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+cache, previous, examples = {}, {}, {}
+stats = Counter()
+for release, pin in pins.items():
+    path = Path(sys.argv[1]) / release
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    current = {}
+    with zipfile.ZipFile(path) as archive:
+        for member in archive.infolist():
+            if not member.filename.startswith("pip/") or not member.filename.endswith(".py"):
+                continue
+            data = archive.read(member)
+            if data not in cache:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    body = ast.parse(data).body
+                by_name = defaultdict(list)
+                def record(owner, n):
+                    key = (owner, n.name)
+                    by_name[key].append((type(n).__name__, ast.dump(n.args),
+                                         tuple(ast.dump(d) for d in n.decorator_list),
+                                         ast.dump(n.returns) if n.returns is not None else None))
+                for n in body:
+                    if isinstance(n, functions):
+                        record("", n)
+                    elif isinstance(n, ast.ClassDef):
+                        for child in n.body:
+                            if isinstance(child, functions):
+                                record(n.name, child)
+                cache[data] = {k:v[0] for k,v in by_name.items() if len(v) == 1}
+            current.update({(member.filename, *k):v for k,v in cache[data].items()})
+    for key in sorted(current.keys() & previous.keys()):
+        a, b = previous[key], current[key]
+        if a[:2] == b[:2]:
+            diff = (a[2] != b[2], a[3] != b[3])
+            stats[diff] += 1
+            if any(diff):
+                examples.setdefault(diff, (release, key, a[2:], b[2:]))
+    previous = current
+print(stats)
+for k,v in examples.items(): print(k, str(v)[:650])
+assert stats == Counter({(False,False):115946, (True,False):42, (False,True):1269, (True,True):3})
+```
