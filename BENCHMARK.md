@@ -85734,3 +85734,48 @@ for release, pin in pins.items():
         if name == "wrap-ansi":
             assert (alias[0], plain[0]) == ("7.0.0", "8.1.0")
 ```
+
+#### Can a worker reuse the next dependency lookup for an aliased npm package?
+
+In both pinned npm archives, `@isaacs/cliui` declares all three aliases above **and** their unaliased counterparts. Resolve from the requester's own manifest before following another dependency. For example, `strip-ansi` from this requester resolves to version 7.1.0 in its nested installation; `strip-ansi-cjs` resolves to version 6.0.1 at the top level. Both in turn declare `ansi-regex`. Following from the first lands under `@isaacs/cliui/node_modules`, while following from the second lands at the archive's top level.
+
+| First dependency pair | Unaliased / aliased versions | Direct dependency names present in both |
+| --- | --- | --- |
+| string-width / string-width-cjs | 5.1.2 / 4.2.3 | emoji-regex, strip-ansi |
+| strip-ansi / strip-ansi-cjs | 7.1.0 / 6.0.1 | ansi-regex |
+| wrap-ansi / wrap-ansi-cjs | 8.1.0 / 7.0.0 | ansi-styles, string-width, strip-ansi |
+
+All six shared follow-up names resolve to different manifest paths between their two starting installations, in each release. A coordinator caching a path citation by just the declared package name and next dependency would reuse the wrong location for one branch. The existing locator preserves the original request key on the first hop and the resolved manifest as the requester on the second. The replay exercises both branches of every pair through the CLI, for 24 two-hop results.
+
+From the repository root, use the preceding archive pins and `NPM_ARCHIVES` setting:
+
+```python
+from pathlib import Path
+import json, os, runpy, subprocess, sys
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+requester = "package/node_modules/@isaacs/cliui/package.json"
+for version, pin in pins.items():
+    archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    manifests = locator["load_manifests"](archive, pin)
+    for base in ("string-width", "strip-ansi", "wrap-ansi"):
+        hops = [locator["lookup"](manifests, requester, dep) for dep in (base, base + "-cjs")]
+        queues = []
+        for hop in hops:
+            assert hop["requester"] == requester and hop["name"] == base
+            deps = manifests[hop["manifest"]].get("dependencies", {})
+            queues.append({dep: locator["lookup"](manifests, hop["manifest"], dep)["manifest"] for dep in deps})
+        shared = queues[0].keys() & queues[1].keys()
+        assert [h["version"] for h in hops] == {
+            "string-width": ["5.1.2", "4.2.3"], "strip-ansi": ["7.1.0", "6.0.1"],
+            "wrap-ansi": ["8.1.0", "7.0.0"]}[base]
+        assert len(shared) == {"string-width": 2, "strip-ansi": 1, "wrap-ansi": 3}[base]
+        for dep in sorted(shared):
+            assert queues[0][dep] != queues[1][dep]
+            for hop, queue in zip(hops, queues, strict=True):
+                cmd = [sys.executable, "bench/locate-npm-dependency.py", str(archive), requester,
+                       hop["dependency"], "--follow", dep, "--expect-target-manifest", queue[dep]]
+                first, second = json.loads(subprocess.check_output(cmd))
+                assert first == hop and second["requester"] == first["manifest"]
+                assert second["dependency"] == dep and second["manifest"] == queue[dep]
+        print(version, base, sorted(shared))
+```
