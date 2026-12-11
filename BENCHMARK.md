@@ -86293,3 +86293,67 @@ edited = {**source, "index.js": (mode, body + b"\n")}
 assert edited["package.json"] == source["package.json"] and edited != source
 assert (before, after) == (18529894, 8851277)
 ```
+
+#### When should an npm review stay with its previous worker?
+
+Suppose each worker retains completed source reviews across releases, and the coordinator can send an assignment to its previous owner. Each pinned npm release has 191 distinct source reviews. Of these, 186 carry over with identical relative paths, modes and contents. The five new reviews require 353,594 uncompressed source bytes under a whole-package transfer policy.
+
+Assign the first release largest package first to the least-loaded worker. For the second release, compare starting the same scheduler from scratch with keeping each unchanged review on its previous worker and assigning only the new reviews. Both schedulers balance by total assigned source bytes. Charge a transfer whenever the assigned worker lacks the exact review.
+
+| Workers | Fresh schedule transfers | Keep owners transfers | Fresh schedule bytes sent | Keep owners bytes sent | Fresh peak assigned bytes | Keep owners peak assigned bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 91 | 5 | 1,523,884 | 353,594 | 4,252,639 | 4,256,505 |
+| 4 | 91 | 5 | 1,202,910 | 353,594 | 2,126,875 | 2,143,290 |
+| 8 | 120 | 5 | 1,608,818 | 353,594 | 1,852,099 | 1,852,099 |
+| 16 | 119 | 5 | 1,842,384 | 353,594 | 1,852,099 | 1,852,099 |
+
+With eight workers, retaining owners avoids sending 115 unchanged packages again and saves 1,255,224 bytes with the same peak assignment size. With four workers the peak grows by 16,415 bytes. These counts assume stable worker identities, retained review state, and no sharing between workers. They exclude dispatch messages and the coordinator's work to verify identical content. Peak assignment size includes cache hits and measures neither execution time nor peak network traffic.
+
+Continue the [pinned inventory replay](#how-much-bundled-code-needs-another-review-when-npm-updates) with the two archives in release order:
+
+```python
+def review_jobs(inv):
+    jobs = {}
+    for root, (_, files) in sorted(inv.items()):
+        key = hashlib.sha256(files["package.json"][1]).hexdigest()
+        if key in jobs:
+            assert files == jobs[key][1]
+        else:
+            jobs[key] = (root, files)
+    return jobs
+
+first, second = map(review_jobs, (old, new))
+shared = first.keys() & second.keys()
+assert all(first[k][1] == second[k][1] for k in shared)
+
+def schedule(jobs, retained, workers):
+    owners = retained.copy()
+    loads = [0] * workers
+    sizes = {k: sum(len(body) for _, body in files.values()) for k, (_, files) in jobs.items()}
+    for k, w in retained.items():
+        loads[w] += sizes[k]
+    for k in sorted(jobs.keys() - retained.keys(), key=lambda k: (-sizes[k], jobs[k][0])):
+        w = min(range(workers), key=lambda i: (loads[i], i))
+        owners[k] = w
+        loads[w] += sizes[k]
+    assert owners.keys() == jobs.keys() and sum(loads) == sum(sizes.values())
+    return owners, max(loads)
+
+assert (len(first), len(second), len(shared)) == (191, 191, 186)
+rows = []
+for workers in (2, 4, 8, 16):
+    previous, _ = schedule(first, {}, workers)
+    for sticky in (False, True):
+        retained = {k: previous[k] for k in shared} if sticky else {}
+        current, peak = schedule(second, retained, workers)
+        misses = [k for k in second if current[k] != previous.get(k)]
+        charged = sum(len(body) for k in misses for _, body in second[k][1].values())
+        rows.append((workers, sticky, len(misses), charged, peak))
+print(*rows, sep="\n")
+assert rows == [
+    (2, False, 91, 1523884, 4252639), (2, True, 5, 353594, 4256505),
+    (4, False, 91, 1202910, 2126875), (4, True, 5, 353594, 2143290),
+    (8, False, 120, 1608818, 1852099), (8, True, 5, 353594, 1852099),
+    (16, False, 119, 1842384, 1852099), (16, True, 5, 353594, 1852099),
+]
+```
