@@ -927,7 +927,7 @@ else switch (command) {
   case 'compose-env': {
     const [service,variable]=rest;
     if(rest.length!==2 || !/^[a-zA-Z0-9._][a-zA-Z0-9._-]*$/.test(service) ||
-        !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(variable))
+        !variable || /[=\x00-\x1f\x7f]/.test(variable))
       fail('Usage: docker compose config --format json | free-sidekick compose-env SERVICE VARIABLE');
     if(process.stdin.isTTY) fail('Pipe docker compose config --format json into this command.');
     let config;

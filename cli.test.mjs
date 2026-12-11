@@ -189,14 +189,14 @@ async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
 test('compose-env reports only the requested service variable state',()=>{
   const run=(input,key='TOKEN',service='api')=>spawnSync(process.execPath,[bin,'compose-env',service,key],{input,encoding:'utf8'});
   const secret='private-fixture-value';
-  const config=JSON.stringify({services:{api:{environment:{TOKEN:secret,EMPTY:'',UNRESOLVED:null}},other:{environment:{ELSEWHERE:secret}}}});
-  for(const [key,status] of [['TOKEN','set'],['EMPTY','empty'],['UNRESOLVED','unresolved'],['ELSEWHERE','absent'],['constructor','absent']]) {
+  const config=JSON.stringify({services:{api:{environment:{TOKEN:secret,EMPTY:'',UNRESOLVED:null,'discovery.type':'single-node'}},other:{environment:{ELSEWHERE:secret}}}});
+  for(const [key,status] of [['TOKEN','set'],['discovery.type','set'],['EMPTY','empty'],['UNRESOLVED','unresolved'],['ELSEWHERE','absent'],['constructor','absent']]) {
     const result=run(config,key);
     assert.equal(result.status,0,result.stderr);
     assert.deepEqual(JSON.parse(result.stdout),{service:'api',variable:key,status});
     assert.equal(result.stderr,'');
   }
-  for(const result of [run(secret),run(config,'TOKEN','missing'),run('{"services":{"api":{"environment":[]}}}')]) {
+  for(const result of [run(secret),run(config,'TOKEN='+secret),run(config,'TOKEN','missing'),run('{"services":{"api":{"environment":[]}}}')]) {
     assert.equal(result.status,1); assert.equal(result.stdout,''); assert.ok(!result.stderr.includes(secret));
   }
 });
