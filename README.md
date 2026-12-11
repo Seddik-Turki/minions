@@ -37,6 +37,17 @@ free-sidekick upgrade-check pdb.yaml "Kubernetes 1.25" "https://github.com/kuber
 
 The worker reviews the file and guide, explains a potential behavior change, and suggests what to check before rollout. The command prints a review only when the worker supplies matching quotes from both sources. Review those lines before applying a change. By default an eligible worker can read the file. Add `--local` to use a local model. Minions still fetches the public guide from GitHub.
 
+### Check a runbook command against installed CLI help
+
+Save the relevant subcommand's help from the version your team uses, then compare it with the runbook excerpt. For example:
+
+```sh
+docker compose up --help > compose-up-help.txt
+free-sidekick check-command deploy.md compose-up-help.txt
+```
+
+Minions reads both files and returns the worker's verdict (`consistent`, `conflict`, or `inconclusive`), supporting lines from each file, and a suggested next check. A successful review means the quotes matched. Check the cited usage before editing your runbook. Only the first command above invokes Docker. Add `--local` to the Minions command to keep both files on your machine.
+
 ### Ask your coding agent
 
 Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. For the tester build, open the tester setup link above and paste its branch-specific invitation instead.

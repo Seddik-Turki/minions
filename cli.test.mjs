@@ -186,6 +186,31 @@ async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
   return {workspace, child};
 }
 
+test('check-command requires two distinct sources, a known verdict and verified excerpts',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-runbook-');
+  await writeFile(path.join(dir,'deploy.md'),'widget publish --force\n');
+  await writeFile(path.join(dir,'help.txt'),'--force was replaced by --confirm\n');
+  const mock=path.join(dir,'worker.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,opts)=>{
+    if(!String(url).includes('groq.com')) throw Error('unexpected URL');
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:process.env.TEST_REPORT} :
+      {role:'assistant',tool_calls:['deploy.md','help.txt'].map((file,i)=>({id:'r'+i,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}))};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+  };`);
+  const evidence=[{location:'deploy.md:1',quote:'publish --force'},{location:'help.txt:1',quote:'replaced by --confirm'}];
+  const run=(changes={},help='help.txt')=>spawnSync(process.execPath,[bin,'check-command','deploy.md',help],{cwd:dir,
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',
+      TEST_REPORT:JSON.stringify({verdict:'conflict',finding:'The runbook uses a replaced flag.',nextCheck:'Check the installed version.',evidence,...changes}),
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
+  const ok=run();
+  assert.equal(ok.status,0,ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout).sourceLines.map(row=>row.text),['widget publish --force','--force was replaced by --confirm']);
+  for(const bad of [run({verdict:'yes'}),run({evidence:[evidence[0]]}),run({evidence:[evidence[0],{...evidence[1],quote:'invented'}]}),run({},'./deploy.md')]) {
+    assert.equal(bad.status,1); assert.equal(bad.stdout,'');
+  }
+});
+
 test('upgrade-check verifies every quoted line and requires both the local file and pinned guide',async t=>{
   const {dir}=await ownedTempDir(t,'minions-upgrade-');
   await writeFile(path.join(dir,'config.yaml'),'version: legacy\nselector: {}\n');
