@@ -116,6 +116,7 @@
     "bench/locate-csv-records.py",
     "bench/plan-csv-date-reads.py",
     "bench/plan-rolling-exports.py",
+    "bench/plan-export-rebuilds.py",
     "bench/audit-csv-cursor.py",
     "bench/reconcile-snapshot-ids.py",
     "bench/plan-block-reads.py",

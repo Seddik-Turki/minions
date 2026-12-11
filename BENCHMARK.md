@@ -101977,3 +101977,5 @@ for first in range(len(base)-period):
 print(counts)
 assert counts == {"reused":20900, "rebuilt":2200, "new":275, "same-slot body matches":0}
 ```
+
+Run `python bench/plan-export-rebuilds.py old.json new.json --window 7` on two manifests from `plan-csv-date-reads.py --daily-digests`. The command returns a reusable count and an ordered list of ISO start dates to build for the new interval. It assumes every complete old window of the same width was cached with the same export settings. A header or date-field change schedules every complete new window. A change in the source file digest alone permits reuse when the dates and their daily digests agree. A period shorter than the window produces an empty queue. The comparison matched every start date obtained by hashing full exports across the 275 shifted-period trials above.
