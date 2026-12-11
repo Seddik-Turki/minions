@@ -854,6 +854,15 @@ python bench/locate-csv-records.py multi_col_1046.csv --field Characteristic --e
 
 Pass `--expect-sha256 HEX` with the digest recorded when the table was assigned to verify the exact CSV bytes before lookup. On exit 0, `items[0].id` is the cell text (`442`). `firstLine` and `lastLine` locate the record. Check the exit status before consuming the value. Exit 3 means the row filter matched zero or multiple records. If the key repeats, resolve the ambiguity using another source field with `--where-equals FIELD VALUE`. A lookup establishes the value at that coordinate. For a maximum, compare every eligible value. For a causal explanation, request evidence for the cause. The six-question worker reply is in `bench/receipts/chartqa-cell-lookup.json`. Its grading replay appears under “Can a worker answer the six shared-table questions by returning cell coordinates?” in `BENCHMARK.md`.
 
+For a single lookup in a ChartQA table, return the row when it contains one series. For a multi-series table, return the requested cell with its heading. This rule chose the smaller reply or tied on all 7,959 cell lookups in the 625-table human-test study using o200k_base. If several questions reuse the same small table, consider sending it once. From the package root, these examples use local CSVs:
+
+```sh
+python bench/survey-chartqa-tables.py --read-row 6122.csv Good --at-data-row 3
+python bench/survey-chartqa-tables.py --read-row 83600580007593.csv Iran --column 6
+```
+
+The first returns the third nonempty data record, with value 475. Another row named Good has value 75. The second returns the raw string 10.424756 with the series heading 1984. Column 1 is the entity. Check the returned series against the question and use `--expect-table-sha256 HEX` to pin either read to the assigned bytes. When proposed answers conflict, allow the worker to report a different source value and cite its location.
+
 ### Splitting CSV work across assignments
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
