@@ -89932,3 +89932,31 @@ print(summary)
 assert summary[8, "page order"] == (100, 0, 1, 26)
 assert summary[8, "digest order"] == (0, 257, 257, 25700)
 ```
+
+#### What if the worker and coordinator already share the previous review inventory?
+
+For a release-to-release handoff, both parties may already have the previous manual and the same block extraction rule. The worker can advertise its retained reviews in one message. Sort the old content keys, set one bit per retained key, and send the packed bitmap plus a SHA-256 binding it to the ordered inventory and versioned review scope. The coordinator intersects the decoded keys with its target inventory and dispatches the missing bodies. This assumes the reviews eligible for reuse come from the shared inventory. Obtaining or synchronizing that inventory has a separate cost.
+
+On the shared Python 3.12.0 inventory of 2,318 distinct examples, the packaged JSON packet takes **460 bytes** including the Base64 bitmap, hex digest and LF. A complete prior cache needs another 12,818 bytes for the 16 new 3.12.1 bodies, totaling **13,278 bytes**. An empty cache costs 533,238 bytes including the announcement. Keeping every other sorted shared key costs 285,616 bytes including 1,168 target bodies. These totals cover the announcement and raw missing bodies, excluding review results, framing and archive acquisition. A peer making false claims about its cache can still set incorrect bits.
+
+Run `python bench/review-cache-bitmap.py encode OLD-KEYS.json CACHED-KEYS.json --scope doctest-block-text-review/v1` on the worker. On the coordinator run `python bench/review-cache-bitmap.py decode OLD-KEYS.json PACKET.json --scope doctest-block-text-review/v1`. The inputs for keys are arrays of distinct lowercase SHA-256 strings. Reordering the input roster is harmless because both ends sort it. Changing a key or the scope invalidates the packet. The scope should identify the check and every review dependency beyond the content itself.
+
+Continue the two-release Python inventory replay:
+
+```python
+import json, runpy
+codec = runpy.run_path("bench/review-cache-bitmap.py")
+roster = [key.hex() for key in old]
+scope = "doctest-block-text-review/v1"
+common = sorted(old.keys() & new.keys())
+for retained in (set(), set(old), set(common[::2])):
+    packet = codec["encode"](roster, scope, [key.hex() for key in retained])
+    wire = (json.dumps(packet, separators=(",", ":")) + "\n").encode()
+    decoded = set(map(bytes.fromhex, codec["decode"](roster[::-1], scope, json.loads(wire))))
+    assert decoded == retained
+    needed = new.keys() - decoded
+    assert needed == new.keys() - retained
+    print(len(retained), len(wire), len(needed), len(wire) + sum(len(new[k]) for k in needed))
+    assert len(wire) == 460
+    assert len(wire) + sum(len(new[k]) for k in needed) == {0: 533238, 2318: 13278, 1152: 285616}[len(retained)]
+```

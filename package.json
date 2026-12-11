@@ -341,6 +341,7 @@
     "bench/survey-qasper.py",
     "bench/check-question-citations.py",
     "bench/reassemble-passage-pages.py",
+    "bench/review-cache-bitmap.py",
     "bench/survey-spdx-catalogs.py",
     "bench/survey-spdx-upgrade.py",
     "bench/survey-spdx-fixtures.py",
