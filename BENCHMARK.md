@@ -85791,6 +85791,8 @@ A worker assigned to review a particular dependency chain can return the correct
 
 For example, starting at `pacote`, both `@npmcli/package-json → glob` and `cacache → glob` satisfy the same `--expect-target-manifest` check for the top-level `glob/package.json`. Both are valid ways to reach the file. To grade a worker asked specifically for the `cacache` chain, compare its first dependency and intermediate manifest as well. An assignment asking only for the final file can reuse the same file review across these two routes.
 
+To enforce the whole route in the locator CLI, repeat `--expect-hop-manifest PATH` once per dependency, in traversal order. For the cacache example, pass `--expect-hop-manifest package/node_modules/cacache/package.json --expect-hop-manifest package/node_modules/glob/package.json`. A mismatch names the first differing hop and emits no partial report.
+
 Run from the repository root with the archive pins and `NPM_ARCHIVES` setting above:
 
 ```python

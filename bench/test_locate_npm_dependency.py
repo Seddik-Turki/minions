@@ -63,6 +63,22 @@ class ManifestCitationTest(unittest.TestCase):
                 self.assertIn(top, wrong.stderr)
                 self.assertIn(expected, wrong.stderr)
 
+    def test_ordered_manifest_expectations(self):
+        root = '{"dependencies":{"demo":"1"}}'
+        demo = '{"name":"demo","version":"1","dependencies":{"leaf":"2"}}'
+        leaf = "package/node_modules/leaf/package.json"
+        copies = [(leaf, '{"name":"leaf","version":"2"}')]
+        plain = self.locate(root, demo, "--follow", "leaf", extra=copies)
+        self.assertEqual(plain.returncode, 0)
+        for paths, code in [([TARGET, leaf], 0), ([leaf, leaf], 1), ([TARGET, TARGET], 1),
+                            ([TARGET], 2), ([TARGET, leaf, leaf], 2)]:
+            with self.subTest(paths=paths):
+                options = [arg for path in paths for arg in ("--expect-hop-manifest", path)]
+                result = self.locate(root, demo, "--follow", "leaf", "--expect-target-manifest", leaf,
+                                     *options, extra=copies)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(result.stdout, "" if code else plain.stdout)
+
     def test_distinct_objects_can_repeat_a_key(self):
         result = self.locate('{"dependencies":{"demo":"1"},"devDependencies":{"demo":"2"}}',
                              '{"name":"demo","version":"1"}')

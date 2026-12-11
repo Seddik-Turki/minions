@@ -99,15 +99,24 @@ def main():
                         help="follow a dependency from the preceding result; repeat for more hops")
     parser.add_argument("--expect-target-manifest", metavar="PATH",
                         help="require the final resolved manifest to match this exact archive member path")
+    parser.add_argument("--expect-hop-manifest", action="append", metavar="PATH",
+                        help="verify every resolved manifest; supply one archive path per hop in order")
     args = parser.parse_args()
+    names = [args.dependency, *args.follow]
+    if args.expect_hop_manifest is not None and len(args.expect_hop_manifest) != len(names):
+        parser.error("--expect-hop-manifest requires one path per dependency hop")
     try:
         manifests = load_manifests(args.archive, args.expect_archive_sha256)
         requester = args.requester
         hops = []
-        for name in [args.dependency, *args.follow]:
+        for index, name in enumerate(names):
             hop = lookup(manifests, requester, name, args.include_optional)
             hops.append(hop)
             requester = hop["manifest"]
+            if args.expect_hop_manifest is not None:
+                expected = args.expect_hop_manifest[index]
+                if requester != expected:
+                    raise ValueError(f"Hop {index + 1} ({name}): expected {expected!r}, resolved {requester!r}")
         if args.expect_target_manifest is not None and requester != args.expect_target_manifest:
             raise ValueError(f"Expected target manifest {args.expect_target_manifest!r}, resolved {requester!r}")
         result = hops if args.follow else hops[0]
