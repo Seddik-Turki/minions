@@ -62927,6 +62927,63 @@ pattern = re.compile(r"^#\s*noqa\b", re.I)
 marks[token.line[:token.start[1]].strip(), token.string.strip()] += 1
 ```
 
+#### How often does a lint suppression need a new citation without a changed inventory?
+
+Across 3,448 changed same-path Python files in 26 adjacent pip upgrades, comparing ordered `(line, source prefix, suppression comment)` rows queued **241 file pairs**. Comparing the multiset of just the source prefix and comment queued **111**. The other **130 of 241** had the same marked text and multiplicity. A coordinator can send those files for citation refresh while reserving the suppression-text review queue for the 111 changed inventories.
+
+For example, between pip 20.0 and 20.1, the marked import of `pip._internal.utils.inject_securetransport` in `pip/_internal/__init__.py` moved from line 2 to line 1 with its bare `# noqa` intact. Comparing multisets preserves duplicate counts but cannot identify which occurrence moved, or whether the surrounding scope changed. Reopen the current source before reusing an occurrence-specific finding.
+
+Run from the repository root with the pinned wheel directory as the first argument.
+
+```python
+from collections import Counter
+from functools import lru_cache
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import re, runpy, sys, tokenize, zipfile
+
+@lru_cache(maxsize=None)
+def marks(source):
+    result = []
+    lines = BytesIO(source.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+    for t in tokenize.tokenize(lines.readline):
+        if t.type == tokenize.COMMENT and re.match(r"^#\s*noqa\b", t.string, re.I):
+            result.append((t.start[0], t.line[:t.start[1]].strip(), t.string.strip()))
+    return tuple(result)
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+example = None
+previous = {}
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    for path in sorted(previous.keys() & current.keys()):
+        if previous[path] == current[path]:
+            continue
+        counts["changedFiles"] += 1
+        old, new = marks(previous[path]), marks(current[path])
+        if old == new:
+            continue
+        counts["coordinateQueue"] += 1
+        a, b = (Counter((code, comment) for _, code, comment in rows) for rows in (old, new))
+        if a != b:
+            counts["contentQueue"] += 1
+        else:
+            counts["coordinatesOnly"] += 1
+            if example is None and len(old) == len(new) == 1:
+                example = name, path, old[0], new[0]
+    previous = current
+print(dict(counts), example)
+assert counts == {"changedFiles": 3448, "coordinateQueue": 241, "coordinatesOnly": 130, "contentQueue": 111}
+assert example[1] == "pip/_internal/__init__.py"
+assert (example[2][0], example[3][0]) == (2, 1) and example[2][1:] == example[3][1:]
+```
+
 #### Does a literal lint-marker search produce the same review queue?
 
 A case-sensitive search for `# noqa` returned 3,209 physical line occurrences across the 11,548 Python members of the 27 pinned pip wheels. It found all 3,163 lines selected by [the wheel survey](bench/survey-pip-vendoring.py) under its **initial comment marker** rule and returned 46 additional occurrences. Identical files shipped in different releases count separately.
