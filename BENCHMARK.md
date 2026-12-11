@@ -103955,3 +103955,66 @@ expected = {"size": (7418,251,0,3197), "timestamp": (0,0,7418,3448),
 for label, row in expected.items():
     assert tuple(counts[label,r,s] for r,s in ((True,True),(True,False),(False,True),(False,False))) == row
 ```
+
+## How many newly added wheel paths can reuse a review from another path?
+
+A release coordinator with a complete set of content-only reviews for the previous pip wheel can check an added Python member against every old member before assigning fresh reading. Across 26 adjacent upgrades, **304 of 311 added paths contained bytes absent from the preceding wheel**. Two nonempty files matched a single removed path, with exactly one destination in the new wheel. The other five matches were empty files with multiple possible predecessors.
+
+| New release | Removed member | Added member with identical bytes | Bytes |
+|---|---|---|---:|
+| 20.1 | `pip/_internal/distributions/source.py` | `pip/_internal/distributions/sdist.py` | 4,086 |
+| 23.0 | `pip/_vendor/pep517/_compat.py` | `pip/_vendor/pyproject_hooks/_compat.py` | 138 |
+
+The two unique pairs account for just 4,224 of 3,083,594 added bytes. In 20.1 the new empty `pip/_internal/resolution/__init__.py` matches eight older files. A coordinator can reuse an observation about those bytes but cannot infer the originating path from the match. Looking in the reverse direction, 10 of 278 removed paths had content that survived somewhere in the next wheel. Even for a unique pair, imports, packaging behavior and other path-dependent findings need their own checks.
+
+From the research package root, pass the directory containing the 27 pinned wheels. The replay compares complete member bytes and only consults the immediately preceding release.
+
+```python
+import ast, hashlib, sys, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+counts = Counter()
+examples = {}
+previous = None
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(path) as archive:
+        members = [i for i in archive.infolist() if i.filename.startswith("pip/") and i.filename.endswith(".py")]
+        current = {i.filename: archive.read(i) for i in members}
+        assert len(members) == len(current)
+    if previous is not None:
+        by_body = defaultdict(list)
+        for old, data in sorted(previous.items()):
+            by_body[data].append(old)
+        for new in sorted(current.keys() - previous.keys()):
+            data = current[new]
+            old_paths = by_body.get(data, [])
+            category = ("new body" if not old_paths else "several" if len(old_paths) > 1
+                        else "old path removed" if old_paths[0] not in current
+                        else "old path still identical" if current[old_paths[0]] == data
+                        else "old path now different")
+            counts[category] += 1
+            if old_paths:
+                counts["reusable bytes"] += len(data)
+                counts["empty matches"] += not data
+                examples.setdefault(category, (name, new, len(data), len(old_paths), old_paths[:2]))
+            counts["added bytes"] += len(data)
+            if category == "old path removed":
+                print(name, old_paths[0], new, len(data))
+                counts["sole new destination"] += sum(v == data for v in current.values()) == 1
+        live_bodies = set(current.values())
+        for removed in previous.keys() - current.keys():
+            counts["removed content survives" if previous[removed] in live_bodies
+                   else "removed content absent"] += 1
+    previous = current
+print(counts)
+print(examples)
+assert counts == Counter({"new body":304, "several":5, "old path removed":2, "empty matches":5,
+                          "sole new destination":2, "added bytes":3083594, "reusable bytes":4224,
+                          "removed content survives":10, "removed content absent":268})
+```
