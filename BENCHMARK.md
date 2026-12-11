@@ -99777,3 +99777,44 @@ assert metrics == dict(run_bytes=78740, run_tokens=46161, prior_bytes=97173, pri
                        best_bytes=78474, best_tokens=45947, run_byte_wins=399, run_token_wins=398,
                        byte_choice_tokens=45978, byte_choice_losses=6)
 ```
+### Which predictions can skip the missing-summary replay?
+
+On the six-feature UCI HAR classifier above, a distance bound certified **2,461 of 7,352 windows** as keeping the same predicted label after any one of the other 20 training summaries disappeared. Checking against the omission models found zero incorrect certificates. A worker seeking the exact list of changed windows could send the remaining 4,891 windows through replay. That set contains all 3,695 windows that changed under at least one omission, plus 1,196 stable ones.
+
+For each activity, the coordinator takes the smallest and largest value of each centroid coordinate over the possible omissions. These intervals form a six-dimensional box containing every eligible centroid for that activity. For a given window, the farthest corner bounds the original winner's worst distance. The closest point in each rival box bounds its best distance. If the winner still wins those comparisons, it wins under every omission. Equality is safe only when the original winner has priority under the classifier's ascending-label tie rule.
+
+The intervals combine extremes that may come from different omissions, so overlapping distance bounds leave the window unresolved. The replay uses exact fractions and checks the certificate against the actual predictions for every window. It measures how many windows can skip the individual omission checks; it does not benchmark elapsed time. Continue with the participant shards and model summaries from the missing-summary replay.
+
+```python
+from fractions import Fraction
+
+def distance_bounds(point, box):
+    near = far = 0
+    for x, (lo, hi) in zip(point, box, strict=True):
+        near += max(lo-x, x-hi, 0)**2
+        far += max(abs(x-lo), abs(x-hi))**2
+    return near, far
+
+audit = Counter()
+for p, rows in shards.items():
+    reference = subtract(combined, local[p])
+    models = [subtract(reference, local[a]) for a in subjects if a != p]
+    boxes = []
+    for activity in range(6):
+        coordinates = []
+        for model in models:
+            n, *sums = model[activity]
+            coordinates.append([Fraction(s, n) for s in sums])
+        boxes.append([(min(axis), max(axis)) for axis in zip(*coordinates, strict=True)])
+    for _, _, point in rows:
+        winner = predict(reference, point)
+        bounds = [distance_bounds(point, box) for box in boxes]
+        upper = bounds[winner-1][1]
+        safe = all(upper < lower or (upper == lower and winner < label)
+                   for label, (lower, _) in enumerate(bounds, 1) if label != winner)
+        stable = all(predict(model, point) == winner for model in models)
+        assert not safe or stable
+        audit[safe, stable] += 1
+print(audit)
+assert audit == {(True, True): 2461, (False, True): 1196, (False, False): 3695}
+```
