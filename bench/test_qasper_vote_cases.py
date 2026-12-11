@@ -28,6 +28,13 @@ class RankedHandoffTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown"):
             packet(rows, "missing", 64)
 
+    def test_ranked_packet_method_can_change_first_passage(self):
+        packet = survey["ranked_passage_packet"]
+        papers = {"p":{"full_text":[{"paragraphs":["cat and dogs", "cat cat", "owl"]}],
+                       "qas":[{"question_id":"q","question":"cat"}]}}
+        self.assertEqual(packet(papers, "q", 21), b'[1,1,"cat and dogs"]\n')
+        self.assertEqual(packet(papers, "q", 21, method="bm25"), b'[1,2,"cat cat"]\n')
+
     def test_followup_checks_source_text_and_skips_exact_coordinates(self):
         packet = survey["ranked_passage_packet"]
         papers = {"p": {"full_text": [{"paragraphs": ["cat", "cat", "dog"]}],

@@ -98547,3 +98547,49 @@ assert tally([r for r in rows if r[1]==0]) == dict(answerable=258,mixed=35,unans
 assert tally(sorted(rows)[:100]) == dict(answerable=69,mixed=19,unanswerable=12)
 assert tally(sorted(rows,key=lambda r:(-r[0],r[2],r[3]))[:100]) == dict(answerable=85,mixed=11,unanswerable=4)
 ```
+
+### Does changing the ranker recover more cited passages at the same byte cap?
+
+With one 4,096-byte evidence packet per question, BM25 contained all cited text for 1,228 of 2,672 eligible annotations. Weighted word overlap covered 1,112. BM25 gained 198 annotations and lost 82, using 5,881,925 bytes across the test split versus 5,882,823. Among the 100 questions with the lowest top overlap score, BM25 covered 90 of 167 eligible annotations versus 78 for overlap (16 gained, four lost). Limiting the switch to those 100 questions would capture only 12 of the 116 net additional complete annotations.
+
+To request BM25 in the research CLI, add `--method bm25` to `--ranked-passage-packet QUESTION_ID --max-reply-bytes 4096`. The default remains overlap. Both methods keep source coordinates and can resume from earlier packets with `--after-packet`. The figures compare first-packet textual evidence on the pinned split, not the correctness of generated answers.
+
+Continue with `papers` and `rows` from the low-score abstention replay and run from the research checkout.
+
+```python
+from runpy import run_path
+survey = run_path("bench/survey-qasper.py")
+weak = {(pid,qid) for _,_,pid,qid,_ in sorted(rows)[:100]}
+counts = {group:Counter() for group in ("all","weak")}
+for pid,paper in papers.items():
+    passages,vocab,df,lengths = survey["paper_index"](paper)
+    universe = {t for _,_,t in passages}
+    widths = [len((json.dumps(r,ensure_ascii=False,separators=(",",":"))+"\n").encode()) for r in passages]
+    for q in paper["qas"]:
+        key = (pid,q["question_id"])
+        baseline = survey["ranked_passage_packet"]({pid:paper},key[1],4096)
+        overlap = {json.loads(line)[2] for line in baseline.splitlines()}
+        order = survey["rank_paragraphs"](q,vocab,df,lengths,"bm25")
+        space, bm25 = 4096, set()
+        for i in order:
+            if widths[i] <= space:
+                bm25.add(passages[i][2])
+                space -= widths[i]
+        actual = survey["ranked_passage_packet"]({pid:paper},key[1],4096,method="bm25")
+        assert len(actual) == 4096-space and {json.loads(line)[2] for line in actual.splitlines()} == bm25
+        groups = ["all","weak"] if key in weak else ["all"]
+        for group in groups:
+            counts[group].update(questions=1,overlapBytes=len(baseline),bm25Bytes=4096-space)
+        for a in q["answers"]:
+            gold = {t for t in a["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if not gold or not gold <= universe:
+                continue
+            o,b = gold <= overlap,gold <= bm25
+            for group in groups:
+                counts[group].update(graded=1,overlap=o,bm25=b,gained=b and not o,lost=o and not b)
+print({g:dict(c) for g,c in counts.items()})
+assert counts["all"] == dict(questions=1451,overlapBytes=5882823,bm25Bytes=5881925,graded=2672,
+                             overlap=1112,bm25=1228,gained=198,lost=82)
+assert counts["weak"] == dict(questions=100,overlapBytes=402462,bm25Bytes=403203,graded=167,
+                              overlap=78,bm25=90,gained=16,lost=4)
+```

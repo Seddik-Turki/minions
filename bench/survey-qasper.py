@@ -1020,18 +1020,22 @@ def delivered_passages(paths, rows):
     return seen
 
 
-def ranked_passage_packet(papers, question_id, cap, previous=()):
+def ranked_passage_packet(papers, question_id, cap, previous=(), *, method="overlap"):
     match = locate_question(papers, question_id)
     if match is None:
         raise ValueError(f"Unknown Qasper question ID: {question_id}")
     paper_id, question = match
-    rows, vocab, frequency, _ = paper_index(papers[paper_id])
-    query = sorted(set(tokens(question["question"])))
-    weights = {w: math.log((1+len(rows))/(1+frequency[w])) for w in query}
-    scores = [sum(weights[w] for w in query if w in terms) for terms in vocab]
+    rows, vocab, frequency, lengths = paper_index(papers[paper_id])
+    if method == "bm25":
+        order = rank_paragraphs(question, vocab, frequency, lengths, method)
+    else:
+        query = sorted(set(tokens(question["question"])))
+        weights = {w: math.log((1+len(rows))/(1+frequency[w])) for w in query}
+        scores = [sum(weights[w] for w in query if w in terms) for terms in vocab]
+        order = sorted(range(len(rows)), key=lambda i: -scores[i])
     seen = delivered_passages(previous, rows) if previous else set()
     packet = bytearray()
-    for i in sorted(range(len(rows)), key=lambda i: -scores[i]):
+    for i in order:
         if rows[i][:2] in seen:
             continue
         line = (json.dumps(rows[i], ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
@@ -2640,7 +2644,7 @@ if __name__ == "__main__":
                   for pid, paper in papers.items()}
     if args.ranked_passage_packet is not None:
         try:
-            packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes, args.after_packet)
+            packet = ranked_passage_packet(papers, args.ranked_passage_packet, args.max_reply_bytes, args.after_packet, method=args.method)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.stdout.buffer.write(packet)
