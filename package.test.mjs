@@ -47,6 +47,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     install('--scope','project','--workspace',dir);
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
       await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
+    const helper=path.join('skills','free-sidekick','plan-chart-growth-review.py');
+    const source=await readFile(path.join(root,helper));
+    for(const location of [installed,path.join(dir,'.claude'),path.join(dir,'.agents')])
+      assert.deepEqual(await readFile(path.join(location,helper)),source);
     await assert.rejects(access(codexPrompt),{code:'ENOENT'});
     install('--scope','user','--host','codex');
     assert.equal(await readFile(codexPrompt,'utf8'),await readFile(path.join(installed,'codex','prompts','sidekick-usage.md'),'utf8'));
