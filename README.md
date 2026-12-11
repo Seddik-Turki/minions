@@ -191,6 +191,20 @@ docker compose config --format json | free-sidekick compose-env api DATABASE_URL
 
 Minions reads the rendered configuration locally and returns only the service, variable name and status. `absent` means the service has no entry for that name, `empty` means the value is an empty string, `unresolved` means Compose emitted a null value, and `set` means a nonempty string. If the result is `absent`, check the service’s `environment` and `env_file` entries. A project `.env` file supplies interpolation values; an entry there alone does not pass the variable to the service. For `empty`, check whether an override cleared the value. For `set`, check which project and service launched the running container. This command checks the rendered configuration before launch. [Docker Compose config reference](https://docs.docker.com/reference/cli/docker/compose/config/)
 
+### Check a skill pack before moving it to another agent
+
+A skill can import successfully and still depend on a session ID, an external service, or a transcript format that your new host needs to supply. From a skill-pack checkout, paste this into Codex or Claude Code:
+
+```text
+Use Minions to review the skills in skills/ before our team moves them to Hermes. List the SKILL.md files first. Give workers only those files, grouped by skill. Read the examples as documentation and leave the scripts unexecuted. For each prerequisite, tell me which workflow needs it, quote the file and line, and give me one concrete thing to check. Mark unchecked local setup as unknown. List the skills reviewed so I can spot omissions.
+```
+
+Try it with the [pinned OpenClaw skill pack](https://github.com/openclaw/agent-skills/tree/cde3fcb2cbc032eeed269f975979f09ed023d8fe/skills). Three findings you can check against the source:
+
+- **Beam** uses `CODEX_THREAD_ID` to find the current Codex thread. Before using that workflow in Hermes, check whether the adapter supplies an explicit transcript path that Beam supports. [Beam session selection](https://github.com/openclaw/agent-skills/blob/cde3fcb2cbc032eeed269f975979f09ed023d8fe/skills/beam/SKILL.md#L40-L53)
+- **Team Handoff** sends work to a shared OpenClaw Gateway. Confirm the gateway URL and the operator's Access login before choosing it for a handoff. [Team Handoff setup](https://github.com/openclaw/agent-skills/blob/cde3fcb2cbc032eeed269f975979f09ed023d8fe/skills/team-handoff/SKILL.md#L19-L43)
+- **Session Viewer** needs a supported JSONL transcript. If the team has only OpenClaw's session-list JSON or SQLite database, locate a compatible export or use OpenClaw's native session view. [Session Viewer input formats](https://github.com/openclaw/agent-skills/blob/cde3fcb2cbc032eeed269f975979f09ed023d8fe/skills/session-viewer/SKILL.md#L63-L73)
+
 ### Review translated UI strings in parallel
 
 Give one worker each locale and the screen context for the changed keys. Minions can flag a translation that changes what a button does even when its placeholders match. The six-string example includes a French move action translated as delete and an Estonian sidebar heading translated as laptop computers. Run the copyable prompt, verify each worker’s citations, and compare the results with the answer key. [Try the translation review](https://github.com/Seddik-Turki/minions/tree/master/demo/translation-review)
