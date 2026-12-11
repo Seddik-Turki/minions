@@ -88241,6 +88241,8 @@ For the 251 changed, same-length Python file occurrences above, the coordinator 
 
 Each total includes compact JSON framing and one LF per reply. Choosing per file sent **3.35%** of the complete-reply bytes. With ties resolved in table order, the worker chose a complete member 11 times, one span 199 times and separate runs 41 times. A worker can make that choice locally after reading both versions. The coordinator verified each patch's base digest before applying it and checked the target digest afterward. All 753 candidate replies reconstructed the target member exactly. These are serialized transfer sizes for the selected edits. Requests, disk reads, model tokens, and later review of the changes are outside the measurement.
 
+A fourth option lets the worker join nearby changed runs. Sending a few unchanged bytes can cost less than another offset and Base64 field. The replay finds the smallest body obtainable by joining adjacent runs, accounting for decimal offset lengths and Base64 padding. This option alone used 43,755 bytes. Adding it to the per-file choice reduced the total from 44,094 to **43,241 bytes**, a further 853 bytes (1.93%). Only 25 of 251 files improved. All 251 grouped replies reconstructed their targets. The optimization covers partitions of the changed runs with fixed endpoints and the packet format above.
+
 Run this from the repository root with the pinned wheel directory as the first argument.
 
 ```python
@@ -88257,6 +88259,28 @@ def encoded(data):
 
 def wire(packet):
     return (json.dumps(packet, separators=(",", ":")) + "\n").encode("utf-8")
+
+def grouped_runs(runs):
+    # Each update pays for [offset,"base64"] and one separator. Charging
+    # the final separator too adds the same byte to every partition.
+    costs = [0]
+    parents = []
+    for stop, (_, end) in enumerate(runs, 1):
+        options = []
+        for first in range(stop):
+            offset = runs[first][0]
+            payload = 4 * ((end - offset + 2) // 3)
+            options.append((costs[first] + len(str(offset)) + 6 + payload, first))
+        cost, first = min(options)
+        costs.append(cost)
+        parents.append(first)
+    spans = []
+    stop = len(runs)
+    while stop:
+        first = parents[stop - 1]
+        spans.append((runs[first][0], runs[stop - 1][1]))
+        stop = first
+    return spans[::-1]
 
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 previous, sizes, winners = {}, Counter(), Counter()
@@ -88276,7 +88300,7 @@ for name, pin in pins.items():
                 indices = list(positions)
                 runs.append((indices[0], indices[-1] + 1))
         packets = {"full": [target, encoded(new)]}
-        for strategy, spans in [("span", [(runs[0][0], runs[-1][1])]), ("runs", runs)]:
+        for strategy, spans in [("span", [(runs[0][0], runs[-1][1])]), ("runs", runs), ("grouped", grouped_runs(runs))]:
             packets[strategy] = [base, target, [[i, encoded(new[i:j])] for i, j in spans]]
         lengths = {}
         for strategy, packet in packets.items():
@@ -88295,13 +88319,17 @@ for name, pin in pins.items():
             assert sha256(result).hexdigest() == digest and result == new
             lengths[strategy] = len(body)
             sizes[strategy] += len(body)
+        prior = min(lengths[k] for k in ("full", "span", "runs"))
+        sizes["previousShortest"] += prior
+        winners["improved"] += lengths["grouped"] < prior
         winner = min(lengths, key=lengths.get)
         winners[winner] += 1
         sizes["shortest"] += lengths[winner]
     previous = current
 print(dict(sizes), dict(winners))
-assert sizes == {"full": 1315896, "span": 112331, "runs": 46378, "shortest": 44094}
-assert winners == {"span": 199, "full": 11, "runs": 41}
+assert sizes == {"full": 1315896, "span": 112331, "runs": 46378, "grouped": 43755,
+                 "previousShortest": 44094, "shortest": 43241}
+assert winners == {"span": 191, "full": 11, "runs": 24, "grouped": 25, "improved": 25}
 ```
 
 #### How should four workers with private caches divide a wheel review?
