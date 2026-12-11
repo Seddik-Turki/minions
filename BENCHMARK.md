@@ -103099,8 +103099,10 @@ Continue the departure-clock replay with its `groups` roster.
 ```python
 import json
 
-def locate_errors(roster, paired, costs):
+def locate_errors(roster, paired, costs, record_request=None):
     def query(lo, hi, powers):
+        if record_request is not None:
+            record_request(lo, hi, powers)
         actual = [0] * len(powers)
         expected = actual.copy()
         for j in range(lo, hi):
@@ -103146,4 +103148,70 @@ for paired in (False, True):
     print(paired, costs)
     expected_cost = (220, 3344, 350818) if paired else (249, 1407, 386978)
     assert (costs["replies"], costs["bytes"], costs["visits"]) == expected_cost
+```
+
+## Which flight exception query costs least when requests count too?
+
+A worker that can compare both delay columns can return exception IDs directly. On the same 328,521 departures, sending one request per airline-month and charging even the 166 empty replies cost **4,704 bytes** and one scan. If the interface supports aggregates only, requesting a position-weighted sum on demand cost **7,057 bytes**, the smallest exchange among the three aggregate policies tested. Sending both sums together used fewer requests but more bytes.
+
+| Worker operation | Request/reply exchanges | Request bytes | Reply bytes | Combined bytes | Source row visits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary range sums | 470 | 10,865 | 2,228 | 13,093 | 386,899 |
+| Weighted sum on demand | 249 | 5,650 | 1,407 | 7,057 | 386,978 |
+| Paired sums | 220 | 5,046 | 3,344 | 8,390 | 350,818 |
+| Direct exception IDs | 185 | 3,977 | 727 | 4,704 | 328,521 |
+
+Each request is `[carrier,month,start,stop,operation]` with zero-based half-open positions in the roster sorted by source ID. Shared setup includes the snapshot, the roster, the clock rule, and the one-day correction assumption. Every body is compact JSON plus LF. The comparison excludes transport headers, model prompts and token costs. If workers only have recorded delays while the coordinator holds the clock estimates, the direct-ID operation requires giving workers the estimates or a way to reproduce them.
+
+Continue the preceding replay. The request callback records the ranges actually requested by the weighted policies.
+
+```python
+def body_size(value):
+    return len(json.dumps(value, separators=(",", ":")).encode("ascii")) + 1
+
+totals = {}
+for mode in ("ordinary", "on demand", "paired", "exception IDs"):
+    costs = Counter()
+    for (carrier, month), group in sorted(groups.items()):
+        roster = sorted(group)
+        def charge(lo, hi, operation):
+            costs["request bytes"] += body_size([carrier, month, lo, hi, operation])
+        truth = {i for i, delay, clock in roster if delay != clock}
+        if mode == "exception IDs":
+            charge(0, len(roster), "ids")
+            answer = [i for i, delay, clock in roster if delay != clock]
+            costs["bytes"] += body_size(answer)
+            costs["replies"] += 1
+            costs["visits"] += len(roster)
+            received = set(json.loads(json.dumps(answer)))
+        elif mode == "ordinary":
+            def ask(lo, hi):
+                charge(lo, hi, "sum")
+                actual = sum(d for _, d, _ in roster[lo:hi])
+                costs["bytes"] += body_size(actual)
+                costs["replies"] += 1
+                costs["visits"] += hi-lo
+                return (actual-sum(c for _, _, c in roster[lo:hi]))//1440
+            received = set()
+            pending = [(0, len(roster), ask(0, len(roster)))]
+            while pending:
+                lo, hi, count = pending.pop()
+                if count == hi-lo:
+                    received.update(i for i, _, _ in roster[lo:hi])
+                elif count:
+                    mid = (lo+hi)//2
+                    left = ask(lo, mid)
+                    pending.extend([(lo, mid, left), (mid, hi, count-left)])
+        else:
+            operations = {(0,): "sum", (1,): "weighted", (0,1): "both"}
+            def record(lo, hi, powers):
+                charge(lo, hi, operations[powers])
+            positions = locate_errors(roster, mode == "paired", costs, record)
+            received = {roster[j][0] for j in positions}
+        assert received == truth
+    totals[mode] = (costs["replies"], costs["request bytes"], costs["bytes"],
+                    costs["request bytes"]+costs["bytes"], costs["visits"])
+print(totals)
+assert totals == {"ordinary": (470,10865,2228,13093,386899), "on demand": (249,5650,1407,7057,386978),
+                  "paired": (220,5046,3344,8390,350818), "exception IDs": (185,3977,727,4704,328521)}
 ```
