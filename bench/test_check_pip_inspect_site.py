@@ -1,0 +1,42 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+class InspectCoverageTest(unittest.TestCase):
+    def test_location_identity_and_exit_status(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            site = root / "site"
+            dirs = [site / f"demo-{v}.dist-info" for v in ("1", "2")]
+            for v, folder in enumerate(dirs, 1):
+                folder.mkdir(parents=True)
+                (folder / "METADATA").write_text(f"Name: Demo\nVersion: {v}\n", encoding="utf-8")
+
+            def row(path, version):
+                return {"metadata_location": str(path), "metadata": {"name": "Demo", "version": version}}
+
+            def check(rows, status):
+                report = root / "report.json"
+                report.write_text(json.dumps({"installed": rows}), encoding="utf-8")
+                cmd = [sys.executable, str(Path(__file__).with_name("check-pip-inspect-site.py")), str(site), str(report)]
+                result = subprocess.run(cmd, capture_output=True)
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status == 1:
+                    self.assertEqual(result.stdout, b"")
+                    return
+                return json.loads(result.stdout)
+
+            rows = [row(dirs[0], "1"), row(dirs[1], "2")]
+            self.assertEqual(check(rows[::-1] + [row(root / "other.dist-info", "1")], 0)["outOfScopeRows"], 1)
+            result = check([row(dirs[0], "0"), row(site / "extra.dist-info", "3")], 3)
+            self.assertEqual(result["missing"], [{"directory": dirs[1].name, "name": "Demo", "version": "2"}])
+            self.assertEqual(result["changed"][0]["reported"]["version"], "0")
+            self.assertEqual(result["extra"][0]["directory"], "extra.dist-info")
+            check(rows + rows, 1)
+            check([row("relative.dist-info", "1")], 1)
+            (dirs[1] / "METADATA").unlink()
+            check(rows, 1)

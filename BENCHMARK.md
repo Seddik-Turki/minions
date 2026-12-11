@@ -85633,6 +85633,8 @@ Give one site directory three valid metadata records: `team_demo-1.0.dist-info`,
 
 For a worker assigned to count physical metadata records, splitting the job by site is insufficient here. Enumerate the immediate `*.dist-info/METADATA` files in each assigned site, read the Name and Version headers, and retain the containing directory as the record identity. That recovered three of three records in both fixture layouts. A leftover metadata directory can represent stale installation state, so this evidence answers a filesystem inventory question rather than which version Python imports.
 
+Run `python bench/check-pip-inspect-site.py SITE REPORT.json` on the reporting machine to compare immediate dist-info directories by location and literal Name and Version. Exit 0 means the in-scope rows match, 3 returns the missing, extra or changed rows, and 1 indicates unreadable or invalid input. Other sites and non-dist-info locations are counted separately. Use the same site snapshot for both inputs.
+
 Set `PIP_WHEEL_DIR` to the pinned wheel directory. The replay verifies the physical roster, reports the exact omitted record, and permits either duplicate to survive on other filesystems.
 
 ```python

@@ -160,6 +160,7 @@
     "bench/compare-pip-downloads.py",
     "bench/test_pip_download_coverage.py",
     "bench/survey-pip-vendoring.py",
+    "bench/check-pip-inspect-site.py",
     "bench/recover-notice-chunks.py",
     "bench/survey-runtime-history.py",
     "bench/replay-rmtree-callbacks.py",
