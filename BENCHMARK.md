@@ -84698,3 +84698,9 @@ for width in (1, 2):
 print("potential cross-release", sum(len(releases) >= 2 for releases in providers.values()))
 assert sum(len(releases) >= 2 for releases in providers.values()) == 25
 ```
+
+#### Can a worker apply two review thresholds to the assignment table?
+
+One live Cerebras gpt-oss-120b trial received four labelled rows from the cross-release review table above. The task required at least 20 texts available to both reviewers and at least 25 available to either, then minimized the total wheel count. Rows B and D qualified. B used two wheels and D used four. The worker chose B, cited capture row 3 and correctly limited the claim to availability of texts. The selection can also be computed locally from these four rows. This trial measures one worker answer, with no comparison of host cost or reviewer accuracy.
+
+The [saved trial](bench/receipts/wheel-review-coverage-choice.json) includes the task, exact table, answer and accepted review. The worker used read_file, two requests, 551 input tokens and 447 output tokens.

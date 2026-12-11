@@ -504,6 +504,7 @@
     "bench/receipts/matched-coverage-probe-seed-7.json",
     "bench/receipts/cross-shard-ranking.json",
     "bench/receipts/junit-shared-body-ordinals.json",
+    "bench/receipts/wheel-review-coverage-choice.json",
     "bench/receipts/npm-publish-notice-wire.json",
     "bench/receipts/npm-publish-stdout-only.json",
     "bench/receipts/npm-publish-typed-lines.json",
