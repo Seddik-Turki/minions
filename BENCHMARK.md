@@ -55891,6 +55891,8 @@ The replay merges touching ranges within each worker/file assignment. Four of th
 
 For an individual citation, add `--show-source` to `bench/locate-stub-overload.py BEFORE.pyi AFTER.pyi NAME ORDINAL`. The JSON includes the earlier excerpt and each matching current excerpt, with inclusive one-based line bounds. The text preserves indentation, comments and original line endings. To bind the citation to specific snapshots, pass `--expect-sha256 BEFORE_SHA AFTER_SHA` using the raw file digests in argument order. A mismatch exits 2 with empty stdout, including when the changed bytes are outside the cited declaration.
 
+In a five-line synthetic inventory, the previous second overload accepted an integer and returned `bytes`. The new second overload kept the parameter but returned `memoryview`. Asked to reopen the original signature, Cerebras GPT-OSS-120B selected the third overload and cited all three relevant declarations. The worker called `read_file` and used 533 input and 655 output tokens across two requests. This single trial measured citation accuracy on the fixture. [Assignment, capture and graded answer](bench/receipts/stub-overload-reopen.json)
+
 Continue the token-balanced assignment replay with the same tokenizer:
 
 ```python

@@ -1,0 +1,45 @@
+{
+  "task": "Use read_file on the supplied synthetic stub inventory. Reopen OLD ordinal 2 in NEW by identical parameters AND return annotation. Identify its new ordinal and the new ordinal that has identical parameters but changed return. Cite evidence using terminal:N. Do not infer runtime behavior.",
+  "terminalOutput": "OLD ordinal 1: def fetch(key: str) -> bytes: ...\nOLD ordinal 2: def fetch(key: int) -> bytes: ...\nNEW ordinal 1: def fetch(key: str) -> bytes: ...\nNEW ordinal 2: def fetch(key: int) -> memoryview: ...\nNEW ordinal 3: def fetch(key: int) -> bytes: ...",
+  "expected": {
+    "oldLine": 2,
+    "matchingNewLine": 5,
+    "matchingNewOrdinal": 3,
+    "changedReturnLine": 4,
+    "changedReturnOrdinal": 2
+  },
+  "delegationId": "94025766-106c-4141-b20f-22c20f0c5efe",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "cerebras",
+    "model": "gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "- **Reopened OLD ordinal 2 in NEW with identical parameters (key: int) and the same return type (bytes)** → **NEW ordinal 3**.  \n  *Evidence*: OLD ordinal 2 is “def fetch(key: int) -> bytes”【terminal:2】; NEW ordinal 3 is “def fetch(key: int) -> bytes”【terminal:5】.\n\n- **NEW ordinal that has identical parameters but a changed return type (memoryview instead of bytes)** → **NEW ordinal 2**.  \n  *Evidence*: NEW ordinal 2 is “def fetch(key: int) -> memoryview”【terminal:4】, which shares the same parameter list as OLD ordinal 2 but differs in the return annotation.",
+  "attempts": [
+    {
+      "delegationId": "94025766-106c-4141-b20f-22c20f0c5efe",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "cerebras",
+      "route": "sidekick-cerebras-gptoss",
+      "model": "gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 533,
+      "outputTokens": 655,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1093
+    }
+  ],
+  "turn": 1,
+  "verdict": "accepted"
+}

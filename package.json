@@ -588,6 +588,7 @@
     "bench/receipts/coverage-pragma-move.json",
     "bench/receipts/doctest-repeated-prompt.json",
     "bench/receipts/doctest-helper-rename.json",
+    "bench/receipts/stub-overload-reopen.json",
     "bench/receipts/weighted-trip-witness.json",
     "bench/receipts/import-branch-citations.json",
     "bench/receipts/dated-boarding-roster.json",
