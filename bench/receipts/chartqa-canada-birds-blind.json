@@ -1,0 +1,55 @@
+{
+  "image": "train/png/two_col_101413.png",
+  "imageSha256": "23c2c4a831f2e8d6bb3663371a82102dfbe7a2cf46f994eef32994c40bcc4786",
+  "tableSha256": "3bdcdd39e946438fb5823479612f8944c6cf54a7e3322568c2dfb11ebf44474e",
+  "task": "Using the attached chart alone, how many birds were owned as pets in Canada in 2007? Give the year, the value printed on that year's bar and the unit shown by the chart. If the unit is not printed, say so. Do not infer a unit from outside knowledge.",
+  "run": {
+    "delegationId": "30a316f4-4038-442c-8037-524bdac26605",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b"
+    },
+    "switched": false,
+    "answer": "Based on the provided chart:\n\n*   **Year:** 2007\n*   **Value printed on the bar:** 2.65\n*   **Unit shown by the chart:** The y-axis label reads \"Number of birds in millions\".",
+    "attempts": [
+      {
+        "delegationId": "30a316f4-4038-442c-8037-524bdac26605",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "image",
+        "platform": "groq",
+        "route": "groq-vision",
+        "model": "qwen/qwen3.8-27b",
+        "requests": 1,
+        "inputTokens": 1932,
+        "outputTokens": 55,
+        "usageComplete": true,
+        "tools": [],
+        "httpAttempts": 1,
+        "rateLimits": {
+          "observedAt": "2026-12-11T10:57:06.077Z",
+          "requestsPerDay": {
+            "limit": 1000,
+            "remaining": 999,
+            "resetAt": "2026-12-11T10:58:32.477Z"
+          },
+          "tokensPerMinute": {
+            "limit": 8000,
+            "remaining": 5655,
+            "resetAt": "2026-12-11T10:57:23.664Z"
+          }
+        },
+        "elapsedMs": 854
+      }
+    ],
+    "turn": 1
+  },
+  "review": {
+    "verdict": "accepted",
+    "year": 2007,
+    "value": "2.65",
+    "unit": "million birds"
+  }
+}

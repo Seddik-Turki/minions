@@ -499,6 +499,7 @@
     "bench/receipts/chartqa-numeric-ticket-lookup.json",
     "bench/receipts/chartqa-three-image-reply.json",
     "bench/receipts/chartqa-blind-conflict.json",
+    "bench/receipts/chartqa-canada-birds-blind.json",
     "bench/receipts/chartqa-validation-conflicts.json",
     "bench/receipts/chartqa-fresh-retries.json",
     "bench/receipts/chartqa-blind-route-pair.json",

@@ -96147,6 +96147,8 @@ Across all 74 split-local conflicts in the six annotation files, 33 questions me
 
 The exception shows why a worker needs a way to return a value outside the supplied choices. For the question about pet birds in Canada in 2007, the source table gives **2.65 million**. The references give 2.67 and 2.62, the values for 2011 and 2006, respectively. Both references would pass a 5% tolerance around the 2007 value. [Pinned source table](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/train/tables/two_col_101413.csv)
 
+In a blind image trial, the coordinator sent the chart and a question requesting the year, printed value and unit. The worker received neither reference label nor the table. Groq served `qwen/qwen3.8-27b` via `groq-vision` and returned 2007, 2.65 and the vertical-axis label "Number of birds in millions". Visual inspection and the pinned table confirmed all three. This one request used 1,932 input and 55 output tokens and took 854 ms. The item was selected after identifying the reference conflict. [Trial receipt](bench/receipts/chartqa-canada-birds-blind.json)
+
 Continue with the annotation imports, base URL and six file digests from the split audit above. Tables come from the same pinned dataset revision. The replay counts source-cell matches using exact decimal equality.
 
 ```python
