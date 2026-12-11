@@ -98956,7 +98956,10 @@ from collections import Counter
 totals = Counter()
 examples = {}
 repairs = []
-for paper in papers.values():
+paper_repairs = []
+for paper_id, paper in papers.items():
+    available = set()
+    incomplete = []
     cost = {}
     for section, sec in enumerate(paper["full_text"], 1):
         for paragraph, text in enumerate(sec["paragraphs"], 1):
@@ -98972,11 +98975,13 @@ for paper in papers.values():
             continue
         counts = Counter(t for texts in annotations for t in texts)
         shared = {t for t, votes in counts.items() if votes >= 2}
+        available.update(shared)
         complete = sum(texts <= shared for texts in annotations)
         totals.update(questions=1, annotations=len(annotations), union=len(counts), retained=len(shared),
                       empty=int(not shared), none_complete=int(complete == 0),
                       all_complete=int(complete == len(annotations)), complete=complete)
         if not complete:
+            incomplete.append(annotations)
             missing = min((a - shared for a in annotations), key=lambda a: sum(cost[t] for t in a))
             assert any(a <= shared | missing for a in annotations)
             repair_bytes = sum(cost[t] for t in missing)
@@ -98986,6 +98991,8 @@ for paper in papers.values():
         if shared and not complete:
             examples.setdefault("partial", (question["question_id"], [len(t) for t in annotations],
                                             len(counts), len(shared)))
+    if incomplete:
+        paper_repairs.append((paper_id, cost, available, incomplete))
 print(totals, examples)
 assert totals == dict(questions=1002, annotations=2418, union=2282, retained=1128,
                       empty=203, none_complete=228, all_complete=469, complete=1595,
@@ -99037,3 +99044,40 @@ for budget, archive_result, cheapest_result in [
     assert admit(ordered, budget) == cheapest_result
 ```
 
+### Can evidence from another question eliminate a follow-up read?
+
+Of the 228 incomplete questions above, **51 already had a complete annotation in the passages gathered elsewhere for the same paper**. A coordinator can check its paper-level cache before assigning another source read. In this replay the cache contains all initially corroborated passages for eligible multi-annotation questions, including questions whose reviews already completed.
+
+| Follow-up policy for all 228 questions | Additional passage bytes |
+| --- | ---: |
+| Each question uses its own initial evidence | 132,093 |
+| Each question can also read the paper's initial cache | 103,538 |
+| As above, send independently selected passages once per paper | 101,579 |
+| Choose the cheapest union of completions per paper | 100,469 |
+
+Most of the reduction came from sharing the initial cache. Joint selection improved on deduplication alone for four of 169 papers. For paper `1706.00188`, deduplicating the individual choices took 1,014 bytes while a joint choice took 543. Both completed at least one recorded annotation for every queued question.
+
+The calculation prices new passage rows for a worker that retains all the relevant evidence for its assigned paper. It excludes the initial reads, question routing, cache capacity and model inference. To find the minimum, enumerate one eligible annotation per incomplete question and charge once for each distinct text missing from the shared cache. A coordinator would need the annotated alternatives to reproduce this hindsight allocation.
+
+```python
+from itertools import product
+
+pooled = Counter()
+for paper_id, cost, available, questions in paper_repairs:
+    def width(texts):
+        return sum(cost[t] for t in texts)
+
+    choices = [[a - available for a in annotations] for annotations in questions]
+    individual = [min(options, key=width) for options in choices]
+    naive = set.union(*individual)
+    winner = min((set.union(*combo) for combo in product(*choices)), key=width)
+    assert all(any(option <= winner for option in options) for options in choices)
+    if width(winner) < width(naive):
+        print(paper_id, width(naive), width(winner))
+    pooled.update(papers=1, questions=len(choices), already_complete=sum(not s for s in individual),
+                  independent=sum(map(width, individual)), deduplicated=width(naive),
+                  optimal=width(winner), improved_papers=int(width(winner) < width(naive)))
+print(pooled)
+assert pooled == dict(papers=169, questions=228, already_complete=51,
+                      independent=103538, deduplicated=101579, optimal=100469, improved_papers=4)
+```
