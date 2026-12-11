@@ -91059,3 +91059,45 @@ for a, b in combinations(days, 2):
 Use the seven-day flight target command above with `--group-target-plan --group-targets-only` to receive all 36 airport-month verdicts and the same follow-up plans for the three unresolved months. The JSON reply shrinks from 144,956 to 4,008 UTF-8 bytes (one final LF). Each monthly result still includes both bounds, so the coordinator can distinguish a settled decision from an empty follow-up queue. Keep the full audit when a worker needs individual flight IDs.
 
 With `--review-id rownames --bind-review` the full reply is 510,577 bytes and the compact reply is 4,090. The latter includes the same review digest. These are serialized reply sizes on the pinned CSV. The checker still reads the entire input.
+
+#### Can the same bound field reply serve several monthly targets?
+
+A coordinator can reuse a flight-level Boolean when the question changes from six to seven or eight qualifying days. In the pinned flight CSV, JFK on October 16 has one missing arrival delay (row ID 41957). Supply a hypothetical worker reply saying that flight met the 15-minute cutoff. The checker then bounds October at six to seven qualifying days. The six-day target passes, seven remains unresolved and eight fails. Supply the opposite answer and the bounds become five to six: six remains unresolved and both higher targets fail. The source leaves the actual delay unknown.
+
+All six runs accept the same review digest. It identifies the source and field-review settings, including the daily 90% requirement. The monthly target and the accumulated field answers are applied separately. Consequently the digest alone is insufficient as a cache key for a final monthly decision: the target and reply set also matter. Changing the flight cutoff to 16 minutes rejects both saved reply variants with empty stdout.
+
+```python
+import csv, hashlib, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+source = Path(os.environ["TEMP"]) / "minions-nycflights13.csv"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with source.open(encoding="utf-8", newline="") as stream:
+    ids = [row["rownames"] for row in csv.DictReader(stream)
+           if (row["origin"], row["month"], row["day"], row["arr_delay"]) == ("JFK", "10", "16", "")]
+assert ids == ['41957']
+command = [sys.executable, "bench/check-csv-joint-rate.py", str(source),
+           "--at-most", "arr_delay", "15", "--percent", "90", "--review-id", "rownames",
+           "--group-by", "origin", "--group-by", "month", "--group-by", "day",
+           "--bind-review", "--group-targets-only", "--min-passing-groups"]
+initial = json.loads(subprocess.check_output(command + ["7"]))
+digest = initial["reviewSha256"]
+with tempfile.TemporaryDirectory() as tmp:
+    packet = Path(tmp) / "reply.json"
+    for passed in (False, True):
+        packet.write_text(json.dumps({"reviewSha256": digest,
+            "replies": [[ids[0], "arr_delay", passed]]}), encoding="utf-8")
+        for target in (6, 7, 8):
+            result = json.loads(subprocess.check_output(command + [str(target), "--field-replies", str(packet)]))
+            assert result["reviewSha256"] == digest
+            month, = (g for g in result["groupTargets"] if g["key"] == ["JFK", "10"])
+            assert (month["passingGroups"], month["maxPassingGroups"]) == (5 + passed, 6 + passed)
+            assert month["verdict"] == {
+                False: ("unresolved", "fail", "fail"), True: ("pass", "unresolved", "fail"),
+            }[passed][target - 6]
+            print(ids[0], passed, target, month["passingGroups"], month["maxPassingGroups"], month["verdict"])
+        changed = command.copy()
+        changed[changed.index("--at-most") + 2] = "16"
+        rejected = subprocess.run(changed + ["7", "--field-replies", str(packet)], capture_output=True)
+        assert rejected.returncode and not rejected.stdout and b"digest differs" in rejected.stderr
+```
