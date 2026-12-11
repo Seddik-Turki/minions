@@ -918,7 +918,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
-  free-sidekick session-check [verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
+  free-sidekick session-check [--local | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
@@ -961,12 +961,14 @@ const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, comman
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'session-check': {
-    const heading = 'Minions workspace check\n';
-    if (!rest.length) {
-      const file = 'minions-session-' + randomUUID() + '.txt';
-      try { writeFileSync(file, heading + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
+    const local = rest.length === 1 && rest[0] === '--local';
+    const heading = 'Minions workspace check';
+    if (!rest.length || local) {
+      const file = 'minions-session-' + (local ? 'local-' : '') + randomUUID() + '.txt';
+      try { writeFileSync(file, heading + (local ? ' (local only)\n' : '\n') + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
       catch { fail('Could not create the workspace check file in this directory.'); }
-      console.log('Use the Minions delegate tool in this chat with files ["' + file + '"], compact:false and nativeFallback:false. ' +
+      console.log('Use the Minions delegate tool in this chat with files ["' + file + '"], ' +
+        (local ? 'onlyRoute:"local", ' : '') + 'compact:false and nativeFallback:false. ' +
         'Ask the worker to read the file, return the exact text on line 2, and cite ' + file + ':2 verbatim in the answer. ' +
         'Use only that synthetic file. Pass the full returned JSON receipt unchanged on stdin to the same Minions CLI ' +
         'with arguments session-check verify ' + file + ' from this project. Report the verification result. ' +
@@ -975,28 +977,35 @@ else switch (command) {
     }
     const [action, file] = rest;
     if (rest.length !== 2 || action !== 'verify' ||
-        !/^minions-session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/.test(file) || process.stdin.isTTY)
-      fail('Usage: free-sidekick session-check, or pipe a full delegate receipt to free-sidekick session-check verify FILE');
+        !/^minions-session-(?:local-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/.test(file) || process.stdin.isTTY)
+      fail('Usage: free-sidekick session-check [--local], or pipe a full delegate receipt to free-sidekick session-check verify FILE');
+    const requireLocal = file.startsWith('minions-session-local-');
+    const prefix = heading + (requireLocal ? ' (local only)\n' : '\n');
     let marker;
     try {
       const stat = lstatSync(file);
-      if (stat.isFile() && stat.size === heading.length + 36 + 1)
-        marker = /^Minions workspace check\n([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\n$/.exec(readFileSync(file,'utf8'))?.[1];
+      if (stat.isFile() && stat.size === prefix.length + 36 + 1) {
+        const content = readFileSync(file,'utf8');
+        if (content.startsWith(prefix))
+          marker = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\n$/.exec(content.slice(prefix.length))?.[1];
+      }
     } catch {}
     if (!marker) fail('Workspace check file missing or changed. Run session-check in the intended project.');
     let result;
     try { result = JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
     catch { fail('Expected the full delegate receipt as JSON on stdin.'); }
     const last = Array.isArray(result?.attempts) && result.attempts.at(-1);
+    const routesMatch = !requireLocal || (Array.isArray(result?.attempts) && result.attempts.length > 0 &&
+      result.attempts.every(attempt => isLocalRuntime(attempt?.platform)));
     const {verifiedProbe} = await import('../worker.mjs');
-    const verified = typeof result?.delegationId === 'string' && result.delegationId.length > 0 &&
+    const verified = routesMatch && typeof result?.delegationId === 'string' && result.delegationId.length > 0 &&
       Number.isSafeInteger(result.turn) && result.turn > 0 && last?.turn === result.turn &&
       typeof result.served?.model === 'string' && result.served.model.trim() &&
       typeof result.served.provider === 'string' && result.served.provider.trim() &&
       last?.delegationId === result.delegationId && Number.isSafeInteger(last.requests) && last.requests > 0 && !last.error && typeof result.answer === 'string' && verifiedProbe(result,marker) &&
       Array.isArray(result.sourceLines) && result.sourceLines.some(row => row?.file === file && row.line === 2 && row.text === marker);
     if (!verified) {
-      console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck:'Check the serving attempt, worker read, and exact line 2 from this workspace.'}));
+      console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck:routesMatch ? 'Check the serving attempt, worker read, and exact line 2 from this workspace.' : 'Repeat the delegation with onlyRoute set to local and check every attempt in the full receipt.'}));
       process.exitCode = 3;
       break;
     }

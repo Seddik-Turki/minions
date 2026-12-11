@@ -41,6 +41,8 @@ free-sidekick session-check
 
 If you installed from a checkout, use `node "/path/to/minions/bin/free-sidekick.mjs" session-check`. Paste the printed prompt into the host chat you want to check. It asks the worker to read one newly created synthetic file, then asks the host to pass the full delegation receipt to the local verifier. The prompt contains the filename and keeps the random line value out of chat until the worker reads it.
 
+To check a local worker, run `free-sidekick session-check --local`. Its prompt sets `onlyRoute` to `local`. The verifier checks every recorded attempt, so a hosted attempt followed by a successful local read leaves the challenge unverified.
+
 A verified result names the serving provider and model and removes the temporary file. A mismatched receipt exits with code 3 and leaves the file available for a retry. If you abandon the check, remove the named file. This checks the receipt supplied by the host against this workspace. Use the host’s tool activity to confirm which chat made the call.
 
 ### Check what Codex can see

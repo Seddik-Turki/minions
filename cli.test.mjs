@@ -265,6 +265,27 @@ test('session-check binds a full worker receipt to the fresh marker in this work
   assert.equal(check(receipt).status,1);
 });
 
+test('a local session check verifies every route attempt and retains its local policy',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-local-chat-check-');
+  const run=(args,input='')=>spawnSync(process.execPath,[bin,'session-check',...args],{cwd:dir,input,env,encoding:'utf8'});
+  for(const args of [['--local','--local'],['--local=false']]) assert.equal(run(args).status,1);
+  const start=run(['--local']);
+  assert.equal(start.status,0,start.stderr); assert.match(start.stdout,/onlyRoute:"local"/);
+  const [file]=await readdir(dir);
+  const marker=(await readFile(path.join(dir,file),'utf8')).split('\n')[1];
+  assert.ok(!start.stdout.includes(marker));
+  const attempt={delegationId:'test',turn:1,platform:'lmstudio',model:'fixture',requests:2,tools:['read_file']};
+  const check=attempts=>run(['verify',file],JSON.stringify({delegationId:'test',turn:1,status:'completed',
+    served:{provider:attempts.at(-1).platform,model:'fixture'},answer:marker,
+    sourceLines:[{file,line:2,text:marker}],attempts}));
+  assert.equal(check([{...attempt,platform:'groq'}]).status,3);
+  assert.equal(check([{...attempt,platform:'groq',error:'no response'},attempt]).status,3);
+  assert.equal(check([null,attempt]).status,3);
+  assert.ok(existsSync(path.join(dir,file)));
+  assert.equal(check([{...attempt,platform:'ollama',error:'unavailable'},attempt]).status,0);
+  assert.ok(!existsSync(path.join(dir,file)));
+});
+
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
   const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,
