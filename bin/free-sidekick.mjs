@@ -716,8 +716,10 @@ async function openCodeState() {
 
 // ---------- Diagnostics ----------
 function sameFile(first, second) {
-  const a = statSync(first, {bigint: true});
-  const b = statSync(second, {bigint: true});
+  const [a,b] = [first,second].map((file,index) => {
+    try { return statSync(file, {bigint: true}); }
+    catch { fail(`Cannot inspect input ${index+1}: ${file}`); }
+  });
   return a.dev === b.dev && a.ino === b.ino;
 }
 

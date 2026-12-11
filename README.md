@@ -39,7 +39,7 @@ Look for `api-empty` in the finding. Kubernetes 1.25 stops serving its API versi
 
 The worker reviews the file and guide, explains a potential behavior change, and suggests what to check before rollout. The command prints a review only when the worker supplies matching quotes from both sources. Review those lines before applying a change. By default an eligible worker can read the file. Add `--local` to use a local model. Minions still fetches the public guide from GitHub.
 
-For a team migration guide stored in your project, pass its path with `--guide-file`. For example, compare a runner inventory with your saved checkout v5 migration notes:
+For a team migration guide stored in your project, pass its path with `--guide-file`. For example, compare a runner inventory with a saved copy of the [checkout v5 release notes](https://github.com/actions/checkout/releases/tag/v5.0.0). The release requires runner v2.327.1 or newer.
 
 ```sh
 free-sidekick upgrade-check ci/runner-inventory.txt "actions/checkout v5" --guide-file docs/checkout-v5.md --local
