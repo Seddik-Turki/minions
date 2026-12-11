@@ -85443,3 +85443,70 @@ print(examples)
 assert counts == {"stable target": 430, "stable run body": 329, "changed local callee": 10}
 assert ("26.1", "inspect", ["_dist_to_dict"]) in examples
 ```
+
+#### Does pip inspect emit the same direct URL metadata after the helper change?
+
+An inventory worker comparing installed distributions can encounter a report change even when the input metadata stays byte-identical. Run pip 26.0 and 26.1 against a synthetic distribution whose `direct_url.json` contains an archive URL and a `hashes` map. Both versions preserve that map. In these fixtures, 26.1 also emits the legacy `hash` string, while 26.0 leaves it absent. A literal report comparison therefore flags a change in how pip represents the installed metadata.
+
+Across eight paired inputs, three differed in the parsed `direct_url` field: SHA-256 alone, MD5 followed by SHA-256, and the same two hashes in reverse insertion order. In 26.1 the generated legacy string uses the first algorithm in each input map. The remaining five inputs agreed: absent metadata, empty archive info, a legacy hash supplied explicitly, an editable directory, and a VCS install. These fixtures exercise report serialization only. The synthetic URLs are never fetched.
+
+Set `PIP_WHEEL_DIR` to the pinned wheel directory. This replay starts each wheel's CLI with isolated Python, reads a single local metadata directory, and checks the reporting pip version in each result.
+
+```python
+import hashlib, json, os, runpy, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+url = "https://example.invalid/demo.zip"
+sha = hashlib.sha256(b"demo").hexdigest()
+md5 = "fe01ce2a7fbac8fafaed7c982a04e229"
+fixtures = {
+    "absent": None,
+    "empty archive info": {"url": url, "archive_info": {}},
+    "legacy only": {"url": url, "archive_info": {"hash": "sha256=" + sha}},
+    "modern only": {"url": url, "archive_info": {"hashes": {"sha256": sha}}},
+    "two modern hashes": {"url": url, "archive_info": {"hashes": {"md5": md5, "sha256": sha}}},
+    "reversed hashes": {"url": url, "archive_info": {"hashes": {"sha256": sha, "md5": md5}}},
+    "editable": {"url": "file:///example/demo", "dir_info": {"editable": True}},
+    "vcs": {"url": "https://example.invalid/demo.git", "vcs_info": {"vcs": "git", "commit_id": "a"*40}},
+}
+reports = {}
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    site = base / "site"
+    info = site / "demo-1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n", encoding="utf-8")
+    record = info / "direct_url.json"
+    for version in ("26.0", "26.1"):
+        wheel = survey["pinned_wheel"](root, version)
+        dist = base / version
+        with ZipFile(wheel) as archive:
+            archive.extractall(dist)
+        reports[version] = {}
+        for label, value in fixtures.items():
+            if value is None:
+                record.unlink(missing_ok=True)
+            else:
+                record.write_text(json.dumps(value), encoding="utf-8")
+            boot = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+            command = [sys.executable, "-I", "-S", "-B", "-c", boot, str(dist), "--isolated", "inspect", "--path", str(site)]
+            child = subprocess.run(command, check=True, capture_output=True, cwd=base)
+            result = json.loads(child.stdout)
+            assert result["pip_version"] == version
+            row, = result["installed"]
+            assert row["metadata"]["name"] == "demo"
+            reports[version][label] = row.get("direct_url")
+old, new = reports["26.0"], reports["26.1"]
+changed = {key for key in fixtures if old[key] != new[key]}
+assert changed == {"modern only", "two modern hashes", "reversed hashes"}
+for label in changed:
+    assert old[label] == fixtures[label]
+    info = new[label]["archive_info"]
+    algorithm, digest = next(iter(fixtures[label]["archive_info"]["hashes"].items()))
+    assert info == {**old[label]["archive_info"], "hash": algorithm + "=" + digest}
+assert old["legacy only"] == new["modern only"]
+print(sys.version.split()[0], len(fixtures), sorted(changed))
+```
