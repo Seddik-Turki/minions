@@ -94175,3 +94175,58 @@ assert Counter(row[3:5] for row in results) == {(2, 2): 58, (1, 2): 5, (0, 2): 1
 One ChartQA training question had two reference answers, “Generation Z” and “39”. A Cerebras gpt-oss-120b worker received the complete four-line CSV table and the question, with neither reference label supplied. The prompt also requested each comparison share and citations. The worker selected Generation Z at 39%, ahead of Millennials at 34% and Generation X at 23%. Its cited header and one-year data row match lines 1 and 3 of the capture. The other annotation gives the winning percentage where the question asks for the group.
 
 The accepted turn used read_file, two requests, 499 input tokens and 324 output tokens. This is one text-table review; image-only accuracy and savings against direct review were not measured. The [saved receipt](bench/receipts/chartqa-blind-conflict.json) includes the exact assignment, table capture, answer, source lines and usage.
+
+#### When should the reviewer return two answers or a bound?
+
+We reviewed all four disputed chart/question keys in the ChartQA validation split against their source tables. Three have a unique result under the measure shown in the table. The fourth asks what percentage of Nigerians use Facebook “and” YouTube. It needs either two labeled shares or an explicit acknowledgment that the overlap is unknown.
+
+| Validation chart | Source-supported response | What the other reference describes |
+|---|---|---|
+| 20956, Zynga revenue | $680.3 million in 2021 Q1 | $616 million was the previous quarter. |
+| 81872, UK newspapers | The Guardian ranked second by positive opinion (35%), behind Metro (36%). | The Times ranked third (31%). |
+| 43717, Canadian social networks | Facebook had the highest respondent share (84%). | Instagram had 59%. |
+| 42039, Nigerian internet users | Facebook 86.2%, YouTube 81.6%. | Each reference answers for just one platform. Neither row measures joint usage. |
+
+For a joint-usage reading, treating the displayed percentages as exact shares of the same population gives a sharp interval of **67.8% to 81.6%**. At the lower end everyone uses at least one of the two platforms. At the upper end every YouTube user also uses Facebook. Both arrangements reproduce the printed percentages. Asking another worker to choose between the two original labels cannot supply the missing overlap. Report the two marginals with their denominator, or request joint usage data if the intersection matters. These are table-based adjudications; no worker inference was used in this review.
+
+```python
+import csv
+import io
+from decimal import Decimal
+from hashlib import sha256
+from urllib.request import urlopen
+
+base = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/val/tables/")
+pins = {
+    20956: "9c5ffe0ccc8a7537c614bb58c987916923b65261841271140522b6265531771c",
+    81872: "005276d2ac0ec854bad3e43b60397dc96940e78452f881e9b8ee35f0b29b9f95",
+    43717: "d07204ff18dd81a346e4888e7a7440ef9ad8d88ff0079d3fb095475f7f35eab1",
+    42039: "c2591e1ac4623da7ee4a6657fbb44bca5a575f640ee569daa4f1c60db8bf3996",
+}
+tables = {}
+for ident, digest in pins.items():
+    with urlopen(base + f"two_col_{ident}.csv", timeout=30) as response:
+        raw = response.read()
+    assert sha256(raw).hexdigest() == digest
+    header, *rows = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+    tables[ident] = {key: Decimal(value.removesuffix("%")) for key, value in rows}
+    assert len(rows) == len(tables[ident])
+
+assert tables[20956]["2021 Q1"] == Decimal("680.3")
+assert tables[20956]["2020 Q4"] == 616
+for ident, name, position in [(81872, "The Guardian", 2), (43717, "Facebook", 1)]:
+    values = tables[ident]
+    target = values[name]
+    assert sum(v > target for v in values.values()) == position - 1
+    assert sum(v == target for v in values.values()) == 1
+
+a, b = (tables[42039][name] for name in ("Facebook", "YouTube"))
+lo, hi = max(0, a + b - 100), min(a, b)
+assert (lo, hi) == (Decimal("67.8"), Decimal("81.6"))
+for both in (lo, hi):
+    cells = [both, a - both, b - both, 100 - a - b + both]
+    assert min(cells) >= 0 and sum(cells) == 100
+    assert cells[0] + cells[1] == a and cells[0] + cells[2] == b
+print("Joint usage bounds at displayed precision:", lo, hi)
+```
