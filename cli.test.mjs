@@ -2064,6 +2064,8 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   assert.ok(out.includes('run: node bin/free-sidekick.mjs install --scope user --host codex'));
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
+  assert.match(out, /claude mcp get free-sidekick/);
+  assert.match(out, /codex mcp list --json/);
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
   // The reverse, and a directory in place of the launcher.
