@@ -34,6 +34,19 @@ class GrowthReviewTests(unittest.TestCase):
         self.assertEqual(plan(rows, compare_metrics=True)["checks"], [["A", "start"]])
         self.assertEqual(plan(rows, verified=[["A", "start", 0]], compare_metrics=True)["status"], "undefined")
 
+    def test_joint_checks(self):
+        rows = [["A", 82, 83], ["B", 80, 84], ["C", 71, 72]]
+        result = plan(rows, joint_checks=True)
+        self.assertEqual(result["checks"], [["B", "start"], ["B", "end"]])
+        self.assertEqual(plan(rows, verified=[["B", "start", 80]], joint_checks=True)["checks"],
+                         [["B", "end"]])
+        for example in ([["A", 9, 21], ["B", 23, 41]], [["A", 4, 6], ["B", 4, 6]]):
+            self.assertEqual(plan(example, joint_checks=True)["status"], "no_unique_shared_winner")
+        self.assertEqual(plan([["A", 0, 5], ["B", 2, 6]], joint_checks=True)["status"], "verify_baseline")
+        # A positive start that might be zero must be verified to certify either winner jointly.
+        rows = [["A", 1, 10], ["B", 5, 5]]
+        self.assertIn(["A", "start"], plan(rows, joint_checks=True)["checks"])
+
     def test_oracle(self):
         rng = random.Random(982)
         for _ in range(400):
