@@ -84363,3 +84363,43 @@ for workers, (whole, rotating) in expected.items():
     assert dispatch(blocks, workers, "whole block") == whole
     assert dispatch(blocks, workers, "rotating prompts") == rotating
 ```
+
+#### Which bundled notices need a fresh text review after a pip upgrade?
+
+Rebuilding the vendored notice inventory on each of 27 pinned wheels gave 82 file occurrences. Against the immediately preceding release, 21 paths were newly present, 58 carried identical bytes and three kept their paths but changed text. One path disappeared. A worker that queues additions alone misses all three edits. Checking size as well catches the urllib3 edit (1,115 to 1,093 bytes) but misses both edits to the 1,541-byte idna notice. Its copyright end year advanced from 2024 to 2025 in pip 26.0 and to 2026 in 26.2. The urllib3 change in 26.1 removed a reference to CONTRIBUTORS.txt. These are observations about text changes.
+
+For a coordinator starting with an empty body cache, sending each distinct body once takes 66,293 bytes across 23 bodies, versus 250,518 bytes across all occurrences. This counts raw file contents only. The receiver also needs a release-specific mapping of paths to bodies for attribution and a way to retire deleted paths. This selection covers whole files whose basenames match the rule below.
+
+```python
+from collections import Counter
+import hashlib
+from pathlib import Path
+import re
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous, cache, totals = {}, set(), Counter()
+for filename in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1], filename)
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[filename]
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist() if p.startswith("pip/_vendor/")
+                   and re.fullmatch(r"(?:licen[sc]e|copying|notice)(?:[._-].+)?", p.split("/")[-1], re.I)}
+    added = current.keys() - previous.keys()
+    changed = sorted(p for p in current.keys() & previous.keys() if current[p] != previous[p])
+    totals["same_size_edits"] += sum(len(current[p]) == len(previous[p]) for p in changed)
+    removed = sorted(previous.keys() - current.keys())
+    new_bodies = set(current.values()) - cache
+    if current or previous:
+        print(filename.split("-")[1], len(added), changed, removed, len(new_bodies), sum(map(len, new_bodies)))
+    totals.update(occurrences=len(current), added=len(added), changed=len(changed), removed=len(removed),
+                  unchanged=len(current)-len(added)-len(changed), new_bodies=len(new_bodies),
+                  fresh_bytes=sum(map(len, new_bodies)), all_bytes=sum(map(len, current.values())))
+    cache.update(new_bodies)
+    previous = current
+print(totals)
+assert totals == dict(occurrences=82, added=21, unchanged=58, changed=3, removed=1,
+                      same_size_edits=2, new_bodies=23, fresh_bytes=66293, all_bytes=250518)
+```
