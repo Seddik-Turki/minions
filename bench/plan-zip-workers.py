@@ -9,7 +9,7 @@ import json
 from zipfile import BadZipFile, ZipFile
 
 
-def selected_members(archive, pattern, root="", target_root=""):
+def selected_members(archive, pattern, root="", target_root="", names=None):
     members = {}
     found_root = not root
     for member in archive.infolist():
@@ -17,7 +17,7 @@ def selected_members(archive, pattern, root="", target_root=""):
             continue
         found_root = True
         name = target_root + member.filename[len(root):]
-        if member.is_dir() or not fnmatchcase(name, pattern):
+        if member.is_dir() or (names is not None and name not in names) or not fnmatchcase(name, pattern):
             continue
         if name in members:
             raise ValueError(f"duplicate selected member: {member.filename}")
@@ -45,7 +45,7 @@ def execute_bits_changed(member, old):
 
 
 def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None,
-         include_execute_changes=False, compare_roots=None):
+         include_execute_changes=False, compare_roots=None, member_names=None):
     if include_execute_changes and previous is None:
         raise ValueError("--include-execute-changes requires --changed-since")
     previous_root = current_root = ""
@@ -55,8 +55,17 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
         previous_root, current_root = (name.removesuffix("/") + "/" for name in compare_roots)
         if "/" in (previous_root, current_root):
             raise ValueError("--compare-roots expects two nonempty archive directory names")
-    members = selected_members(archive, pattern, current_root, current_root)
-    old = selected_members(previous, pattern, previous_root, current_root) if previous is not None else {}
+    names = None
+    if member_names is not None:
+        if not isinstance(member_names, list) or not all(isinstance(n, str) and n for n in member_names):
+            raise ValueError("--members-json expects an array of nonempty member names")
+        names = set(member_names)
+        if len(names) != len(member_names):
+            raise ValueError("duplicate name in --members-json")
+    members = selected_members(archive, pattern, current_root, current_root, names)
+    if names is not None and names - members.keys():
+        raise ValueError(f"requested member not found in target selection: {min(names - members.keys())}")
+    old = selected_members(previous, pattern, previous_root, current_root, names) if previous is not None else {}
     sizes = {name: member.file_size for name, member in members.items()
              if (name not in old
                  or (include_execute_changes and execute_bits_changed(member, old[name]))
@@ -129,6 +138,9 @@ def main():
     parser.add_argument("--include-execute-changes", action="store_true",
                         help="also assign shared Unix-origin members whose archived execute bits changed")
     parser.add_argument("--workers", required=True, type=int)
+    parser.add_argument("--members-json", metavar="FILE",
+                        help="select exact target file names from a JSON array; each must match the target scope "
+                             "before any --changed-since filtering")
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--unavailable-worker", type=int, metavar="N",
                         help="keep surviving assignments and redistribute worker N's files")
@@ -159,9 +171,15 @@ def main():
             if args.changed_since is not None:
                 previous = stack.enter_context(open_archive(args.changed_since, args.expect_previous_sha256,
                                                             "Previous archive"))
+            member_names = None
+            if args.members_json is not None:
+                with open(args.members_json, encoding="utf-8-sig") as source:
+                    member_names = json.load(source)
+                if member_names is None:
+                    raise ValueError("--members-json expects an array of nonempty member names")
             result = plan(archive, args.match, args.workers, args.worker,
                           args.unavailable_worker, args.completed_prefix or 0, previous, args.include_execute_changes,
-                          args.compare_roots)
+                          args.compare_roots, member_names)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

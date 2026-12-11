@@ -29,6 +29,17 @@ class ZipWorkerPlanTest(unittest.TestCase):
                 {"worker": 2, "bytes": 0, "members": ["added"]}])
             self.assertEqual(plan(new, "same", 2, previous=old)["assignments"], [])
 
+    def test_exact_member_selection(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            for name in ["[a].py", "a.py", "b.py"]:
+                archive.writestr(name, name)
+            result = plan(archive, "*", 2, member_names=["b.py", "[a].py"])
+            self.assertEqual([a["members"] for a in result["assignments"]], [["[a].py"], ["b.py"]])
+            self.assertEqual(plan(archive, "*", 2, member_names=[])["memberCount"], 0)
+            for invalid in [["absent"], ["a.py", "a.py"], ["a.py", 1], "a.py"]:
+                with self.assertRaises(ValueError):
+                    plan(archive, "*", 2, member_names=invalid)
+
     def test_glob_sizes_and_ties(self):
         with ZipFile(io.BytesIO(), "w") as archive:
             for name, size in [("d.html", 1), ("b.html", 3), ("doc/a.html", 5),
