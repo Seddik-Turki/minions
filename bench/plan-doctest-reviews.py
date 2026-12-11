@@ -1,9 +1,10 @@
-"""Queue new parseable doctest block texts, assuming all previous block texts were reviewed."""
+"""Queue new parseable doctest block texts, with optional filtering by previously accepted digests."""
 import argparse
 import doctest
 import hashlib
 import json
 from pathlib import Path
+import re
 import runpy
 from zipfile import BadZipFile, ZipFile
 
@@ -47,15 +48,24 @@ def scan(path):
     return groups, skipped
 
 
-def review_queue(previous, current):
+def read_accepted(path):
+    entries = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(entries, list) or not all(
+            isinstance(key, str) and re.fullmatch(r"[a-fA-F0-9]{64}", key) for key in entries):
+        raise ValueError("Expected a JSON array of 64-digit SHA-256 strings")
+    return {key.lower() for key in entries}
+
+
+def review_queue(previous, current, accepted=None):
     old, old_skipped = scan(previous)
     new, new_skipped = scan(current)
     jobs = []
     for text, locations in new.items():
-        if text in old:
-            continue
         body = text.encode("utf-8")
-        jobs.append({"sha256": hashlib.sha256(body).hexdigest(), "bytes": len(body),
+        digest = hashlib.sha256(body).hexdigest()
+        if text in old and (accepted is None or digest in accepted):
+            continue
+        jobs.append({"sha256": digest, "bytes": len(body),
                      "locations": locations})
     return {"jobs": jobs, "unparseable": {"previous": old_skipped, "current": new_skipped}}
 
@@ -64,8 +74,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("current", type=Path)
+    parser.add_argument("--accepted-digests", type=Path, metavar="JSON",
+                        help="Reuse only prior example texts whose digests appear in this JSON array")
     args = parser.parse_args()
     try:
-        print(json.dumps(review_queue(args.previous, args.current), separators=(",", ":")))
+        accepted = read_accepted(args.accepted_digests) if args.accepted_digests is not None else None
+        print(json.dumps(review_queue(args.previous, args.current, accepted), separators=(",", ":")))
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
