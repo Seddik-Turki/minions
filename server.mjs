@@ -5,6 +5,7 @@ import {readFile,realpath,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,assessOpenRouterBudget,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
@@ -61,12 +62,15 @@ const deadlineMs={type:'integer',minimum:1,maximum:240000,description:'Cancel th
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial wait in ms. Collect a running worker with wait_many.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. ID local means any connected local runtime; it never reaches a hosted provider.'};
-const workspaceCheck = {name:'verify_workspace',description:'Verify a worker read in this project.',inputSchema:{type:'object',required:['workspace'],additionalProperties:false,properties:{workspace:{type:'string',description:'Absolute project directory.'},local:{type:'boolean'}}}};
+const workspaceCheck = {name:'verify_workspace',description:'Verify a worker read in this project.',inputSchema:{type:'object',required:['workspace'],additionalProperties:false,properties:{workspace:{type:'string',description:'Absolute project directory.'},local:{type:'boolean'},runtime:{type:'string',enum:localRuntimeIds}}}};
 async function verifyWorkspace(args) {
   if (!args || typeof args.workspace !== 'string' || !path.isAbsolute(args.workspace) ||
-      Object.keys(args).some(key => !['workspace','local'].includes(key)) ||
+      Object.keys(args).some(key => !['workspace','local','runtime'].includes(key)) ||
       (args.local !== undefined && typeof args.local !== 'boolean'))
     throw Error('Supply an absolute workspace path and optional local boolean.');
+  if (args.runtime !== undefined && (!isLocalRuntime(args.runtime) || args.local === false))
+    throw Error('Choose a supported local runtime and omit local:false.');
+  const route = args.runtime ?? (args.local ? 'local' : undefined);
   const root = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
   const expected = await realpath(args.workspace);
   if (root !== expected)
@@ -77,9 +81,11 @@ async function verifyWorkspace(args) {
   await writeFile(target,'Minions workspace check\n' + marker + '\n',{flag:'wx',mode:0o600});
   try {
     const result = await jobs.delegate({compact:false,task:'Read the file and return the exact text on line 2 with a filename:2 citation.',
-      files:[file], nativeFallback:false, ...(args.local ? {onlyRoute:'local'} : {})});
+      files:[file], nativeFallback:false, ...(route ? {onlyRoute:route} : {})});
     const last = result.attempts?.at(-1);
-    if (!verifiedProbe(result,marker) || last.delegationId !== result.delegationId || result.turn !== 1 || last.turn !== result.turn ||
+    const matchingRuntime = !route || result.attempts?.every(attempt =>
+      route === 'local' ? isLocalRuntime(attempt.platform) : attempt.platform === route);
+    if (!matchingRuntime || !verifiedProbe(result,marker) || last.delegationId !== result.delegationId || result.turn !== 1 || last.turn !== result.turn ||
         !(last.requests > 0) || last.error || !result.sourceLines?.some(row => row.file === file && row.line === 2 && row.text === marker))
       return {sessionDelegation:'unverified',workspace:root,reason:result.reasonCode ?? 'worker_read_unverified'};
     return {sessionDelegation:'verified',workspace:root,delegationId:result.delegationId,served:result.served,file,line:2};

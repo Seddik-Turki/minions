@@ -697,6 +697,13 @@ test('verify_workspace checks the active root and a fresh tool-backed read', asy
   assert.equal(first.workspace,realpathSync(workspace));
   const usage=await rpc(child,{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'session_usage',arguments:{}}});
   assert.equal(JSON.parse(usage.result.content[0].text).total.responses,2);
+  const missingRuntime=await check(8,{workspace,runtime:'docker-model-runner'});
+  assert.equal(missingRuntime.sessionDelegation,'unverified');
+  assert.equal(missingRuntime.reason,'route_disabled');
+  for(const args of [{runtime:'groq'},{runtime:'ollama',local:false}]){
+    const invalid=await rpc(child,{jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'verify_workspace',arguments:{workspace,...args}}});
+    assert.equal(invalid.result.isError,true);
+  }
   const second=await check(3,{workspace});
   assert.equal(second.sessionDelegation,'verified');
   assert.notEqual(first.file,second.file);
