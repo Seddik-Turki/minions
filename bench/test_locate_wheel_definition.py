@@ -46,6 +46,27 @@ class WheelDefinitionTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different matching modes"):
                 locate(old, new, "p/a.py", 2, compare_declaration=True, include_docstring_changes=True)
 
+    def test_shortlist_only_uses_parameters_to_break_decorator_ties(self):
+        with tempfile.TemporaryDirectory() as root:
+            old, new = Path(root)/"old.whl", Path(root)/"new.whl"
+            with ZipFile(old, "w") as archive:
+                archive.writestr("p/a.py", "@tag\ndef f(x): pass\n")
+            for dest, expected in [
+                ("@tag\ndef f(y): pass\ndef f(x): pass", [2]),
+                ("@tag\ndef f(y): pass\n@tag\ndef f(x): pass", [4]),
+                ("@tag\ndef f(x): pass\n@tag\ndef f(x): pass", [2, 4]),
+                ("@tag\ndef f(y): pass\n@tag\ndef f(z): pass", []),
+                ("def f(x): pass", []), ("def other(x): pass", []),
+            ]:
+                with ZipFile(new, "w") as archive:
+                    archive.writestr("p/a.py", dest)
+                base = locate(old, new, "p/a.py", 2, compare_declaration=True)
+                report = locate(old, new, "p/a.py", 2, compare_declaration=True, shortlist=True)
+                self.assertEqual(report.pop("shortlistedLines"), expected)
+                self.assertEqual(report, base)
+            with self.assertRaisesRegex(ValueError, "requires --compare-declaration"):
+                locate(old, new, "p/a.py", 2, shortlist=True)
+
     def test_each_method_location_keeps_its_class(self):
         with tempfile.TemporaryDirectory() as root:
             before, after = Path(root)/"old.whl", Path(root)/"new.whl"

@@ -70,7 +70,9 @@ def declaration_fields(node):
     }
 
 
-def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False, include_parameters=False, compare_declaration=False):
+def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False, include_parameters=False, compare_declaration=False, shortlist=False):
+    if shortlist and not compare_declaration:
+        raise ValueError("--shortlist requires --compare-declaration")
     if compare_declaration and include_docstring_changes:
         raise ValueError("--compare-declaration and --include-docstring-changes select different matching modes")
     if not path.endswith(".py") or "/" not in path:
@@ -124,7 +126,13 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
                 if include_parameters:
                     match["declarationThroughParameters"] = parameter_declaration(lines, node.lineno)
                 matches.append(match)
-    return {"name": original.name, "class": owner, "matches": matches}
+    report = {"name": original.name, "class": owner, "matches": matches}
+    if shortlist:
+        candidates = [m for m in matches if "decorators" not in m["changedFields"]]
+        if len(candidates) > 1:
+            candidates = [m for m in candidates if "parameters" not in m["changedFields"]]
+        report["shortlistedLines"] = [m["line"] for m in candidates]
+    return report
 
 
 if __name__ == "__main__":
@@ -141,6 +149,8 @@ if __name__ == "__main__":
                         help="include the decoded physical declaration line for every destination match")
     parser.add_argument("--compare-declaration", action="store_true",
                         help="compare declaration fields for every same-path, same-class, same-name destination candidate")
+    parser.add_argument("--shortlist", action="store_true",
+                        help="with --compare-declaration, list lines with matching decorators, using parameters to break ties")
     parser.add_argument("--same-file", action="store_true",
                         help="search only the original member path in the destination wheel")
     parser.add_argument("--include-docstring-changes", action="store_true",
@@ -150,7 +160,7 @@ if __name__ == "__main__":
         report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256,
                         same_file=args.same_file, include_docstring_changes=args.include_docstring_changes,
                         include_line_text=args.include_line_text, include_parameters=args.include_parameters,
-                        compare_declaration=args.compare_declaration)
+                        compare_declaration=args.compare_declaration, shortlist=args.shortlist)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))

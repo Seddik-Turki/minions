@@ -104421,3 +104421,5 @@ assert [stats["decorators", n] for n in (0,1,2)] == [1,1676,510]
 assert [stats["both", n] for n in (0,1,2)] == [54,2133,0]
 assert stats["transition",2,1] == 501 and stats["transition",1,0] == 44
 ```
+
+Add `--shortlist` to `--compare-declaration` to receive `shortlistedLines` beside the complete destination matches. For pip 20.0 and 20.1, run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_internal/index/package_finder.py 676 --compare-declaration --shortlist`. The output shortlists line 678 and retains both candidates. An empty shortlist with nonempty matches means the worker should inspect the changed declarations. Several shortlisted lines mean the comparison still leaves a tie.
