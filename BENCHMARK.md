@@ -103620,3 +103620,83 @@ assert.deepEqual(peaks, [543, 463, 325]);
 assert.deepEqual(comparisons, [0, 3, 411]);
 assert.equal(literalFallbacks, 0);
 ```
+
+## How should workers return a magnitude shortlist from an assigned earthquake roster?
+
+The coordinator assigns one event-date and network group per worker reply and both parties sort its event IDs lexicographically. For an inclusive magnitude threshold, a worker can send selected IDs, selected zero-based positions, a Base64 membership bitmap, or omitted positions. The last option requires an explicit agreement before dispatch that the list means exclusions. Omitting an entire reply is never interpreted as an empty list.
+
+| Minimum magnitude | Selected events | Empty selections (of 414) | Full IDs | Selected positions | Bitmap | Smaller of selected positions or bitmap | Omitted positions |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4 | 6,397 | 0 | 43,034 | 13,208 | 1,733 | 1,691 | 414 |
+| 5 | 1,507 | 46 | 10,452 | 3,428 | 1,733 | 1,575 | 10,194 |
+| 6 | 99 | 330 | 1,071 | 612 | 1,433 | 601 | 13,010 |
+
+The final five columns count o200k_base tokens across 414 compact JSON bodies with one LF per body. At magnitude 5, the bitmap beat the selected-position list in 328 assignments. At magnitude 6, it won in only eight. At magnitude 4, every event in this extract qualified, so the agreed exclusion protocol cost one empty-list token per reply. These counts are specific to this pinned extract. A shared roster and its order are prerequisites for all positional formats. The mixed format uses a JSON string for a bitmap and an array for positions, including an empty selection.
+
+With the pinned CSV and a scratch JSONL filename as arguments, prepare the rosters:
+
+```python
+import csv, hashlib, json, sys
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+groups = defaultdict(list)
+with path.open(encoding="utf8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        groups[row["time"][:10], row["net"]].append((row["id"], row["mag"]))
+assert len(groups) == 414
+with Path(sys.argv[2]).open("w", encoding="utf8") as out:
+    for roster in groups.values():
+        roster.sort()
+        ids = [event for event, mag in roster]
+        assert len(set(ids)) == len(ids)
+        selected = [[i for i, (_, mag) in enumerate(roster) if mag and Decimal(mag) >= cutoff]
+                    for cutoff in (4, 5, 6)]
+        print(json.dumps([ids, selected]), file=out)
+```
+
+Pass the scratch file to this CommonJS script with js-tiktoken 1.0.21 installed. It decodes each mixed reply and each exclusion list and compares the resulting IDs with the threshold selection.
+
+```js
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const tokens = value => enc.encode(JSON.stringify(value) + "\n").length;
+const totals = [4, 5, 6].map(() => ({hits:0, empty:0, ids:0, positions:0, bitmap:0, mixed:0, bitmapWins:0, excluded:0}));
+for (const line of fs.readFileSync(process.argv[2], "utf8").trim().split(/\r?\n/)) {
+    const [roster, selections] = JSON.parse(line);
+    selections.forEach((positions, k) => {
+        const expected = positions.map(i => roster[i]);
+        const bits = Buffer.alloc(Math.ceil(roster.length / 8));
+        for (const i of positions) bits[i >> 3] |= 1 << (i % 8);
+        const bitmap = bits.toString("base64");
+        const p = tokens(positions), b = tokens(bitmap);
+        const reply = JSON.parse(JSON.stringify(b < p ? bitmap : positions));
+        const decodedBits = typeof reply === "string" ? Buffer.from(reply, "base64") : null;
+        const actual = decodedBits
+            ? roster.filter((_, i) => decodedBits[i >> 3] & (1 << (i % 8)))
+            : reply.map(i => roster[i]);
+        assert.deepEqual(actual, expected);
+        const t = totals[k];
+        t.hits += positions.length;
+        t.empty += Number(!positions.length);
+        t.ids += tokens(expected);
+        t.positions += p;
+        const keep = new Set(positions);
+        const excluded = roster.map((_, i) => i).filter(i => !keep.has(i));
+        const omit = new Set(JSON.parse(JSON.stringify(excluded)));
+        assert.deepEqual(roster.filter((_, i) => !omit.has(i)), expected);
+        t.excluded += tokens(excluded);
+        t.bitmap += b;
+        t.mixed += tokens(reply);
+        t.bitmapWins += Number(b < p);
+    });
+}
+console.log(totals);
+assert.deepEqual(totals.map(t => [t.hits, t.empty, t.ids, t.positions, t.bitmap, t.mixed, t.excluded]),
+    [[6397,0,43034,13208,1733,1691,414], [1507,46,10452,3428,1733,1575,10194],
+     [99,330,1071,612,1433,601,13010]]);
+```
