@@ -5,6 +5,21 @@ function loadPilot() {
   return JSON.parse(readFileSync(new URL('./receipts/chartqa-pilot.json', import.meta.url)));
 }
 
+function blindQuestionIds(roster) {
+  let ids = roster;
+  if (!Array.isArray(roster)) {
+    if (!Array.isArray(roster?.images)) throw new Error('Expected a question ID array or an assignment with images');
+    ids = roster.images.flatMap(image => {
+      if (!Array.isArray(image?.questions)) throw new Error('Expected questions for each assigned image');
+      return image.questions.map(question => question?.id);
+    });
+  }
+  if (!ids.every(id => typeof id === 'string') || new Set(ids).size !== ids.length) {
+    throw new Error('Expected an array of unique string question IDs');
+  }
+  return ids;
+}
+
 function readAnswers(reply, ids) {
   const text = reply.trim();
   const fence = /^```json\s*([\s\S]*?)\s*```$/.exec(text);
@@ -54,10 +69,7 @@ if (args.length) {
       console.log(JSON.stringify(result));
       process.exitCode = result.mismatches.length ? 3 : 0;
     } else if (args[0] === '--compare-blind' && args.length === 4) {
-      const ids = JSON.parse(readFileSync(args[1], 'utf8'));
-      if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string') || new Set(ids).size !== ids.length) {
-        throw new Error('Expected an array of unique string question IDs');
-      }
+      const ids = blindQuestionIds(JSON.parse(readFileSync(args[1], 'utf8')));
       const [left, right] = args.slice(2).map(file => readAnswers(readFileSync(file, 'utf8'), ids));
       const result = {agreed: [], disagreed: []};
       for (const id of ids) {
@@ -83,7 +95,7 @@ if (args.length) {
       }
       console.log(JSON.stringify(result));
     } else {
-      throw new Error('Usage: score-chartqa.mjs [--answers FILE | --assignment IMAGE1 IMAGE2 IMAGE3 | --compare ROWS LEFT RIGHT | --compare-blind IDS LEFT RIGHT]');
+      throw new Error('Usage: score-chartqa.mjs [--answers FILE | --assignment IMAGE1 IMAGE2 IMAGE3 | --compare ROWS LEFT RIGHT | --compare-blind ROSTER LEFT RIGHT]');
     }
   } catch (error) {
     console.error(error.message);

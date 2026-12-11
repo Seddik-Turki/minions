@@ -94805,6 +94805,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 Before reference labels are available, use `node bench/score-chartqa.mjs --compare-blind IDS.json LEFT.txt RIGHT.txt`. Supply the original question IDs as a JSON string array. Both replies must cover that roster exactly once. The output separates identical answer strings from disagreements in assignment order. Agreement alone leaves factual accuracy open.
 
+The saved JSON from `--assignment` can also serve directly as the roster. The comparator reads the question IDs in attachment order and rejects an ID repeated across images. Image verification happens when the assignment is created. The comparison reads only the roster and the two replies.
+
 Run `node bench/score-chartqa.mjs --compare ROWS.json LEFT.txt RIGHT.txt` to compare two saved worker replies by question ID. Supply rows as `[{"id":"Q12","labels":["17"]}]` with an entry for each assigned question. The report lists IDs in roster order under `agreedOnLabel`, `agreedOffLabel` and `disagreed`. An off-label agreement calls for a source check because either the answer or the reference can be wrong.
 
 Use the three other public chart fixtures already staged in the project, with the two original human test questions on each. The host verified each PNG against the pinned upstream bytes and sent both routes the same images and prompt. This convenience sample is separate from the first six-question pilot. Gemini Flash Lite returned 2/6 exact strings (3,468 input and 78 output tokens). Groq Qwen 3.8 27B returned 3/6 (5,102 input and 67 output tokens). Each completed in one request. [Prompt, row IDs, image digests and live receipts](bench/receipts/chartqa-second-blind-pair.json)
