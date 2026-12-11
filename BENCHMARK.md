@@ -88319,3 +88319,51 @@ for slot in range(4):
     assert [len(g["wheels"]) for g in plan["workers"]] == [len(group) for group in contiguous(bounds)]
     assert [g["previousReleases"] for g in plan["workers"]] == depths
 ```
+
+#### When does per-file overhead change the four-worker wheel assignment?
+
+Two workers can fetch similar byte totals but issue different numbers of reads. Model each worker's load as its payload bytes plus H times its number of distinct payload reads after cache hits. H is a byte-equivalent cost: for example, 6.25 ms of fixed serial overhead at a sustained 10 MiB/s corresponds to H = 65,536. This hypothetical scenario assumes equal worker speeds and no overlap between reads. No storage latency was measured.
+
+Enumerate the same 2,600 consecutive four-worker layouts with two releases of cache history. Minimize peak modeled load, breaking ties by total load and cut positions.
+
+| H per read (byte equivalents) | Releases per worker | Best peak (byte equivalents) | Excess peak of original byte-balanced layout |
+|---:|---|---:|---:|
+| 0 | 6 / 5 / 8 / 8 | 19,197,823 | 0 |
+| 1,024 | 6 / 5 / 8 / 8 | 20,488,063 | 0 |
+| 4,096 | 6 / 5 / 8 / 8 | 24,358,783 | 0 |
+| 16,384 | 6 / 6 / 8 / 7 | 41,056,539 | 0 |
+| 65,536 | 5 / 5 / 8 / 9 | 106,537,189 | 2,496,566 |
+| 262,144 | 5 / 5 / 8 / 9 | 367,632,613 | 13,310,006 |
+
+At H = 16,384 the old and new layouts share the first worker and tie on peak. The secondary objective selects the new layout. At H = 65,536 the peak improvement is strict. The byte-balanced plan's first worker fetches 18,397,467 bytes in 1,383 reads. The new plan's busiest worker is the fourth, at 19,505,381 bytes in 1,328 reads. Thus the new plan can move more bytes on its busiest worker and still finish sooner under the stated serial-cost model.
+
+Continue the four-worker enumeration from the repository root:
+
+```python
+@lru_cache(None)
+def read_count(group):
+    return sum(len(contents[i].difference(*(contents[j] for j in group[max(0,p-2):p])))
+               for p,i in enumerate(group))
+
+layouts = {bounds: [(load_bytes(g),read_count(g)) for g in contiguous(bounds)]
+           for _, bounds in rankings}
+def cost(bounds, overhead):
+    loads = [size + overhead*count for size,count in layouts[bounds]]
+    return max(loads), sum(loads), bounds
+
+observed = []
+for overhead in (0, 1024, 4096, 16384, 65536, 262144):
+    winner = min(layouts, key=lambda b: cost(b, overhead))
+    peak,total,_ = cost(winner, overhead)
+    observed.append((winner, peak, cost(cuts,overhead)[0]-peak))
+    print(overhead, winner, peak, cost(cuts,overhead)[0]-peak, layouts[winner])
+assert [r[1] for r in observed] == [19197823,20488063,24358783,41056539,106537189,367632613]
+assert [r[2] for r in observed] == [0,0,0,0,2496566,13310006]
+for group, expected in zip(contiguous(observed[4][0]), layouts[observed[4][0]]):
+    cmd = [sys.executable, "bench/check-wheel-records.py", "--cache-history", "2"]
+    for i in group:
+        name = ordered[i]
+        cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+    report = json.loads(subprocess.check_output(cmd))
+    assert (report["bytesFetched"], report["payloadReads"]) == expected
+```
