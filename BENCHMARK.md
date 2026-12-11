@@ -102194,3 +102194,45 @@ print(batch, end, truth, extra)
 assert stats == {"immediate false":396, "batches immediate":75, "final false":420, "batches final":68}
 assert peak == 13 and truth < threshold <= truth+extra
 ```
+
+## What happens when an existing event moves to the next UTC date?
+
+Start with the 6,397 catalog records already present, each deliberately assigned to the day before its pinned occurrence date. In each of the 214 simulated update batches, correct the affected IDs to their pinned dates. For a single one-day move, six of the seven weekly reports containing the old date also contain the new date. Only the earliest report loses a count and the latest gains one. Combining all removals and replacements in a batch before publishing also captures cancellations between events.
+
+Across the replay, old or new dates touched **2,577 batch/report pairs**. Only **1,220 weekly counts** and **260 Boolean flags** changed between complete batches at the threshold of 125. Publishing after the removal step and again after inserting the corrected records would have cleared and reactivated **221 flags** that were active both before and after the batch. For the March 9 update, the January 7 weekly count would have gone from 144 to 19 to 191. Publishing after the complete correction keeps that alert active throughout.
+
+The date errors are synthetic. Each ID is corrected exactly once and the worker has its previous occurrence date. Keeping only a set of processed IDs would suppress those corrections. The replay checks every end-date count against a fresh tally from the current record versions after each batch. Continue the three preceding earthquake blocks.
+
+```python
+one = timedelta(days=1)
+current_day = {event_id: day-one for event_id, (day, _) in events.items()}
+counts = Counter(end for day in current_day.values() for end in week_ends(day))
+stats = Counter()
+example = None
+for batch, rows in sorted(batches.items()):
+    removed = Counter(end for event_id,_ in rows for end in week_ends(current_day[event_id]))
+    added = Counter(end for _,day in rows for end in week_ends(day))
+    for end in sorted(removed.keys() | added.keys()):
+        old = counts[end]
+        intermediate = old-removed[end]
+        new = intermediate+added[end]
+        stats["touched"] += 1
+        stats["changed count"] += new != old
+        stats["final flag changes"] += (old >= 125) != (new >= 125)
+        if min(old,new) >= 125 > intermediate:
+            stats["transient clear"] += 1
+            if example is None:
+                example = batch, end, old, intermediate, new
+        counts[end] = new
+    for event_id, day in rows:
+        current_day[event_id] = day
+    # Independent recount from current event versions after the complete batch.
+    ordered = sorted(current_day.values())
+    for offset in range(-1, (last-first).days+1):
+        end = first+timedelta(days=offset)
+        want = bisect_right(ordered,end)-bisect_left(ordered,end-timedelta(days=6))
+        assert counts[end] == want
+assert counts == running
+print(stats, example)
+assert stats == {"touched":2577, "changed count":1220, "final flag changes":260, "transient clear":221}
+```
