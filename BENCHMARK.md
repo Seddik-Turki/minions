@@ -94394,3 +94394,58 @@ print(example)
 assert counts == {"questions": 253, "pairs": 164, "unchanged": 90, "empty": 70,
                   "partial": 4, "before": 300, "after": 112, "indirect": 2}
 ```
+
+#### What if one old figure packet is still missing when another dispute arrives?
+
+Using the same 164 ordered QASPER dispute pairs, we withheld each single-image packet from the earlier review in turn. That gives 231 scenarios because some prior reviews needed multiple images. Applying `--completed-disputes` to the partially received queue would leave the new review short of required evidence in **122 of 231 scenarios**, affecting 246 question occurrences in total. Recovering the missing old packet before applying the delta restores complete coverage in all 231.
+
+For example, suppose the first dispute on paper 1607.07514 concerns Table 3. Its expanded review includes the question requiring both Tables 2 and 3. If the Table 2 packet is lost and the next dispute concerns Table 2, declaring the first review complete silently skips that two-table question even though its Table 2 evidence never arrived.
+
+| Policy for the new review | Question–image assignments across the 231 scenarios |
+|---|---:|
+| Start the new review from scratch | 604 |
+| Reissue each still-incomplete question with all its figures | 550 |
+| Request only outstanding question–image pairs | 406 |
+
+The last row is a coverage calculation. It assumes the coordinator has retained accepted evidence separately for each question and image and can combine it across replies. A worker that needs to compare figures together may still require a whole-question retry. None of these counts measure model tokens or answer quality.
+
+To replay, run the preceding snippet through the assignment of `plan` (loading the digest-checked archive), then run:
+
+```python
+def cells(packet):
+    return {(q, packet["images"][slot]) for q, slots in packet["questions"] for slot in slots}
+
+totals = Counter()
+for paper, data in papers.items():
+    lookup = {item["caption"]: item["file"] for item in data["figures_and_tables"]}
+    rows = []
+    for qa in data["qas"]:
+        figs = dict.fromkeys(lookup[e.removeprefix("FLOAT SELECTED: ")]
+                             for a in qa["answers"] for e in a["answer"]["evidence"]
+                             if e.startswith("FLOAT SELECTED: "))
+        if figs:
+            rows.append([paper, qa["question_id"], list(figs)])
+    plans = {q: plan(rows, 1, disputes=[[paper, q]]) for _, q, _ in rows}
+    for old, new in permutations(plans, 2):
+        wanted = set.union(*(cells(p) for p in plans[new]))
+        prior = set.union(*(cells(p) for p in plans[old]))
+        incremental = set().union(*(cells(p) for p in plan(
+            rows, 1, disputes=[[paper, new]], completed_disputes=[[paper, old]])))
+        assert incremental == wanted - prior
+        for lost in plans[old]:
+            received = prior - cells(lost)
+            missing = wanted - (received | incremental)
+            totals["outages"] += 1
+            totals["incomplete"] += bool(missing)
+            totals["omittedQuestions"] += len({q for q, _ in missing})
+            totals["fromScratch"] += len(wanted)
+            outstanding = wanted - received
+            reopen = {q for q, _ in outstanding}
+            totals["wholeQuestions"] += sum(len(figs) for _, q, figs in rows if q in reopen)
+            totals["missingCells"] += len(outstanding)
+            # Recover the original missing packet, then apply the completed-dispute delta.
+            assert wanted <= received | cells(lost) | incremental
+print(dict(totals))
+assert totals == {"outages": 231, "incomplete": 122, "omittedQuestions": 246,
+                  "fromScratch": 604, "wholeQuestions": 550, "missingCells": 406}
+```
