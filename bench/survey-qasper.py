@@ -2139,6 +2139,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
+    parser.add_argument("--expect-archive-sha256", metavar="HEX",
+                        help="Verify the compressed Qasper archive before reading it")
     source_lookup = parser.add_mutually_exclusive_group()
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
@@ -2269,6 +2271,11 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.expect_archive_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
+            parser.error("--expect-archive-sha256 requires 64 hexadecimal digits")
+        if args.cited_passage is not None:
+            parser.error("--cited-passage reads a packet and cannot verify a source archive")
     if args.locate_quote_file is not None:
         filename, *scope = args.locate_quote_file
         try:
@@ -2425,9 +2432,17 @@ if __name__ == "__main__":
         except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)
-    with tarfile.open(args.archive, "r:gz") as archive:
-        with archive.extractfile("qasper-test-v0.3.json") as source:
-            papers = json.load(source)
+    with open(args.archive, "rb") as raw:
+        if args.expect_archive_sha256 is not None:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                digest.update(chunk)
+            if digest.hexdigest() != args.expect_archive_sha256.lower():
+                parser.error("Archive SHA-256 differs")
+            raw.seek(0)
+        with tarfile.open(fileobj=raw, mode="r:gz") as archive:
+            with archive.extractfile("qasper-test-v0.3.json") as source:
+                papers = json.load(source)
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}

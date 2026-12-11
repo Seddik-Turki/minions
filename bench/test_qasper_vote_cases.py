@@ -377,9 +377,9 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
-    def single_question_cli(self, folder):
+    def single_question_cli(self, folder, passage="One case."):
         papers = {"p": {"qas": [{"question_id": "q", "question": "Which case?"}],
-                        "full_text": [{"paragraphs": ["One case."]}]}}
+                        "full_text": [{"paragraphs": [passage]}]}}
         path = Path(folder) / "qasper.tar.gz"
         data = json.dumps(papers).encode()
         with tarfile.open(path, "w:gz") as archive:
@@ -397,6 +397,19 @@ class CombinedHandoffTest(unittest.TestCase):
             self.assertEqual(batch, [one, one])
             bad = subprocess.run(cli + ["--read-passages", key, "p/S1P2"], capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
+    def test_archive_pin_rejects_reused_coordinates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder)
+            pin = hashlib.sha256(Path(cli[-1]).read_bytes()).hexdigest()
+            lookup = cli + ["--read-passages", "p/S1P1"]
+            expected = subprocess.check_output(lookup)
+            self.assertEqual(subprocess.check_output(lookup + ["--expect-archive-sha256", pin.upper()]), expected)
+            self.single_question_cli(folder, "Revised text.")
+            self.assertNotEqual(subprocess.check_output(lookup), expected)
+            for value in (pin, "x" * 64, ""):
+                result = subprocess.run(lookup + ["--expect-archive-sha256", value], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_resume_budget_at_cli(self):
         with tempfile.TemporaryDirectory() as folder:

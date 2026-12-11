@@ -87310,3 +87310,5 @@ for mode, expected_counts in [
     observed = across_papers(mode)
     assert tuple(observed[k] for k in ("fetched","calls","wrong ID","wrong text","affected questions")) == expected_counts
 ```
+
+When workers cache passages across dataset updates, include the archive digest with the paper and paragraph IDs. Pass `--expect-archive-sha256 HEX` to `bench/survey-qasper.py` when reopening a citation. The reader hashes the compressed archive before returning any paragraphs. A changed paragraph can keep the same coordinate across two snapshots.
