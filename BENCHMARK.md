@@ -84313,3 +84313,53 @@ assert.deepEqual(totals, [549414, 466503]);
 assert.deepEqual(peaks, [850, 721]);
 assert.deepEqual(wins, [0, 2333, 646]);
 ```
+
+#### Should several workers split a manual by prompt or by example block?
+
+For the same 2,979 prompt reads, assigning whole blocks to the worker with the fewest reply bytes so far preserved all 646 opportunities to reuse setup. With eight workers rotating at each prompt, every read started with a cold block cache. Keeping blocks together also lowered the busiest worker's reply volume in each layout tested.
+
+| Workers | Whole blocks, total bytes | Rotating prompts, total bytes | Whole blocks, busiest worker bytes | Rotating prompts, busiest worker bytes | Rotating prompts with cached setup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 1,209,830 | 1,419,578 | 604,923 | 711,049 | 119 |
+| 4 | 1,209,830 | 1,468,239 | 302,806 | 369,349 | 11 |
+| 8 | 1,209,830 | 1,474,822 | 151,582 | 187,401 | 0 |
+
+The dispatcher visits blocks in archive order and targets in prompt order. The rotation continues across block boundaries. Every worker retains its own longest received prefix of the current block. Whole-block placement uses only cumulative bytes already assigned, breaking ties by worker index. This is an offline comparison of reply traffic. The best assignment for elapsed time would also depend on worker speed and task duration.
+
+To replay, initialize `blocks = []` before scanning the ZIP in the spaced-review replay above. Start a new list with `blocks.append([])` immediately before `cache = []` and append each complete reply with `blocks[-1].append(full)` immediately after constructing `full`. After the scan, compare the assignments and verify each worker reconstructs its required setup.
+
+```python
+def dispatch(blocks, workers, policy):
+    loads = [0] * workers
+    cursor = 0
+    reused = 0
+    for block in blocks:
+        owner = min(range(workers), key=loads.__getitem__)
+        caches = [[] for _ in loads]
+        for full in block:
+            worker = owner if policy == "whole block" else cursor % workers
+            cursor += 1
+            prefix = caches[worker]
+            if prefix:
+                first = len(prefix) + 1
+                reply = {k: v for k, v in full.items() if k != "setup"}
+                reply.update(setupFrom=first, setup=full["setup"][first - 1:])
+                reused += 1
+            else:
+                reply = full
+            wire = json.loads(json.dumps(reply))
+            prefix.extend(wire["setup"])
+            assert prefix == full["setup"]
+            prefix.append({k: wire[k] for k in ("source", "expectedOutput")})
+            loads[worker] += size(reply)
+    return sum(loads), max(loads), reused
+
+expected = {
+    2: ((1209830, 604923, 646), (1419578, 711049, 119)),
+    4: ((1209830, 302806, 646), (1468239, 369349, 11)),
+    8: ((1209830, 151582, 646), (1474822, 187401, 0)),
+}
+for workers, (whole, rotating) in expected.items():
+    assert dispatch(blocks, workers, "whole block") == whole
+    assert dispatch(blocks, workers, "rotating prompts") == rotating
+```
