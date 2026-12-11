@@ -3287,7 +3287,7 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
     visionlab:{id:'visionlab',api:'https://visionlab.example/v1',models:{
       a:m('gemini-3.5-flash',['text','IMAGE']),b:m('vl-text',['text']),c:m('vl-unknown'),d:m('vl-empty',[])}},
     google:{id:'google',api:'https://google.example/v1',models:{a:m('gemini-3.5-flash',['image'])}},
-    openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text'])}},
+    openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text']),c:m('cohere/north-mini-code:free',['image'])}},
     'opencode-go':{id:'opencode-go',models:{a:m('go-vision',['image']),b:m('go-unknown')}},
     lmstudio:{id:'lmstudio',models:{a:m('local-vision',['image']),b:m('local-unknown')}},
     loopproxy:{id:'loopproxy',api:'http://127.0.0.1:8080/v1',models:{a:m('proxy-vision',['image']),b:m('proxy-unknown')}},
@@ -3338,26 +3338,26 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.deepEqual(vision.namedRoutesOutsideShortlist.find(r=>r.route==='groq-vision'),
     {platform:'groq',model:'qwen/qwen3.8-27b',route:'groq-vision',tier:'free-account'});
   assert.deepEqual(row('visionlab').namedVisionRoutes,[]);
-  assert.deepEqual(row('openrouter').exactIdCandidates,['lab/see:free']);
+  assert.deepEqual([...row('openrouter').exactIdCandidates].sort(),['cohere/north-mini-code:free','lab/see:free']);
   assert.equal(row('visionlab').exactIdCandidates,undefined);
   assert.equal(row('google').exactIdCandidates,undefined);
   // Absent and empty modality lists are counted separately, never presented as vision models.
   assert.equal(vision.unknownModalityModels,2);
-  assert.equal(vision.unknownApiLocationModels,1);
-  assert.equal(row('openrouter').unknownApiLocationModels,1);
+  assert.equal(vision.unknownApiLocationModels,2);
+  assert.equal(row('openrouter').unknownApiLocationModels,2);
   assert.equal(row('visionlab').unknownApiLocationModels,0);
-  assert.deepEqual([row('openrouter').models,row('openrouter').candidates,row('openrouter').byAccess,row('openrouter').namedVisionRouteMatches],
-    [['lab/see:free'],1,{free_variant:1},0]);
+  assert.deepEqual([[...row('openrouter').models].sort(),row('openrouter').candidates,row('openrouter').byAccess,row('openrouter').namedVisionRouteMatches],
+    [['cohere/north-mini-code:free','lab/see:free'],2,{free_variant:2},0]);
   for(const p of vision.providers) assert.ok(p.models.every(id=>typeof id==='string'),p.provider);
   // Paid subscriptions, local runtimes, text-only and priced listings are excluded, including their unknown-modality rows.
   for(const id of ['opencode-go','lmstudio','textonly','paid']) assert.equal(row(id),undefined,id);
-  assert.deepEqual(vision.byAccess,{free_variant:1,local_runtime:0,paid_subscription:0,unverified:2},'unverified stays labeled as unverified');
+  assert.deepEqual(vision.byAccess,{free_variant:2,local_runtime:0,paid_subscription:0,unverified:2},'unverified stays labeled as unverified');
   for(const id of ['go-vision','local-vision','pricey-vision','vl-text']) assert.ok(!JSON.stringify(vision).includes(id),id);
 
   // The generic summary keeps its prior shape and counts every free candidate, whatever its inputs.
   const free=read(2);
   assert.equal(free.inputModality,undefined);
-  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:8});
+  assert.deepEqual(free.byAccess,{free_variant:3,local_runtime:2,paid_subscription:2,unverified:8});
   assert.equal(free.providers.find(p=>p.provider==='loopproxy').loopbackApiCandidates,2);
   const proxy=JSON.parse(execFileSync(process.execPath,[bin,'providers','inspect','loopproxy','--offline'],
     {env:childEnv,encoding:'utf8'}));

@@ -1836,9 +1836,9 @@ function applyOpenRouterLimits(route,candidate) {
 }
 function openRouterRoute(candidate) {
   const known=curatedOpenRouter(candidate);
-  // A model outside the curated list gets vision only when the catalog explicitly lists image input.
-  const capabilities=known?known.capabilities
-    :['text','tools',...(liveListsModalities(candidate.inputModalities) && candidate.inputModalities.includes('image')?['vision']:[])];
+  // Exact IDs use the current listing. Keep curated skills when modalities are unpublished.
+  const capabilities=[...(known?.capabilities??['text','tools'])];
+  if(candidate.inputModalities?.includes('image') && !capabilities.includes('vision')) capabilities.push('vision');
   return applyOpenRouterLimits({...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
     platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,capabilities},candidate);
 }

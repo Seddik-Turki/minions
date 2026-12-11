@@ -695,6 +695,19 @@ test('a fresh OpenRouter catalog constrains vision for a curated exact model ID;
   assert.equal((await pinned({onlyRoute:'fixture-seer',requires:['vision']})).status,'needs_input');
   assert.equal(visited.length,before);
 });
+test('an exact pin can gain image input while its named route remains text-only',async t=>{
+  const {worker}=await liveVisionWorker(t,'live-vision-upgrade');
+  const named=worker.routes.find(route=>route.id==='fixture-seer');
+  named.capabilities=['text','tools'];
+  const state={architecture:{input_modalities:['image','text']}};
+  liveCatalog(t,state);
+  const pin=onlyRoute=>worker.delegate({task:'Describe the chart',onlyRoute,requires:['vision'],nativeFallback:false});
+  assert.equal((await pin(seer)).status,'needs_input');
+  assert.equal((await pin(named.id)).reasonCode,'capability_mismatch');
+  delete state.architecture;
+  assert.equal((await pin(seer)).reasonCode,'capability_mismatch');
+  assert.deepEqual(named.capabilities,['text','tools']);
+});
 test('automatic discovery removes vision from a static route whose exact model lost image input, and only then',async t=>{
   const scenarios=[
     ['dropped',{architecture:{input_modalities:['text']}},'capability_mismatch'],
