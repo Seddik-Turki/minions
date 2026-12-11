@@ -3,6 +3,8 @@ import base64
 import csv
 import hashlib
 import io
+from itertools import combinations
+import random
 import json
 import os
 from pathlib import Path
@@ -76,6 +78,29 @@ class PinnedWheelTest(unittest.TestCase):
             if extra:
                 archive.writestr(extra, b"")
         return hashlib.sha256(self.wheel.read_bytes()).hexdigest()
+
+    def test_cache_workers_agree_with_exhaustive_cuts(self):
+        cuts_for = runpy.run_path(str(SCRIPT))["worker_cuts"]
+        rng = random.Random(194)
+        for n in range(1, 8):
+            for _ in range(10):
+                sets = [{(b, b*3) for b in range(5) if rng.randrange(2)} for _ in range(n)]
+                inventories = [(None, None, None, items) for items in sets]
+                for depth in (0, 1, 3):
+                    def score(cuts):
+                        totals = []
+                        start = 0
+                        for end in cuts:
+                            total = 0
+                            for i in range(start, end):
+                                new = sets[i].difference(*sets[max(start, i-depth):i])
+                                total += sum(size for _, size in new)
+                            totals.append(total)
+                            start = end
+                        return max(totals), sum(totals), cuts
+                    for workers in range(1, n+1):
+                        choices = (c + (n,) for c in combinations(range(1, n), workers-1))
+                        self.assertEqual(cuts_for(inventories, depth, workers), min(choices, key=score))
 
     def test_cache_plan_verifies_all_inputs_before_output(self):
         digest = self.build(self.rows)

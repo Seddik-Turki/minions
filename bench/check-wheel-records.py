@@ -176,27 +176,80 @@ def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None, 
             return payload_count
 
 
-def cache_plan(pins, depth, require_casefold_unique):
-    history = []
-    rows = []
-    for index, (wheel, digest) in enumerate(pins):
+def verified_wheels(pins, require_casefold_unique):
+    for wheel, digest in pins:
         if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
             raise ValueError(f"Expected 64 hexadecimal archive digest digits for {wheel}")
         blobs = set()
         count = audit(Path(wheel), (digest.lower(), None), cache_blobs=blobs,
                       require_casefold_unique=require_casefold_unique)
+        yield wheel, digest, count, blobs
+
+
+def cache_summary(inventories, depth, length):
+    history = []
+    rows = []
+    for index, (wheel, digest, count, blobs) in enumerate(inventories):
         retained = set().union(*history)
         missing = blobs - retained
         history.append(blobs)
         if len(history) > depth:
             history.pop(0)
-        retained_after = set().union(*history) if index + 1 < len(pins) else set()
+        retained_after = set().union(*history) if index + 1 < length else set()
         rows.append(dict(wheel=Path(wheel).name, archiveSha256=digest.lower(), payloadEntries=count,
                          payloadReads=len(missing), bytesFetched=sum(size for _, size in missing),
                          retainedBytesAfter=sum(size for _, size in retained_after)))
     return dict(previousReleases=depth, wheels=rows, payloadReads=sum(r["payloadReads"] for r in rows),
                 bytesFetched=sum(r["bytesFetched"] for r in rows),
                 peakRetainedBytes=max(r["retainedBytesAfter"] for r in rows))
+
+
+def worker_cuts(inventories, depth, workers):
+    n = len(inventories)
+    costs = {}
+    for start in range(n):
+        last_seen = {}
+        total = 0
+        for end in range(start, n):
+            for blob in inventories[end][3]:
+                if blob not in last_seen or end - last_seen[blob] > depth:
+                    total += blob[1]
+                last_seen[blob] = end
+            costs[start, end + 1] = total
+
+    # Fix the best peak before breaking ties on total bytes. A later worker
+    # can dominate the peak, making a cheaper earlier partition preferable.
+    peaks = {0: 0}
+    for k in range(1, workers + 1):
+        peaks = {end: min(max(peak, costs[start, end]) for start, peak in peaks.items() if start < end)
+                 for end in range(k, n - workers + k + 1)}
+    limit = peaks[n]
+    plans = {0: (0, ())}
+    for k in range(1, workers + 1):
+        following = {}
+        for end in range(k, n - workers + k + 1):
+            choices = [(total + costs[start, end], cuts + (end,)) for start, (total, cuts) in plans.items()
+                       if start < end and costs[start, end] <= limit]
+            if choices:
+                following[end] = min(choices)
+        plans = following
+    return plans[n][1]
+
+
+def cache_plan(pins, depth, require_casefold_unique, workers=None):
+    inventories = verified_wheels(pins, require_casefold_unique)
+    if workers is None:
+        return cache_summary(inventories, depth, len(pins))
+    if not 1 <= workers <= len(pins):
+        raise ValueError("--cache-workers must be between one and the number of wheels")
+    inventories = list(inventories)
+    groups = []
+    start = 0
+    for end in worker_cuts(inventories, depth, workers):
+        groups.append(cache_summary(inventories[start:end], depth, end - start))
+        start = end
+    return dict(workers=groups, peakWorkerFetchBytes=max(g["bytesFetched"] for g in groups),
+                bytesFetched=sum(g["bytesFetched"] for g in groups))
 
 
 if __name__ == "__main__":
@@ -213,16 +266,18 @@ if __name__ == "__main__":
     parser.add_argument("--group-permissions", action="store_true",
                         help="with --compare-permissions, group [path, sha256] pairs by before and after mode")
     parser.add_argument("--cache-history", type=int, metavar="N", help="model reuse of content from the last N verified wheels")
+    parser.add_argument("--cache-workers", type=int, metavar="K",
+                        help="divide pinned wheels into K consecutive groups minimizing the largest worker fetch")
     parser.add_argument("--pinned-wheel", nargs=2, action="append", metavar=("WHEEL", "SHA256"),
                         help="repeat in processing order with --cache-history")
     args = parser.parse_args()
-    if args.cache_history is not None or args.pinned_wheel:
+    if args.cache_history is not None or args.pinned_wheel or args.cache_workers is not None:
         if args.cache_history is None or args.cache_history < 0 or not args.pinned_wheel:
             parser.error("supply --cache-history N (N >= 0) and at least one --pinned-wheel WHEEL SHA256")
         if args.wheels or args.pip_directory or args.compare_permissions or args.group_permissions or args.expected_sha256 is not None or args.member_sha256:
             parser.error("cache planning uses only --pinned-wheel inputs")
         try:
-            print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique)))
+            print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique, args.cache_workers)))
         except (OSError, BadZipFile, ValueError, csv.Error) as error:
             parser.error(str(error))
         parser.exit()

@@ -88239,3 +88239,15 @@ for group in contiguous(cuts):
         cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
     assert json.loads(subprocess.check_output(cmd))["bytesFetched"] == load_bytes(group)
 ```
+
+Request the balanced plan with `--cache-workers K` on the ordered `--cache-history` command. Each worker gets at least one wheel, starts with an empty private cache, and receives the wheel names and archive digests in processing order. The planner minimizes the largest fetch, then total fetch, then the ordered end positions of the groups. K must be between one and the number of pinned wheels. Check the four-worker export against the exhaustive result above:
+
+```python
+cmd = [sys.executable, "bench/check-wheel-records.py", "--cache-history", "2", "--cache-workers", "4"]
+for name in ordered:
+    cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+plan = json.loads(subprocess.check_output(cmd))
+assert (plan["peakWorkerFetchBytes"], plan["bytesFetched"]) == best
+assert [len(g["wheels"]) for g in plan["workers"]] == [6,5,8,8]
+assert [r["archiveSha256"] for g in plan["workers"] for r in g["wheels"]] == [pins[name] for name in ordered]
+```
