@@ -1103,6 +1103,7 @@ else switch (command) {
     // Preserve existing model selections; on a fresh profile, auto can discover all three runtimes.
     let local;
     const localReasons={};
+    const checkedLocal=[];
     if(usesLocal) {
       const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse}=await import('../local-runtimes.mjs');
       // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
@@ -1115,6 +1116,7 @@ else switch (command) {
         if(mode==='auto' && id!=='ollama' && !chosen && !discoverFresh) continue;
         if(discoverFresh && id!=='ollama') discoveryDeadline??=AbortSignal.timeout(30000);
         if(discoveryDeadline?.aborted) break;
+        checkedLocal.push(rt.label);
         try {
           if(chosen) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
           const listed=await listLocalEntries(id,discoveryDeadline ?? AbortSignal.timeout(5000));
@@ -1201,7 +1203,8 @@ else switch (command) {
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
-      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
+      const localCheck=checkedLocal.length ? 'Local runtimes checked: '+checkedLocal.join(', ')+'. ' : '';
+      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
     }

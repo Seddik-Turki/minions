@@ -1789,6 +1789,8 @@ test('connect guides a fresh profile to browser authorization when no route is c
       expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*connect openrouter.*browser/s);
       expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
     }
+    childEnv.SIDEKICK_LMSTUDIO_MODEL='saved-worker';
+    expectFailure('auto',/Local runtimes checked: Ollama, LM Studio\. To use a local worker/);
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
