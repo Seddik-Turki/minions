@@ -63,12 +63,14 @@ def plan(rows, limit, max_questions=None):
     return packets
 
 
-def single_loss_plan(rows, cap, max_lost):
+def single_loss_plan(rows, cap, max_lost, workers=None):
     """Minimize single-image dispatches, then question entries, for any one missing reply."""
     if type(cap) is not int or cap < 1:
         raise ValueError("Question limit must be a positive integer")
     if type(max_lost) is not int or max_lost < 0:
         raise ValueError("Loss allowance must be a nonnegative integer")
+    if workers is not None and (type(workers) is not int or workers < 2 or max_lost != 0):
+        raise ValueError("Worker placement requires at least two workers and zero allowed loss")
     result = []
     for chart in plan(rows, 1):
         questions = chart["questions"]
@@ -78,9 +80,19 @@ def single_loss_plan(rows, cap, max_lost):
         k = (2*n + width - 1) // width
         if n > max_lost:
             k = max(k, 2)
+        if workers == 2:
+            # Each worker must cover all n entries by itself.
+            k = 2 * ((n + cap - 1) // cap)
         singles = min(n, k*max_lost)
         packets = [{"dispatch": len(result)+i+1, "paper": chart["paper"],
                     "images": chart["images"], "questions": []} for i in range(k)]
+        if workers is not None:
+            # Copies occupy adjacent packets on a ring, including the last/first boundary.
+            for i, packet in enumerate(packets):
+                slot = i % workers
+                if i == k-1 and slot == 0:
+                    slot = 1
+                packet["worker"] = (len(result) + slot) % workers + 1
         cursor = 0
         for i, entry in enumerate(questions):
             for _ in range(1 if i < singles else 2):
@@ -214,6 +226,8 @@ if __name__ == "__main__":
     parser.add_argument("--exact-image-budget", action="store_true",
                         help="Optimize the entire retry budget by searching sets of packets linked by shared questions")
     mode = parser.add_mutually_exclusive_group()
+    parser.add_argument("--workers", type=int, metavar="COUNT",
+                        help="With --max-lost-questions 0, place copies to survive any one worker outage")
     mode.add_argument("--max-lost-questions", type=int, metavar="COUNT",
                       help="Plan single-image dispatches to bound incomplete questions after one missing reply")
     mode.add_argument("--list-packet-digests", action="store_true",
@@ -224,6 +238,8 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.workers is not None and (args.workers < 2 or args.max_lost_questions != 0):
+        parser.error("--workers requires at least two workers and --max-lost-questions 0")
     if args.exact_image_budget and args.retry_image_budget is None:
         parser.error("--exact-image-budget requires --retry-image-budget")
     if args.exact_image_budget and args.finish_questions_first:
@@ -241,7 +257,7 @@ if __name__ == "__main__":
         if args.max_lost_questions is not None:
             if args.max_images != 1 or args.max_questions is None:
                 parser.error("--max-lost-questions requires --max-images 1 and --max-questions COUNT")
-            packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions)
+            packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions, args.workers)
         else:
             packets = plan(rows, args.max_images, args.max_questions)
         if args.changed_since is not None:

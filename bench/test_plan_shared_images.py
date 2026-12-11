@@ -7,6 +7,26 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_replicas_survive_each_worker_outage_at_the_dispatch_lower_bound(self):
+        planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["single_loss_plan"]
+        for n in range(1, 18):
+            rows = [["p", str(i), ["a", "b"]] for i in range(n)]
+            for cap in range(1, 8):
+                for workers in (2, 3, 4, 5, 8):
+                    packets = planner(rows, cap, 0, workers)
+                    per_image = (2*((n+cap-1)//cap) if workers == 2
+                                 else max(2, (2*n+cap-1)//cap))
+                    self.assertEqual(len(packets), 2*per_image)
+                    locations = {}
+                    for packet in packets:
+                        self.assertIn(packet["worker"], range(1, workers+1))
+                        self.assertLessEqual(len(packet["questions"]), cap)
+                        for q, _ in packet["questions"]:
+                            key = (q, packet["images"][0])
+                            locations.setdefault(key, []).append(packet["worker"])
+                    self.assertEqual(set(locations), {(str(i), f) for i in range(n) for f in ("a","b")})
+                    self.assertTrue(all(len(v) == len(set(v)) == 2 for v in locations.values()))
+
     def test_loss_plan_matches_exhaustive_subsets(self):
         planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["single_loss_plan"]
         for n in range(1, 5):

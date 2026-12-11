@@ -92392,3 +92392,41 @@ for loss in (0,1,2):
             assert missed == [[0,0,0,0], [78,79,79,79], [82,80,81,78]][loss]
 print("roster", len(rows), len(required), sum(len(images)>1 for _,_,images in rows))
 ```
+
+#### How many dispatches protect a shared chart against losing an entire worker?
+
+Add `--workers N` to `--max-images 1 --max-questions C --max-lost-questions 0` to include a one-based worker number in every dispatch. Send the packet to that worker. For two workers each must receive every question–figure association, so a figure used by n questions needs twice ceil(n/C) dispatches. With three or more workers the single-reply lower bound is attainable: at least two packets per figure and enough slots for two copies of every association. The planner places each pair of copies in adjacent packets on a ring and assigns neighboring packets different workers, including across the wrap. This minimizes dispatch count for one image per packet and any single worker loss. It does not optimize worker load or account for workers sharing a provider outage.
+
+At cap three on all 2,500 ChartQA test questions, two workers need 3,072 dispatches. Three, four or eight need 3,052. The replay checks each question against its actual chart and verifies that its two replies are assigned to different workers.
+
+```python
+import json, subprocess, sys, tempfile
+from pathlib import Path
+from collections import defaultdict
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test")
+rows = []
+for split in ("human", "augmented"):
+    with urlopen(f"{root}/test_{split}.json", timeout=30) as response:
+        for i, record in enumerate(json.load(response)):
+            rows.append(["test", f"{split}/{i}", [record["imgname"]]])
+with tempfile.TemporaryDirectory() as tmp:
+    roster = Path(tmp, "roster.json")
+    roster.write_text(json.dumps(rows), encoding="utf-8")
+    for workers, wanted in [(2,3072), (3,3052), (4,3052), (8,3052)]:
+        packets = json.loads(subprocess.check_output([sys.executable, "bench/plan-shared-images.py",
+            str(roster), "--max-images", "1", "--max-questions", "3", "--max-lost-questions", "0",
+            "--workers", str(workers)]))
+        owners = defaultdict(list)
+        for p in packets:
+            assert 1 <= len(p["questions"]) <= 3 and 1 <= p["worker"] <= workers
+            for q, slots in p["questions"]:
+                assert slots == [0]
+                owners[q,p["images"][0]].append(p["worker"])
+        assert set(owners) == {(q, images[0]) for paper,q,images in rows}
+        assert all(len(v) == len(set(v)) == 2 for v in owners.values())
+        assert len(packets) == wanted
+        print(workers, len(packets), len(owners))
+```
