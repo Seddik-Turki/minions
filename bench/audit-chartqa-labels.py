@@ -31,6 +31,15 @@ def audit(paths):
     return {"sources": sources, "distinctKeys": len(groups), "conflicts": conflicts}
 
 
+def unique_fields(pairs):
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            raise ValueError(f"Repeated field in saved manifest: {name}")
+        fields[name] = value
+    return fields
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("annotations", type=Path, nargs="+", help="annotation files sharing the same image directory")
@@ -39,15 +48,22 @@ if __name__ == "__main__":
                         help="export only the image and question for each conflict, withholding reference labels")
     mode.add_argument("--blind-manifest", action="store_true",
                       help="export blind assignments with the ordered source-file SHA-256 list")
+    mode.add_argument("--verify-blind-manifest", type=Path, metavar="FILE",
+                      help="check a saved manifest against these annotation files and emit its blind assignments")
     args = parser.parse_args()
     try:
         report = audit(args.annotations)
-        if args.blind_review or args.blind_manifest:
+        if args.blind_review or args.blind_manifest or args.verify_blind_manifest:
             assignments = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
-            if args.blind_manifest:
-                report = {"sourceSha256": [s["sha256"] for s in report["sources"]], "assignments": assignments}
-            else:
-                report = assignments
+            manifest = {"sourceSha256": [s["sha256"] for s in report["sources"]], "assignments": assignments}
+            if args.verify_blind_manifest:
+                saved = json.loads(args.verify_blind_manifest.read_text(encoding="utf-8-sig"),
+                                   object_pairs_hook=unique_fields)
+                if not isinstance(saved, dict) or saved.get("sourceSha256") != manifest["sourceSha256"]:
+                    raise ValueError("Saved manifest does not match the ordered annotation file digests")
+                if saved != manifest:
+                    raise ValueError("Saved manifest does not match the blind review assignments or fields")
+            report = manifest if args.blind_manifest else assignments
         print(json.dumps(report, separators=(",", ":")))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

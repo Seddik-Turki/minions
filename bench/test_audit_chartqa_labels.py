@@ -33,3 +33,33 @@ class BlindManifestTests(unittest.TestCase):
             self.assertEqual(original["assignments"], updated["assignments"])
             self.assertNotEqual(original["sourceSha256"], updated["sourceSha256"])
             self.assertEqual(output(a, "--blind-manifest")["assignments"], [])
+
+    def test_verify_manifest_before_dispatch(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            a, b, manifest = (root / n for n in ("a.json", "b.json", "manifest.json"))
+            for path, label in [(a, "1"), (b, "2")]:
+                path.write_text(json.dumps([{"imgname": "chart.png", "query": "Q?", "label": label}]),
+                                encoding="utf-8")
+            cli = [sys.executable, Path(__file__).with_name("audit-chartqa-labels.py")]
+            raw = subprocess.check_output([*cli, a, b, "--blind-manifest"])
+            manifest.write_bytes(raw)
+            verify = [*cli, "--verify-blind-manifest", manifest]
+            self.assertEqual(subprocess.check_output([*verify, a, b]),
+                             subprocess.check_output([*cli, a, b, "--blind-review"]))
+
+            def rejected(*paths):
+                result = subprocess.run([*verify, *paths], capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+
+            rejected(b, a)
+            a.write_bytes(a.read_bytes() + b" ")
+            rejected(a, b)
+            a.write_bytes(a.read_bytes()[:-1])
+            saved = json.loads(raw)
+            for changed in [dict(saved, assignments=[]), dict(saved, extra="unexpected")]:
+                manifest.write_text(json.dumps(changed), encoding="utf-8")
+                rejected(a, b)
+            manifest.write_bytes(raw.replace(b'"question":', b'"question":"wrong","question":'))
+            rejected(a, b)
