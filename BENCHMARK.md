@@ -98702,3 +98702,56 @@ for paper in papers.values():
 print(dict(bounds))
 assert bounds == dict(graded=2672,one=2658,withinTotal=2671,two=2671)
 ```
+### How often does collecting evidence from multiple annotators require another packet?
+
+For 9 QASPER questions, every eligible annotation fits on its own in 4,096 bytes, but collecting their distinct cited passages together takes two packets. A coordinator reviewing all cited evidence for a question can therefore need a second read even when each annotator's evidence fits in one.
+
+| Packets needed by the largest individual annotation | Packets needed by the union | Questions |
+| --- | --- | ---: |
+| One | One | 1,235 |
+| One | Two | 9 |
+| Two | Two | 11 |
+| Beyond two | Beyond two | 1 |
+
+Of 1,451 questions, 891 had eligible text evidence for every annotation, 365 for some annotations, and 195 for none. The table covers the first two groups. It measures the byte cost of the union of eligible text citations with perfect passage selection. Image evidence, answer correctness and the cost of locating the passages are outside the measurement.
+
+Continue the preceding replay with `papers` and `cap` in scope.
+
+```python
+def packet_count(texts, costs):
+    sizes = [costs[t] for t in texts]
+    total = sum(sizes)
+    if total <= cap:
+        return 1
+    if total > 2 * cap or max(sizes) > cap:
+        return 3  # More than two packets required, or an indivisible row exceeds the cap.
+    reachable = {0}
+    for size in sizes:
+        reachable.update(n + size for n in tuple(reachable) if n + size <= cap)
+    return 2 if max(reachable) >= total - cap else 3
+
+coverage, pairs = Counter(), Counter()
+for paper in papers.values():
+    costs = {}
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            width = len((json.dumps([s,p,text], ensure_ascii=False, separators=(",",":")) + "\n").encode())
+            costs[text] = min(costs.get(text, width), width)
+    for q in paper["qas"]:
+        annotations = []
+        for answer in q["answers"]:
+            texts = {t for t in answer["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if texts and texts <= costs.keys():
+                annotations.append(texts)
+        if not annotations:
+            coverage["none"] += 1
+            continue
+        coverage["all" if len(annotations) == len(q["answers"]) else "some"] += 1
+        individual = max(packet_count(a, costs) for a in annotations)
+        joint = packet_count(set.union(*annotations), costs)
+        pairs[individual, joint] += 1
+print(coverage, pairs)
+assert coverage == dict(all=891, some=365, none=195)
+assert pairs == {(1,1): 1235, (1,2): 9, (2,2): 11, (3,3): 1}
+```
+
