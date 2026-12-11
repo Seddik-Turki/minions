@@ -101359,3 +101359,62 @@ observed[0] -= 2
 observed[1] += 2
 assert decode(observed, signature) == (8, 10)
 ```
+
+## Can a coordinator locate a skipped input row when a worker repeats another?
+
+A CSV ingestion worker can return the expected number of rows while silently replacing one source record with a second copy of another. On the pinned flights CSV, replacing each record in turn with the following record preserved the total row count in all 336,775 trials. In **54,958** of those trials it also preserved every daily carrier count. Two modular sums of the delivered source IDs identified the missing ID and the repeated ID in **all 336,775 trials**. Three additional full-stream substitutions tested distant records in both directions.
+
+The source IDs here cover the integers 1 through 336,776 exactly once. A coordinator with that roster can compute the expected sum and sum of squares from the endpoints. Workers accumulate the corresponding residues from the IDs they actually process, modulo the prime 524,287. The coordinator adds worker residues across disjoint assignments. Each residue occupies 19 bits before framing. As in the preceding carrier study, subtracting expected from observed yields the difference of the two IDs and the difference of their squares. Division gives their sum and recovers both IDs. This identifies which records need reconciliation without resending a list of IDs.
+
+The guarantee requires stable source IDs carried through processing, a trusted expected roster, and exactly one omitted and one repeated ID. A worker regenerating consecutive IDs after ingestion can hide the substitution. A changed payload under the same ID also leaves both sums unchanged. Run with the pinned CSV as the argument.
+
+```python
+import csv
+import sys
+from hashlib import sha256
+from math import isqrt
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+ids, groups = [], []
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        ids.append(int(row["rownames"]))
+        groups.append((row["month"], row["day"], row["carrier"]))
+n = len(ids)
+assert n == 336776 and sorted(ids) == list(range(1, n+1))
+p = 524287
+assert n < p and all(p % k for k in range(2, isqrt(p)+1))
+expected = (n*(n+1)//2 % p, n*(n+1)*(2*n+1)//6 % p)
+prefix1, prefix2 = [0], [0]
+for i in ids:
+    prefix1.append((prefix1[-1]+i) % p)
+    prefix2.append((prefix2[-1]+i*i) % p)
+assert (prefix1[-1], prefix2[-1]) == expected
+
+def locate(first, second):
+    diff = (first - expected[0]) % p
+    pair_sum = (second - expected[1]) * pow(diff, -1, p) % p
+    missing = (pair_sum - diff) * ((p+1)//2) % p
+    return missing, (missing + diff) % p
+
+unchanged = 0
+for pos in range(n-1):
+    repeat = ids[pos+1]
+    # Read the prefix before the omitted row, an extra copy, then the whole suffix.
+    first = prefix1[pos] + repeat + prefix1[-1] - prefix1[pos+1]
+    second = prefix2[pos] + repeat**2 + prefix2[-1] - prefix2[pos+1]
+    assert locate(first, second) == (ids[pos], repeat)
+    unchanged += groups[pos] == groups[pos+1]
+print(n-1, unchanged)
+assert unchanged == 54958
+# Cross-check the simulated packet with a streaming read of altered IDs.
+for pos, dup in [(0, n-1), (n//2, 17), (n-1, 0)]:
+    first = second = 0
+    for j, source_id in enumerate(ids):
+        delivered = ids[dup] if j == pos else source_id
+        first = (first + delivered) % p
+        second = (second + delivered**2) % p
+    assert locate(first, second) == (ids[pos], ids[dup])
+```
