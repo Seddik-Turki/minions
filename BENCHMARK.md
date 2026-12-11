@@ -90831,3 +90831,5 @@ for target_days in (1, 7, 14, 21, 28):
         14: [(("LGA", 9), 4, 4)],
     }.get(target_days, [])
 ```
+
+The grouped CSV checker can now produce these monthly decisions directly. Run `python bench/check-csv-joint-rate.py flights.csv --at-most arr_delay 15 --percent 90 --group-by origin --group-by month --group-by day --min-passing-groups 7`. In `groupTargets`, each airport-month reports its confirmed and maximum possible passing days. An unresolved target includes the minimum number of favorable or unfavorable row outcomes that could settle it. Supply a complete group roster with `--expected-groups` if an entire day might be absent from the CSV. A known empty day contributes zero passing days.

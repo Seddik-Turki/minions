@@ -244,3 +244,14 @@ class JointRateTests(unittest.TestCase):
                 run(text, cutoff, packet)
         with self.assertRaisesRegex(ValueError, "bound reply"):
             run(replies=packet["replies"])
+
+    def test_passing_group_targets(self):
+        data = "m,d,v\nA,1,1\nA,2,\nA,2,\nA,3,0\nB,1,1\n"
+        report = audit(io.StringIO(data), [("v", "1")], 100, ["m", "d"])
+        a, b = checker["passing_group_targets"](report, 2, 2)
+        self.assertEqual((a["key"], a["verdict"], a["minimumYesRows"], a["minimumNoRows"]),
+                         (("A",), "unresolved", 2, 1))
+        self.assertEqual((b["key"], b["verdict"]), (("B",), "fail"))
+        for required, verdict in [(0, "pass"), (1, "fail")]:
+            target, = checker["passing_group_targets"]({"groups": []}, required, 1)
+            self.assertEqual(target["verdict"], verdict)
