@@ -103282,3 +103282,53 @@ print(len(targets), len(feasible), sorted(feasible)[:5])
 assert len(targets) == 29 and len(groups) == 185 and len(feasible) == 9
 assert min(feasible) == (811, ("day", "flight")) and min(len(cols) for _, cols in feasible) == 2
 ```
+
+## Can a mistyped flight citation still agree on route and scheduled time?
+
+Flight 3944 from JFK to BWI was scheduled at 18:35 on both January 1 and January 2. Moving the date on the January 1 MQ exception ticket forward one day changes the match from source row 152 to row 1589. Both lookups return exactly one row with the same carrier, flight number, airports and scheduled time. Only the January 1 row belongs to the verified exception set.
+
+For each of the 29 clock exceptions, this replay tried the previous and next day within its month, then each distinct flight number produced by swapping two adjacent unequal digits without introducing a leading zero. Of **57 wrong-day lookups, 52 returned a unique wrong row**. All 52 agreed on both airports and scheduled departure time. Of **65 flight-number transpositions, four returned a unique wrong row**. Checking the airport pair or the scheduled clock caught all four. The other 66 lookups returned no row. None of the wrong matches belonged to the 29 verified exceptions.
+
+For these tickets, rerunning the clock-exception check at the cited row would catch every substitution that survived the join. An operator with schedule data alone can check the route, but needs independently retained date or delay evidence to resolve the wrong-day cases. These are enumerated input changes on the pinned snapshot, not estimated error rates.
+
+Continue the preceding flight-locator replay. Each trial changes a single field and keeps the ticket's carrier and month fixed.
+
+```python
+from calendar import monthrange
+from collections import defaultdict
+
+lookup = defaultdict(list)
+for group, values, row_id in records:
+    lookup[group, values[0], values[1]].append((values, row_id))
+exception_ids = {row_id for _, _, row_id in targets}
+summary = Counter()
+first = {}
+for group, values, row_id in targets:
+    day, flight = values[:2]
+    assert lookup[group, day, flight] == [(values, row_id)]
+    digits = str(flight)
+    typos = {("day", d, flight) for d in (day-1, day+1)
+             if 1 <= d <= monthrange(2013, int(group[1]))[1]}
+    for i in range(len(digits)-1):
+        swapped = digits[:i] + digits[i:i+2][::-1] + digits[i+2:]
+        if swapped != digits and swapped[0] != "0":
+            typos.add(("flight", day, int(swapped)))
+    for kind, d, f in sorted(typos):
+        hits = lookup[group, d, f]
+        summary[kind, "trials"] += 1
+        summary[kind, "one"] += len(hits) == 1
+        summary[kind, "many"] += len(hits) > 1
+        if len(hits) != 1:
+            continue
+        other, other_id = hits[0]
+        assert other_id != row_id
+        summary[kind, "also exceptional"] += other_id in exception_ids
+        summary[kind, "same airports"] += other[2:4] == values[2:4]
+        summary[kind, "same clock"] += other[4] == values[4]
+        if other[2:] == values[2:]:
+            summary[kind, "all three agree"] += 1
+            first.setdefault(kind, (row_id, other_id, group, values, other))
+print(sorted(summary.items()), first)
+assert [tuple(summary[k,s] for s in ("trials","one","many","same airports","same clock","all three agree","also exceptional"))
+        for k in ("day","flight")] == [(57,52,0,52,52,52,0), (65,4,0,0,0,0,0)]
+```
