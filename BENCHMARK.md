@@ -87099,6 +87099,8 @@ Across the pinned QASPER test set, 1,294 questions have at least one answerable 
 
 Direct paragraph replies total 1,847,257 bytes across 3,079 reads. Section replies total 5,206,666 bytes across 2,050 reads. Direct reads return fewer bytes on every included question, but need extra calls on 410 of them. With a warm archive and an equal fixed overhead per call, 3,264 bytes per call would still favor direct reads across the corpus; 3,265 would favor sections. That crossover is arithmetic on serialized bytes. The experiment uses no measured latency or token billing and does not model reopening the archive in a fresh process for each read.
 
+Use `--read-passages PAPER/SnPm PAPER/SnPm ...` to return one ordered JSON array per question. Across the same targets this takes 1,294 archive reads and 1,851,630 serialized reply bytes. Repeated IDs are returned in order. An invalid ID rejects the entire request with empty stdout.
+
 This comparison allows reuse within each question and starts fresh on the next. Duplicate evidence text with multiple possible body locations and evidence outside the body do not enter either plan. Sizes use the readers' default Python JSON rendering with one LF per reply. Continue the pinned QASPER replay from the repository root:
 
 ```python
@@ -87133,11 +87135,11 @@ for pid, paper in papers.items():
         reopened = {row["id"]: row["text"] for section in sections for row in section["paragraphs"]}
         assert all(row["text"] == reopened[row["id"]] == targets[row["id"]][1] for row in direct)
         a,b = sum(map(reply_bytes,direct)), sum(map(reply_bytes,sections))
-        totals.update(questions=1, directReads=len(direct), sectionReads=len(sections),
+        totals.update(questions=1, batchBytes=reply_bytes(direct), directReads=len(direct), sectionReads=len(sections),
                       directBytes=a, sectionBytes=b, directSmaller=int(a<b),
                       extraReads=int(len(direct)>len(sections)))
 print(totals)
-assert totals == {"questions": 1294, "directReads": 3079, "sectionReads": 2050,
+assert totals == {"questions": 1294, "batchBytes": 1851630, "directReads": 3079, "sectionReads": 2050,
                   "directBytes": 1847257, "sectionBytes": 5206666, "directSmaller": 1294, "extraReads": 410}
 assert divmod(totals["sectionBytes"] - totals["directBytes"], totals["directReads"] - totals["sectionReads"])[0] == 3264
 ```

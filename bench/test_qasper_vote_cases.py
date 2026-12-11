@@ -388,6 +388,16 @@ class CombinedHandoffTest(unittest.TestCase):
             archive.addfile(member, io.BytesIO(data))
         return [sys.executable, survey["__file__"], str(path)]
 
+    def test_multi_passage_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder)
+            key = "p/S1P1"
+            one = json.loads(subprocess.check_output(cli + ["--read-passage", key]))
+            batch = json.loads(subprocess.check_output(cli + ["--read-passages", key, "--read-passages", key]))
+            self.assertEqual(batch, [one, one])
+            bad = subprocess.run(cli + ["--read-passages", key, "p/S1P2"], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_resume_budget_at_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             cli = self.single_question_cli(folder)

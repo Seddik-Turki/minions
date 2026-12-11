@@ -2142,6 +2142,8 @@ if __name__ == "__main__":
     source_lookup = parser.add_mutually_exclusive_group()
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
+    source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
+                               help="Read source paragraphs in request order as one JSON array")
     source_lookup.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
                         help="Read a section by one-based ID, with original paper-qualified paragraph IDs")
     evidence_lookup = parser.add_mutually_exclusive_group()
@@ -2429,11 +2431,15 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
-    if args.section_passages or args.read_passage is not None:
+    if args.section_passages or args.read_passage is not None or args.read_passages:
         try:
-            row = (read_passage(papers, args.read_passage) if args.read_passage is not None
-                   else section_passages(papers, *args.section_passages))
-            print(json.dumps(row))
+            if args.read_passages:
+                result = [read_passage(papers, citation) for citation in args.read_passages]
+            elif args.section_passages:
+                result = section_passages(papers, *args.section_passages)
+            else:
+                result = read_passage(papers, args.read_passage)
+            print(json.dumps(result))
         except ValueError as error:
             parser.error(str(error))
         sys.exit(0)
