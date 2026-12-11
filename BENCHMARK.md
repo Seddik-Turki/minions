@@ -102915,3 +102915,63 @@ assert states == {"absent":8287, "edited":355, "added":41, "removed":1}
 ```
 
 Add `--include-docstring-changes` to the wheel locator to expose these candidates. With that flag every result carries `matchKind` equal to `exact` or `outer-docstring-only`. On the 20.0 to 20.1 pair, `pip/_internal/commands/show.py 143 --same-file --include-docstring-changes` returns `print_results` at line 143 as `outer-docstring-only`. The default same-file search returns an empty list for that citation.
+
+## Can clock differences shortlist the worst departure delay for a worker to verify?
+
+For Delta in July, the most delayed departure was record 270988 at **898 minutes late**. Taking the nearest signed difference between its departure and scheduled clocks gives **542 minutes early**. All 4,200 other recorded Delta departures that month ranked ahead of the true winner by that shortcut. Even asking the worker to verify the top 4,200 of 4,201 would miss it.
+
+Across 328,521 departures with a recorded delay, the nearest-clock calculation differed from the recorded delay on only 29 rows. Yet it missed every true winner in **19 of 185 airline-months**. In the other 166 it reproduced the complete set of tied winners. The source date groups flights by scheduled service month; the two time-of-day fields alone cannot distinguish differences separated by 24 hours.
+
+A worker with access to the recorded delays can instead check the entire assigned roster and report exceptions as a record ID and a signed number of days to add to the clock estimate. Applying the 29 exceptions restored the exact maximum and all ties for all 185 groups. This assumes the coordinator already has the same clock values and knows the exception scan finished. Missing recorded delays are excluded, and no inference or token costs are measured.
+
+Run with the pinned flights CSV as the argument.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict, Counter
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+def minutes(raw):
+    hour, minute = divmod(int(raw), 100)
+    assert (0 <= hour < 24 and minute < 60) or (hour == 24 and minute == 0)
+    return hour*60 + minute
+
+groups = defaultdict(list)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        if not row["dep_delay"]:
+            continue
+        delay = int(row["dep_delay"])
+        clock = (minutes(row["dep_time"]) - minutes(row["sched_dep_time"]) + 720) % 1440 - 720
+        assert (clock-delay) % 1440 == 0
+        groups[row["carrier"], int(row["month"])].append((int(row["rownames"]), delay, clock))
+
+stats = Counter()
+worst = None
+for key, rows in sorted(groups.items()):
+    peak = max(delay for _, delay, _ in rows)
+    proxy = max(clock for _, _, clock in rows)
+    winners = {i for i, delay, _ in rows if delay == peak}
+    guessed = {i for i, _, clock in rows if clock == proxy}
+    stats["groups"] += 1
+    stats["rows"] += len(rows)
+    stats["wrong individual delay"] += sum(delay != clock for _, delay, clock in rows)
+    stats["exact winner set"] += guessed == winners
+    stats["no winner in first place"] += winners.isdisjoint(guessed)
+    exceptions = {i: (delay-clock)//1440 for i, delay, clock in rows if delay != clock}
+    corrected = [(i, clock + 1440*exceptions.get(i, 0)) for i, _, clock in rows]
+    fixed_peak = max(value for _, value in corrected)
+    assert fixed_peak == peak and {i for i, value in corrected if value == fixed_peak} == winners
+    stats["groups with exceptions"] += bool(exceptions)
+    # Rank of the first true winner; include all ties at a cutoff.
+    best_clock = max(clock for i, _, clock in rows if i in winners)
+    ahead = sum(clock > best_clock for _, _, clock in rows)
+    if worst is None or ahead > worst[0]:
+        worst = ahead, key, len(rows), sorted(winners), peak, best_clock
+print(stats, worst)
+assert stats == {"rows":328521, "groups":185, "wrong individual delay":29, "exact winner set":166,
+                 "no winner in first place":19, "groups with exceptions":19}
+assert worst == (4200, ("DL",7), 4201, [270988], 898, -542)
+```
