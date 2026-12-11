@@ -530,9 +530,7 @@
     "kilo": {
       "docs": "https://kilo.ai",
       "models": [
-        "google/gemma-4-31b-it:free",
         "kilo-auto/free",
-        "liquid/lfm-3-1.7b:free",
         "meta/muse-ember-1.1",
         "meta/muse-ember-1.1:free",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
