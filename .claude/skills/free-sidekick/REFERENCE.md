@@ -90,6 +90,12 @@ Give the worker explicit inclusion and exclusion criteria, stable record IDs and
 
 For agreement among reviewers, have each worker count agreeing pairs and all within-item pairs for its disjoint items. Pool those counts for a pair-weighted rate. For an item-weighted rate, sum the per-item agreement fractions and divide by the number of items with at least two reviews. Report how many items were ineligible. A single annotation provides no agreement measurement. Keep reference accuracy separate from reviewer agreement.
 
+## Batching questions about the same chart
+
+Give each source row its own question ID. From the package directory, run `python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 3` on a roster such as `[["survey","q1",["neighbors.png"]],["survey","q2",["neighbors.png"]]]`. For each packet, attach the listed image once, look up each question's original wording by ID, and ask for one answer per ID. Preserve age bands, years, units and comparison operators. In the ChartQA test set, two questions on the same chart ask about ages 18–29 and 18–49. Their recorded answers are 20% and 44%.
+
+Keep accepted answers by source revision and row ID. If one answer fails verification, send only that question and its chart to an eligible worker. If a whole provider times out, retry the outstanding assignments on a different provider. When a second round would miss the deadline, the planner can preassign replicas: append `--max-lost-questions 0 --worker-provider A --worker-provider B` to the command above, replacing A and B with the providers that will actually serve the packets. Route each dispatch to its assigned provider. The planner emits assignments; the host sends and verifies the work.
+
 ## Combining weekly worker reports
 
 Before dispatch, record the start date of every assigned week, including partial weeks at the edges of the requested period. Ask each worker to return its week ID even when its count is zero. Before adding results, check that each assigned ID appears exactly once. Request any missing weeks and resolve duplicate replies for the same assignment before counting them. A plausible total can survive both a missing report and a duplicated retry. [Replay of all 106 missing and duplicate reports](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/does-a-correct-total-prove-that-every-weekly-worker-reported)
