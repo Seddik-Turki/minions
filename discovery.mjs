@@ -88,6 +88,7 @@ export async function probeKilo(model) {
     if(!response.ok) throw Error('Kilo probe HTTP '+response.status);
     const data=await response.json().catch(()=>null);
     if(!plainObject(data)) throw Error('Invalid Kilo completion response');
+    if(data.model!==model) throw Error('Kilo response did not identify the requested model');
     const count=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     usage.push({inputTokens:count(data.usage?.prompt_tokens),outputTokens:count(data.usage?.completion_tokens)});
     return data.choices?.[0]?.message;
@@ -96,8 +97,10 @@ export async function probeKilo(model) {
   const calls=first?.tool_calls;
   const call=Array.isArray(calls) && calls.length===1 ? calls[0] : null;
   let args;
-  try { args=JSON.parse(call?.function?.arguments); } catch {}
-  if(first?.role!=='assistant' || call?.type!=='function' || typeof call.id!=='string' || !call.id.trim() ||
+  if(typeof call?.function?.arguments==='string') {
+    try { args=JSON.parse(call.function.arguments); } catch {}
+  }
+  if(first?.role!=='assistant' || first.refusal!=null || call?.type!=='function' || typeof call.id!=='string' || !call.id.trim() ||
      call.function?.name!=='read_marker' || !plainObject(args) || Object.keys(args).length) {
     throw Error('Kilo model did not request the synthetic marker tool');
   }
@@ -105,7 +108,8 @@ export async function probeKilo(model) {
   messages.push({role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:'read_marker',arguments:'{}'}}]},
     {role:'tool',tool_call_id:call.id,content:marker});
   const answer=await request({});
-  if(answer?.role!=='assistant' || answer.tool_calls?.length || typeof answer.content!=='string' || answer.content.trim()!==marker) {
+  if(answer?.role!=='assistant' || answer.refusal!=null ||
+     (answer.tool_calls!=null && !(Array.isArray(answer.tool_calls) && answer.tool_calls.length===0)) || typeof answer.content!=='string' || answer.content.trim()!==marker) {
     throw Error('Kilo model did not return the tool marker');
   }
   return {provider:'kilo',requestedModel:model,verified:true,tool:'read_marker',requests:usage.length,usage};

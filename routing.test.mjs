@@ -49,7 +49,10 @@ test('Kilo probe gates each run on metadata and a fresh synthetic tool result',a
     const call={id:'one',type:'function',function:{name:'read_marker',arguments:'{}'}};
     const message=body.tools ? {role:'assistant',tool_calls:mode==='wrongTool'?[]:[call]} :
       {role:'assistant',content:mode==='wrongAnswer'?'other':body.messages.at(-1).content};
-    return Response.json({choices:[{message}],usage:{prompt_tokens:20,completion_tokens:6}});
+    if(mode==='invalidArgs') call.function.arguments=['{}'];
+    if(!body.tools && mode==='invalidCalls') message.tool_calls={};
+    if(!body.tools && mode==='refused') message.refusal='refused';
+    return Response.json({model:mode==='wrongModel'?'different':model,choices:[{message}],usage:{prompt_tokens:20,completion_tokens:6}});
   });
   const result=await probeKilo(model);
   assert.equal(result.verified,true);
@@ -63,6 +66,7 @@ test('Kilo probe gates each run on metadata and a fresh synthetic tool result',a
   mode='wrongAnswer';
   await assert.rejects(probeKilo(model),/did not return/);
   assert.equal(posts,5);
+  for(mode of ['invalidArgs','invalidCalls','refused','wrongModel']) await assert.rejects(probeKilo(model));
 });
 
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{

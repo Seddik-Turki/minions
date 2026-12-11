@@ -3310,5 +3310,7 @@ test('misplaced Kilo probe selector cannot dispatch an OpenRouter probe',()=>{
   const result=spawnSync(process.execPath,['--import',guard,bin,'probe','--json','kilo','org/model:free'],{env,encoding:'utf8'});
   assert.equal(result.status,1);
   assert.equal(result.stdout,'');
-  assert.equal(result.stderr.trim(),'free-sidekick: Usage: free-sidekick probe kilo <publisher/model:free>');
+  assert.match(result.stderr,/Usage: free-sidekick probe/);
+  const workspace=spawnSync(process.execPath,['--import',guard,bin,'probe','unconfigured-test-route','--workspace','kilo'],{env,encoding:'utf8'});
+  assert.doesNotMatch(workspace.stderr,/Usage: free-sidekick probe/);
 });

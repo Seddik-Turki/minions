@@ -1795,7 +1795,10 @@ else switch (command) {
     break;
   }
   case 'probe': {
-    if (rest.includes('kilo')) {
+    if (rest.some(arg => arg.startsWith('--') && arg !== '--workspace' && !arg.startsWith('--workspace='))) {
+      fail('Usage: free-sidekick probe [route] [--workspace DIR] or free-sidekick probe kilo <publisher/model:free>');
+    }
+    if (options._.includes('kilo')) {
       if (rest[0] !== 'kilo' || rest.length !== 2) fail('Usage: free-sidekick probe kilo <publisher/model:free>');
       const {probeKilo} = await import('../discovery.mjs');
       try { console.log(JSON.stringify(await probeKilo(rest[1]), null, 2)); }
