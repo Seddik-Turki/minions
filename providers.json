@@ -156,6 +156,11 @@
       "CO_API_KEY"
     ],
     "signup": "https://dashboard.cohere.com/api-keys",
+    "freeTierCheck": {
+      "instruction": "For noncommercial prototyping, select a Trial key in the Cohere dashboard. Check the trial call allowance for Command A+ before continuing.",
+      "billingGuide": "https://docs.cohere.com/docs/going-live",
+      "limitsPage": "https://docs.cohere.com/v2/docs/rate-limits"
+    },
     "freeTier": "Trial key: 20 requests/min, 1,000 calls/month; trial keys are not for production or commercial use.",
     "trainsOnData": null,
     "toolChoice": false

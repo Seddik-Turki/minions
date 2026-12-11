@@ -25,6 +25,7 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const binPath = fileURLToPath(import.meta.url);
 const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
 const keyed = providerCatalog.filter(p => p.keyEnv);
+const guidedKeyIds = keyed.filter(p => p.freeTierCheck).map(p => p.id);
 // File names for saved keys; the first three match the earlier PowerShell installer.
 const legacyNames = {nvidia: 'Nvidia', groq: 'Groq', openrouter: 'OpenRouter'};
 const providers = Object.fromEntries(keyed.map(p => [p.id, legacyNames[p.id] ?? p.id[0].toUpperCase() + p.id.slice(1)]));
@@ -966,7 +967,7 @@ First run:
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode|groq|gemini] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode|groq|gemini|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1656,8 +1657,8 @@ else switch (command) {
   case 'connect': {
     installOptions(options);
     const mode=options._[0]??'auto';
-    const keyed = mode==='groq' || mode==='gemini';
-    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|groq|gemini] [--model TAG] [--workspace DIR]');
+    const keyed = guidedKeyIds.includes(mode);
+    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|groq|gemini|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     loadEnvFile();loadSettings();
@@ -1810,14 +1811,14 @@ else switch (command) {
       setupCommands.openrouter = connectCommand(['openrouter'], options, workspace);
       setupCommands.local = connectCommand(['local'], options, workspace);
       const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
-      const keyProviders = ['groq', 'gemini'].map(id => ({
+      const keyProviders = guidedKeyIds.map(id => ({
         id, name:providerById[id].label, signup:providerById[id].signup, freeTierCheck:providerById[id].freeTierCheck,
         models:catalogRoutes.filter(route => route.platform === id).map(route => route.model),
         resume:connectCommand([id], options, workspace),
         privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()}
       }));
       const onboarding = {
-        question:'Would you like me to guide you through OpenRouter browser signup, a Groq or Gemini free-tier API key, or setting up a local worker?',
+        question:'Would you like me to guide you through OpenRouter browser signup, a Groq or Gemini free-tier API key, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
       };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
@@ -1920,7 +1921,7 @@ else switch (command) {
     const target=options._[0];
     const route=target && JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8')).find(r=>r.id===target);
     const openRouterOnly=route?.platform==='openrouter' || target?.endsWith(':free');
-    const directKeyOnly=['groq','gemini'].includes(route?.platform);
+    const directKeyOnly=guidedKeyIds.includes(route?.platform);
     await prepareEnvironment(options,{directKeyOnly,openCodeOnly:route?.platform==='opencode' && route.transport==='cli',
       keyIds:openRouterOnly?['openrouter']:directKeyOnly?[route.platform]:undefined});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
