@@ -192,8 +192,9 @@ export function verifiedProbe(result,code) {
   if(result.status!=='completed' || !result.answer?.includes(code) || !last || last.unexpectedTools) return false;
   const provider=result.served?.provider;
   if(last.platform!==provider || last.model!==result.served?.model) return false;
-  const reads=probeReads[provider]??['read_file','search_text'];
-  const auxiliary=provider==='opencode'?['glob','list']:probeReads[provider]?[]:['overview'];
+  const cliReads=Object.hasOwn(probeReads,provider) ? probeReads[provider] : null;
+  const reads=cliReads??['read_file','search_text'];
+  const auxiliary=provider==='opencode'?['glob','list']:cliReads?[]:['overview'];
   return Array.isArray(last.tools) && last.tools.some(tool=>reads.includes(tool)) &&
     last.tools.every(tool=>reads.includes(tool) || auxiliary.includes(tool));
 }

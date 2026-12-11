@@ -966,8 +966,8 @@ else switch (command) {
       const file = 'minions-session-' + randomUUID() + '.txt';
       try { writeFileSync(file, heading + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
       catch { fail('Could not create the workspace check file in this directory.'); }
-      console.log('Use the Minions delegate tool in this chat with files ["' + file + '"] and compact:false. ' +
-        'Ask the worker to read the file, return the exact text on line 2, and cite ' + file + ':2. ' +
+      console.log('Use the Minions delegate tool in this chat with files ["' + file + '"], compact:false and nativeFallback:false. ' +
+        'Ask the worker to read the file, return the exact text on line 2, and cite ' + file + ':2 verbatim in the answer. ' +
         'Use only that synthetic file. Pass the full returned JSON receipt unchanged on stdin to the same Minions CLI ' +
         'with arguments session-check verify ' + file + ' from this project. Report the verification result. ' +
         'If the tool is unavailable, report that checkpoint. Do not read the marker yourself.');
@@ -990,7 +990,9 @@ else switch (command) {
     const last = Array.isArray(result?.attempts) && result.attempts.at(-1);
     const {verifiedProbe} = await import('../worker.mjs');
     const verified = typeof result?.delegationId === 'string' && result.delegationId.length > 0 &&
-      typeof result.served?.model === 'string' && typeof result.served.provider === 'string' &&
+      Number.isSafeInteger(result.turn) && result.turn > 0 && last?.turn === result.turn &&
+      typeof result.served?.model === 'string' && result.served.model.trim() &&
+      typeof result.served.provider === 'string' && result.served.provider.trim() &&
       last?.delegationId === result.delegationId && Number.isSafeInteger(last.requests) && last.requests > 0 && !last.error && typeof result.answer === 'string' && verifiedProbe(result,marker) &&
       Array.isArray(result.sourceLines) && result.sourceLines.some(row => row?.file === file && row.line === 2 && row.text === marker);
     if (!verified) {

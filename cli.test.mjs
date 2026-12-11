@@ -244,11 +244,12 @@ test('session-check binds a full worker receipt to the fresh marker in this work
   const content=await readFile(path.join(dir,file),'utf8');
   const marker=content.split('\n')[1];
   assert.ok(start.stdout.includes(file)); assert.ok(!start.stdout.includes(marker));
-  const receipt={delegationId:'fixture',status:'completed',served:{provider:'lmstudio',model:'fixture'},answer:file+':2 '+marker,
-    attempts:[{delegationId:'fixture',platform:'lmstudio',model:'fixture',requests:2,tools:['read_file']}],
+  const receipt={delegationId:'fixture',turn:1,status:'completed',served:{provider:'lmstudio',model:'fixture'},answer:file+':2 '+marker,
+    attempts:[{delegationId:'fixture',turn:1,platform:'lmstudio',model:'fixture',requests:2,tools:['read_file']}],
     sourceLines:[{file,line:2,text:marker}]};
   const check=reply=>run(['verify',file],JSON.stringify(reply));
-  for(const patch of [{status:'unavailable'},{answer:'line 2'},{attempts:[]},{sourceLines:[{file,line:1,text:marker}]},
+  for(const patch of [{status:'unavailable'},{answer:'line 2'},{turn:2},{turn:undefined},{attempts:[{...receipt.attempts[0],turn:undefined}]},
+    {served:{provider:'',model:''},attempts:[{...receipt.attempts[0],platform:'',model:''}]},{attempts:[]},{sourceLines:[{file,line:1,text:marker}]},
     {sourceLines:[{file,line:2,text:'other workspace'}]},{served:{provider:'groq',model:'fixture'}}]) {
     assert.equal(check({...receipt,...patch}).status,3);
   }
