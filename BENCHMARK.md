@@ -96101,6 +96101,46 @@ for split, digests in pins.items():
     print(split, observed)
 ```
 
+#### Can a year lookup settle a conflict that passes a numeric tolerance?
+
+Five training cases from the overlap queue ask about a specific year and have a two-column source table. For the four 2017 construction-turnover questions (Belgium, Sweden, Switzerland and Malta), one reference matches the requested year and the other matches 2018. For the Walmart question, the table records 240 million weekly visits for 2021 and 265 million for 2020. An answer of 252 passes a 5% check against both labels but appears in neither year's cell. The header measures weekly visits; the table gives no count of distinct annual customers.
+
+A coordinator can ask a worker for the period, value and column heading, then check that evidence against the requested year. Choosing the first label would select the requested cell in two of these five cases. These five were selected for their year-specific wording and available tables. Their result gives no error-rate estimate for the rest of the dataset.
+
+Continue with the pinned annotation base URL and training file digests above. Each tuple identifies a chart, the requested year and the adjacent year represented by the competing label. A trailing asterisk is a footnote marker on some year labels.
+
+```python
+import csv
+from decimal import Decimal
+
+cases = {
+    100187: ("2017", "2018", "d6706fdedf9fe06cc608909f2208386720fa6ea4ac4b33b592dfb857f897751d"),
+    60853: ("2017", "2018", "63f1f927e1bd550eef6d0a8cae7c6cb201645bae2c9bfd579795ff2621d1d2c7"),
+    81310: ("2017", "2018", "8198148def569a9769e4a711610a8a86f9a9c991c8a866d42dc924f582c70c8e"),
+    23309: ("2017", "2018", "25ba547d4aa841f6213ff95f4cf0159443fb54ecc36ede87d01f603a80c2c9f9"),
+    2452: ("2021", "2020", "ad49d362b452399a53a7f71058d27521cfff6240d5c1957349808f0dd7969fd9"),
+}
+labels = defaultdict(list)
+for source, digest in zip(("human", "augmented"), pins["train"]):
+    raw = urlopen(base + f"train/train_{source}.json", timeout=30).read()
+    assert sha256(raw).hexdigest() == digest
+    for row in json.loads(raw):
+        labels[row["imgname"], row["query"]].append(row["label"])
+first_hits = 0
+for chart, (year, adjacent, digest) in cases.items():
+    stem = f"two_col_{chart}"
+    raw = urlopen(base + f"train/tables/{stem}.csv", timeout=30).read()
+    assert sha256(raw).hexdigest() == digest
+    header, *rows = csv.reader(raw.decode("utf-8-sig").splitlines())
+    cells = {period.rstrip("*"): Decimal(value) for period, value in rows}
+    [answers] = [a for (image, question), a in labels.items()
+                 if image == stem + ".png" and year in question and len(set(a)) > 1]
+    assert {Decimal(a) for a in answers} == {cells[year], cells[adjacent]}
+    first_hits += Decimal(answers[0]) == cells[year]
+    print(stem, year, cells[year], header[1])
+assert first_hits == 2
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
