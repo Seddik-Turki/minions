@@ -88100,3 +88100,73 @@ assert results[2] == (4304,62161172,4096,61806829)
 assert results[26] == (4298,62147238,4089,61792770)
 assert (len(misses), sum(r[0] for r in misses)) == (7,14059)
 ```
+
+#### How much wheel content must survive between releases to avoid every reread?
+
+Keeping the last two releases used at most 12,206,853 bytes between upgrades on the same verified pip wheel sequence. With advance knowledge of all 27 inventories, a worker could avoid every reread with **6,083,336 bytes** of retained content. After each release the worker must keep every previously seen blob that will occur again. The intersection of past and future contents is therefore necessary, and keeping exactly that intersection attains the bound. This model stores whole uncompressed blobs identified by digest and size. It allows temporary space while processing the current release and counts only payload bytes retained across a release boundary.
+
+| Retention policy | Peak retained bytes | Peak first reached after pip | Payload reads over 27 wheels | Bytes fetched |
+|---|---:|---|---:|---:|
+| Last release | 7,311,826 | 22.1 | 4,304 | 65,432,191 |
+| Last two releases | 12,206,853 | 22.2 | 4,096 | 61,806,829 |
+| Keep everything seen | 59,110,722 | 26.1 | 4,089 | 61,792,770 |
+| Keep only contents needed again | 6,083,336 | 23.3 | 4,089 | 61,792,770 |
+
+At the minimum-capacity peak, 4 of the 442 needed blobs are absent from the current wheel. They account for 5,108 bytes that a current-wheel-only cache would already have dropped. For a coordinator without future inventories, two simple policies at the same 6,083,336-byte cap illustrate the cost of guessing. Prefer recently seen releases, then pack equal-recency blobs by size, skipping any that do not fit. Largest first fetched 71,106,628 bytes in 6,454 reads. Smallest first fetched 70,247,668 bytes in 4,207 reads. These policy results use this release order and exclude cache metadata, verification, and transient processing memory.
+
+Continue the verified-wheel replay above:
+
+```python
+contents = [set(inv.values()) for inv in releases]
+names = sorted(pins, key=lambda f: tuple(map(int, f.split("-")[1].split("."))))
+def nbytes(blobs):
+    return sum(size for digest, size in blobs)
+holds = {name: [] for name in ("last one","last two","keep all","known future")}
+prior, cache = set(), set()
+reads = total_bytes = 0
+for i, current in enumerate(contents):
+    needed = current - cache
+    reads += len(needed)
+    total_bytes += nbytes(needed)
+    prior.update(current)
+    if i == len(contents)-1:
+        break
+    future = set.union(*contents[i+1:])
+    cache = (cache | current) & future
+    assert cache == prior & future
+    for name, blobs in [("last one",current), ("last two",current | (contents[i-1] if i else set())),
+                        ("keep all",prior), ("known future",cache)]:
+        holds[name].append(nbytes(blobs))
+for name, sizes in holds.items():
+    peak = max(sizes)
+    print(name, peak, names[sizes.index(peak)], sum(sizes))
+print("reads", reads, total_bytes)
+i = holds["known future"].index(max(holds["known future"]))
+live = set.union(*contents[:i+1]) & set.union(*contents[i+1:])
+dormant = live - contents[i]
+print("peak",len(live),len(dormant),nbytes(dormant))
+assert (reads,total_bytes) == results[26][2:]
+assert {name:max(sizes) for name,sizes in holds.items()} == {"last one":7311826, "last two":12206853, "keep all":59110722, "known future":6083336}
+budget = max(holds["known future"])
+for largest_first in (True,False):
+    retained = {}
+    reads = fetched = peak = 0
+    for i,current in enumerate(contents):
+        missing = current - retained.keys()
+        reads += len(missing)
+        fetched += nbytes(missing)
+        retained.update(dict.fromkeys(current, i))
+        if i+1 == len(contents):
+            break
+        ranked = sorted(retained, key=lambda b: (-retained[b], -b[1] if largest_first else b[1], b[0]))
+        free = budget
+        keep = {}
+        for b in ranked:
+            if b[1] <= free:
+                keep[b] = retained[b]
+                free -= b[1]
+        retained = keep
+        peak = max(peak, budget-free)
+    print(largest_first, reads, fetched, peak)
+    assert (reads,fetched,peak) == ((6454,71106628,budget) if largest_first else (4207,70247668,budget))
+```
