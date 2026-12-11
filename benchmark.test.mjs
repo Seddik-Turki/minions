@@ -1692,3 +1692,24 @@ test('timer replay rejects incomplete attempt history and shifted host summaries
     receipt.attempts.at(-1).model = 'different-model';
   }, /Final attempt differs from the serving route for Codex \/ free/);
 });
+
+test('quota corpus checker preserves message boundaries and rejects incomplete UTF-8', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'quota-corpus-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./demo/check-quota.mjs', import.meta.url));
+  const corpus = join(dir, 'messages.txt');
+  const candidate = join(dir, 'candidate.cjs');
+  await writeFile(candidate, "exports.fitsMessage = (text, limit) => Buffer.byteLength(text) <= limit");
+  const check = (...args) => execFileSync(process.execPath,
+    [script, ...args, '--lines', corpus, '--limit', '1'], {encoding: 'utf8', stdio: 'pipe'});
+
+  await writeFile(corpus, '\uFEFF\r\n\nx\ry');
+  assert.equal(check(candidate).trimEnd(), '4/4 corpus lines passed at 1 bytes');
+  assert.throws(() => check(), error => error.status === 1
+    && error.stdout.trimEnd() === '3/4 corpus lines passed at 1 bytes'
+    && error.stderr.includes('Line 1 has 3 UTF-8 bytes'));
+
+  await writeFile(corpus, Buffer.from([0x78, 0x0a, 0xf0, 0x9f]));
+  assert.throws(() => check(candidate), error => error.status !== 0 && error.stdout === ''
+    && /utf-?8|encoded data/i.test(error.stderr));
+});
