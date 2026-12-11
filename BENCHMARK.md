@@ -104140,3 +104140,69 @@ print([(p, scores[p,"rows"], scores[p,"bytes"]) for p in [*policies,"all"]])
 assert [(scores[p,"rows"], scores[p,"bytes"]) for p in [*policies,"all"]] == [
     (20,1492569),(49,2245012),(138,2829259),(12,1543),(45,37634),(142,888366),(197,2879946)]
 ```
+
+## Why did a worker's class citation reopen on a blank line?
+
+In pip 20.0, the Python parser places `class PIDLockFile(LockBase):` on physical line 25 of `pip/_vendor/lockfile/pidlockfile.py`. A coordinator that decodes the same bytes and reopens line 25 with `str.splitlines()` sees an empty string. That splitter counts an earlier form feed as a line boundary, so it puts the class declaration at position 26.
+
+Across **11,548 Python file occurrences** in 27 pinned wheels, the parser supplied **173,099** class and function declaration coordinates, including nested definitions. One file contained an extra separator and **11 coordinates** followed it. Looking up each of those coordinates with the generic splitter returned different text from the physical source line in all 11 cases. These are release-file occurrences in this corpus; the replay uses Python 3.12.
+
+When a worker supplies a Python parser coordinate, decode with the source encoding, normalize CRLF and CR to LF, split on LF, and use the one-based line number against that sequence. This keeps a form feed inside its physical line. An archive digest can identify the correct bytes even when the two readers disagree on how to count their lines.
+
+From the research package root, pass the directory containing the pinned wheels:
+
+```python
+import ast, hashlib, io, sys, tokenize, warnings, zipfile
+from collections import Counter
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+stats = Counter()
+separators = Counter()
+examples = {}
+cache = {}
+for release, pin in pins.items():
+    wheel = Path(sys.argv[1]) / release
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        for member in archive.infolist():
+            if not member.filename.startswith("pip/") or not member.filename.endswith(".py"):
+                continue
+            data = archive.read(member)
+            if data not in cache:
+                encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+                text = data.decode(encoding).replace("\r\n","\n").replace("\r","\n")
+                physical = text.split("\n")
+                generic = text.splitlines()
+                breaks = Counter(c for c in text if c in "\v\f\x1c\x1d\x1e\x85\u2028\u2029")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    root = ast.parse(text)
+                coords = [node.lineno for node in ast.walk(root) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+                counts = Counter(files=1, definitions=len(coords), splitFiles=int(bool(breaks)))
+                first = {}
+                if breaks:
+                    offset = 0
+                    by_line = {}
+                    for line, content in enumerate(physical, 1):
+                        by_line[line] = offset
+                        offset += sum(content.count(c) for c in breaks)
+                    for line in coords:
+                        if by_line[line]:
+                            counts["shifted"] += 1
+                            same = generic[line-1] == physical[line-1]
+                            counts["false agreement"] += same
+                            first.setdefault(same, (line, by_line[line], physical[line-1][:85], generic[line-1][:85]))
+                cache[data] = counts, breaks, first
+            counts, breaks, first = cache[data]
+            stats.update(counts)
+            separators.update(breaks)
+            for same, example in first.items():
+                examples.setdefault(same, (release, member.filename, example))
+print(stats, separators, examples)
+assert stats == Counter(files=11548, definitions=173099, splitFiles=1, shifted=11)
+assert separators == Counter({chr(12):1})
+assert examples[False][2][:2] == (25,1) and examples[False][2][3] == ""
+```
