@@ -83469,3 +83469,42 @@ assert widths == {1: 498, 2: 17}
 assert list(map(sum, zip(*costs))) == [8124, 2931, 2105]
 assert list(map(max, zip(*costs))) == [1097, 410, 303]
 ```
+
+#### What happens when a short manual citation reaches the wrong worker queue?
+
+Decode each of the 515 worker-local suffixes above against each of the seven other queues. Of 3,605 hypothetical misdeliveries, 3,545 yield no candidate, 14 yield several, and 46 resolve uniquely to the wrong page. For example, worker 1 uses `unicode.html` for `howto/unicode.html`. Worker 8 would accept the same text as `c-api/unicode.html`. These are single-reference substitutions, not observed delivery errors.
+
+A coordinator can instead choose the shortest suffix unique across the entire pinned HTML roster. The eight replies then total 2,192 tokens, just 87 more than worker-local suffixes. Resolve each suffix against that roster and check the recovered path belongs to the expected worker. Because the eight queues partition the roster, this detects every wrong-queue substitution in the replay. It assumes the same archive and assignments on both sides.
+
+```python
+# Continue from the preceding manual replay (rows, bodies and js).
+all_paths = [p for row in rows for p in row["members"]]
+global_bodies = []
+outcomes = Counter()
+example = None
+for row, packet in zip(rows, bodies):
+    safe = []
+    for path, local in zip(row["members"], json.loads(packet[2]), strict=True):
+        for other in rows:
+            if other["worker"] == row["worker"]:
+                continue
+            hits = [p for p in other["members"] if p.endswith("/" + local) or p == local]
+            outcomes[len(hits) if len(hits) < 2 else 2] += 1
+            if len(hits) == 1 and example is None:
+                example = (row["worker"], path, local, other["worker"], hits[0])
+        parts = path.split("/")
+        for i in reversed(range(len(parts))):
+            suffix = "/".join(parts[i:])
+            matches = [p for p in all_paths if p.endswith("/" + suffix) or p == suffix]
+            if matches == [path]:
+                safe.append(suffix)
+                break
+    assert len(safe) == len(row["members"])
+    global_bodies.append([json.dumps(safe, separators=(",", ":")) + "\n"])
+global_cost = sum(r[0] for r in json.loads(subprocess.check_output(
+    ["node", "-e", js], input=json.dumps(global_bodies).encode())))
+print(dict(outcomes), global_cost, example)
+assert outcomes == {0: 3545, 1: 46, 2: 14}
+assert global_cost == 2192
+assert len(set(all_paths)) == len(all_paths) == 515
+```
