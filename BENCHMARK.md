@@ -91345,3 +91345,5 @@ print(dict(totals), examples)
 assert totals == {"updates": 116, "packets": 125, "changed": 118, "sameList": 41,
                   "attachments": 244, "newImages": 85}
 ```
+
+Run `python bench/plan-shared-images.py current.json --changed-since previous.json` to list changed current assignments in dispatch order. Each entry supplies its packet SHA-256, paper ID and filenames absent from the previous roster for that paper. Fetch the whole assignment with `--packet-sha256`, including entries whose `newImages` list is empty. Both rosters use the same `--max-images` setting. A previous roster describes planned work; verify completion and cached asset versions separately before reusing them. Removed packets have no current assignment and are omitted.

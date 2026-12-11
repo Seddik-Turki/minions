@@ -44,6 +44,23 @@ def plan(rows, limit):
     return packets
 
 
+def packet_body(packet):
+    return (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
+
+
+def changes(previous, current):
+    old_bodies = {packet_body(packet) for packet in previous}
+    old_images = {(packet["paper"], image) for packet in previous for image in packet["images"]}
+    result = []
+    for packet in current:
+        body = packet_body(packet)
+        if body not in old_bodies:
+            result.append({"sha256": hashlib.sha256(body).hexdigest(), "paper": packet["paper"],
+                           "newImages": [name for name in packet["images"]
+                                         if (packet["paper"], name) not in old_images]})
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
@@ -52,17 +69,22 @@ if __name__ == "__main__":
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
     mode.add_argument("--packet-sha256", metavar="HEX", help="Export the matching packet as compact JSON with LF")
+    mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
+                      help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
     try:
         rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
         packets = plan(rows, args.max_images)
-        if args.list_packet_digests or args.packet_sha256 is not None:
+        if args.changed_since is not None:
+            previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
+            print(json.dumps(changes(plan(previous_rows, args.max_images), packets), separators=(",", ":")))
+        elif args.list_packet_digests or args.packet_sha256 is not None:
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
                 raise ValueError("Expected a 64-digit hexadecimal packet SHA-256")
             digests = []
             for packet in packets:
-                body = (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
+                body = packet_body(packet)
                 digest = hashlib.sha256(body).hexdigest()
                 if expected is not None and digest == expected.lower():
                     sys.stdout.buffer.write(body)

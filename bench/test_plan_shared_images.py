@@ -42,3 +42,12 @@ class SharedImageTests(unittest.TestCase):
                 result = subprocess.run(command + ["--packet-sha256", first], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
                 self.assertEqual(json.loads(subprocess.check_output(command + ["--packet-sha256", second])), packets[1])
+
+    def test_changed_assignments_and_paper_local_images(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["changes"]
+        old = plan([["a", "first", ["x"]], ["b", "unchanged", ["z"]]], 2)
+        current = plan([["b", "unchanged", ["z"]], ["a", "second", ["x"]], ["c", "q", ["x"]]], 2)
+        self.assertEqual([(p["paper"], p["newImages"]) for p in compare(old, current)],
+                         [("a", []), ("c", ["x"])])
+        self.assertEqual(compare(old, old), [])
+        self.assertEqual(compare(old, []), [])
