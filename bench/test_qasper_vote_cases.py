@@ -390,6 +390,24 @@ class CombinedHandoffTest(unittest.TestCase):
             archive.addfile(member, io.BytesIO(data))
         return [sys.executable, survey["__file__"], str(path)]
 
+    def test_batch_paper_positions(self):
+        papers = {"p": {"full_text": [{"paragraphs": ["", "same"]}, {"paragraphs": [" ", "same"]}]}}
+        first = {"id": "p/S1P2", "text": "same"}
+        second = {"id": "p/S2P2", "text": "same"}
+        self.assertEqual(survey["read_paper_positions"](papers, "p", ["1", "0", "1"]),
+                         [second, first, second])
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder)
+            mode = cli + ["--read-paper-positions", "p"]
+            row = json.loads(subprocess.check_output(cli + ["--read-paper-position", "p", "0"]))
+            expected = (json.dumps([row, row]) + "\n").encode()
+            for cap, status in ((len(expected), 0), (len(expected) - 1, 2)):
+                reply = subprocess.run(mode + ["0", "0", "--max-reply-bytes", str(cap)], capture_output=True)
+                self.assertEqual((reply.returncode, reply.stdout), (status, expected if status == 0 else b""))
+            for positions in ([], ["0", "1"], ["0", "-1"], ["0", "x"]):
+                bad = subprocess.run(mode + positions, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_multi_passage_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             cli = self.single_question_cli(folder)

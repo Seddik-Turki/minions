@@ -89249,3 +89249,30 @@ assert stats == {"reads": 3330, "readBytes": 2087539, "improved": 158,
                  "archivePeak": 9311, "optimalPeak": 8329}
 assert largest_drop == (2820, "2004.03090")
 ```
+
+#### How much paragraph scanning does a batch citation lookup avoid?
+
+Use `python bench/survey-qasper.py ARCHIVE --read-paper-positions PAPER INDEX [INDEX ...]` to reopen several zero-based nonblank positions from one paper. Each returned record carries its original section and paragraph ID. The reader scans once through the furthest requested position and returns records in request order, including repeated requests. A missing position rejects the whole batch. An optional `--max-reply-bytes` applies to the serialized array, including its final LF.
+
+On the 1,451 top-three retrieval lists above, individual lookups visit 103,086 source paragraphs. Batching by question visits 52,068 and returns the same 4,353 records in order. This counts iterations over paragraphs after archive loading, including blank paragraphs. Archive I/O, elapsed time and billed usage are outside the measurement. Continue the question-pairing setup to reproduce:
+
+```python
+visits = Counter()
+for paper_id, rows, questions, ranked, _ in dispatch_inputs:
+    source = [(f"{paper_id}/S{s}P{p}", text)
+              for s, section in enumerate(papers[paper_id]["full_text"], 1)
+              for p, text in enumerate(section["paragraphs"], 1)]
+    body = [(offset, citation, text) for offset, (citation, text) in enumerate(source, 1)
+            if text.strip()]
+    for positions in ranked:
+        expected = [{"id": body[i][1], "text": body[i][2]} for i in positions]
+        assert survey["read_paper_positions"](papers, paper_id, list(map(str, positions))) == expected
+        depths = [body[i][0] for i in positions]
+        visits["singleLookups"] += len(depths)
+        visits["batchLookups"] += 1
+        visits["singleVisits"] += sum(depths)
+        visits["batchVisits"] += max(depths)
+print(dict(visits))
+assert visits == {"singleLookups": 4353, "batchLookups": 1451,
+                  "singleVisits": 103086, "batchVisits": 52068}
+```

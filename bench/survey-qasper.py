@@ -742,20 +742,33 @@ def read_passage(papers, citation):
     return {"id": citation, "text": sections[section - 1]["paragraphs"][paragraph - 1]}
 
 
-def read_paper_position(papers, paper_id, position):
+def read_paper_positions(papers, paper_id, positions):
     if paper_id not in papers:
         raise ValueError(f"unknown paper ID: {paper_id}")
-    if not re.fullmatch(r"[0-9]+", position):
+    if not positions:
+        raise ValueError("expected at least one paper position")
+    if any(not re.fullmatch(r"[0-9]+", value) for value in positions):
         raise ValueError("paper position must be a nonnegative integer")
-    target = int(position)
+    requested = list(map(int, positions))
+    pending = set(requested)
+    found = {}
     index = 0
     for section, entry in enumerate(papers[paper_id]["full_text"], 1):
         for paragraph, text in enumerate(entry["paragraphs"], 1):
-            if text.strip():
-                if index == target:
-                    return {"id": f"{paper_id}/S{section}P{paragraph}", "text": text}
-                index += 1
-    raise ValueError(f"unknown paper position: {paper_id} {position}")
+            if not text.strip():
+                continue
+            if index in pending:
+                found[index] = {"id": f"{paper_id}/S{section}P{paragraph}", "text": text}
+                pending.remove(index)
+                if not pending:
+                    return [found[key] for key in requested]
+            index += 1
+    missing = next(value for value, key in zip(positions, requested) if key in pending)
+    raise ValueError(f"unknown paper position: {paper_id} {missing}")
+
+
+def read_paper_position(papers, paper_id, position):
+    return read_paper_positions(papers, paper_id, [position])[0]
 
 
 def passage_page(passage, offset, cap):
@@ -2234,6 +2247,8 @@ if __name__ == "__main__":
                                help="page sorted paper IDs and section counts under --max-reply-bytes")
     source_lookup.add_argument("--read-paper-position", nargs=2, metavar=("PAPER", "INDEX"),
                                help="read a zero-based nonblank paper position with its original source ID")
+    source_lookup.add_argument("--read-paper-positions", nargs="+", metavar="ARG",
+                               help="read PAPER INDEX [INDEX ...] in request order as one JSON array")
     source_lookup.add_argument("--read-passage", metavar="PAPER/SnPm",
                                help="Read one exact paragraph at its original archive coordinate, including blank text")
     source_lookup.add_argument("--read-passages", nargs="+", action="extend", metavar="PAPER/SnPm",
@@ -2380,7 +2395,7 @@ if __name__ == "__main__":
     if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
         parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages):
+        if args.max_reply_bytes < 0 or not (args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions):
             parser.error("--max-reply-bytes requires a nonnegative cap and a source passage, section or directory lookup")
     if args.expect_archive_sha256 is not None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
@@ -2559,10 +2574,13 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
-    if args.section_directory is not None or args.section_passages or single_passage or args.read_passages:
+    if args.section_directory is not None or args.section_passages or single_passage or args.read_passages or args.read_paper_positions:
         try:
             if args.section_directory is not None:
                 result = section_directory(papers, args.section_directory, args.max_reply_bytes)
+            elif args.read_paper_positions:
+                paper, *positions = args.read_paper_positions
+                result = read_paper_positions(papers, paper, positions)
             elif args.read_passages:
                 result = [read_passage(papers, citation) for citation in args.read_passages]
             elif args.section_passages:
