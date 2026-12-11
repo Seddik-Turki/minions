@@ -99566,6 +99566,7 @@ def subtract(left, right):
 
 changes = {p: Counter() for p in subjects}
 unstable = 0
+checks = Counter()
 for p, rows in shards.items():
     reference = subtract(combined, local[p])
     baseline = [predict(reference, point) for _, _, point in rows]
@@ -99577,13 +99578,23 @@ for p, rows in shards.items():
         if p < absent:
             assert reduced == summarize(row for row in data if row[0] not in (p, absent))
         assert all(a[0] > 0 for a in reduced)
+        delta = Counter()
+        changed = False
         for i, ((_, label, point), old) in enumerate(zip(rows, baseline, strict=True)):
             new = predict(reduced, point)
             if new != old:
+                delta[label, new] += 1
+                delta[label, old] -= 1
+                changed = True
                 affected.add(i)
                 changes[absent]["flips"] += 1
                 changes[absent]["gained"] += int(new == label)
                 changes[absent]["lost"] += int(old == label)
+        if changed:
+            checks["changed"] += 1
+            checks["score_equal"] += sum(v for (actual, predicted), v in delta.items() if actual == predicted) == 0
+            if not any(delta.values()):
+                checks["matrix_equal"] += 1
     unstable += len(affected)
 
 outcomes = [(score["held"] + c["gained"] - c["lost"], p, c["flips"], c["gained"], c["lost"])
@@ -99594,4 +99605,45 @@ assert min(outcomes) == (3404, 5, 540, 107, 263)
 assert max(outcomes) == (3890, 1, 2030, 915, 585)
 assert unstable == 3695 and sum(c["flips"] for c in changes.values()) == 14950
 assert changes[23] == dict(flips=1135, gained=390, lost=396)
+```
+### Can matching worker scores verify a rerun's window predictions?
+
+In the missing-summary replay there are 420 distinct pairs of held-out participant and omitted training participant. **All 420 changed individual predictions, but 32 preserved the worker's exact correct count.** Comparing the six-by-six confusion matrices detected all 420 observed changes.
+
+The corpus also permits 77,238 distinct two-window swaps that change predictions yet preserve the entire worker confusion matrix. These are possible delivery errors, counted separately from the observed training omissions. For participant 1, local windows 1 and 3 both have true activity 5. Their original predictions are 4 and 5. Swapping them leaves the matrix unchanged while moving the error to another window. The count sums products of different prediction counts within each true-activity row, so each unordered pair is counted once.
+
+For a coordinator with a trusted baseline and the same pinned row order, each worker can send a SHA-256 digest of its predicted labels in order (one byte per label, values 1 through 6). The 21 compact JSON replies containing participant ID and hex digest total **1,506 bytes**, versus 2,107 bytes for ID and matrix. A digest mismatch flags a changed sequence. The coordinator would still need additional evidence to locate the changed window or decide which prediction is correct.
+
+Continue the preceding replay. Positions in the example are one-based within the participant, in training-file order.
+
+```python
+assert checks["changed"] == 420 and checks["score_equal"] == 32 and checks["matrix_equal"] == 0
+swaps = 0
+digest_bytes = matrix_bytes = 0
+example = None
+for p, rows in shards.items():
+    model = subtract(combined, local[p])
+    truth = [label for _, label, _ in rows]
+    labels = [predict(model, point) for _, _, point in rows]
+    matrix = [[0]*6 for _ in range(6)]
+    for y, pred in zip(truth, labels):
+        matrix[y-1][pred-1] += 1
+    swaps += sum(sum(row[a]*row[b] for a in range(6) for b in range(a+1,6)) for row in matrix)
+    def wire(value):
+        return (json.dumps([p,value], separators=(",", ":")) + "\n").encode()
+    digest = hashlib.sha256(bytes(labels)).hexdigest()
+    digest_bytes += len(wire(digest))
+    matrix_bytes += len(wire(matrix))
+    if example is None:
+        for j in range(1,len(rows)):
+            i = next((i for i in range(j) if truth[i] == truth[j] and labels[i] != labels[j]), None)
+            if i is not None:
+                swapped = labels.copy()
+                swapped[i], swapped[j] = swapped[j], swapped[i]
+                assert Counter(zip(truth, swapped)) == Counter(zip(truth, labels))
+                assert hashlib.sha256(bytes(swapped)).hexdigest() != digest
+                example = (p,i+1,j+1,truth[i],labels[i],labels[j])
+                break
+print(swaps,digest_bytes,matrix_bytes,example)
+assert (swaps, digest_bytes, matrix_bytes, example) == (77238, 1506, 2107, (1,1,3,5,4,5))
 ```
