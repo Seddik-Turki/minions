@@ -87,6 +87,8 @@ Hosted workers use the provider's free allowance. Local workers use your hardwar
 
 After setup, run `free-sidekick triage build.log` from your project to diagnose a failed CI job. The command shares that log with an eligible worker and prints a diagnosis, a quote checked against the cited log line, the suggested next check, and which model served it. The worker interprets the evidence. Use `--local` to keep the log on your machine. Run it from a checkout with `node /path/to/minions/bin/free-sidekick.mjs triage build.log` from the directory containing your log.
 
+To list actionable failing assertions and their physical line numbers before involving a model, use the [local TAP report helper](demo/tap-failures/README.md).
+
 For a saved [Test Anything Protocol](https://testanything.org/) report, run `free-sidekick triage results.tap --local`. It asks a local worker for one actionable finding with the original line number. Check whether a cited `not ok` line has a `TODO` or `SKIP` directive before treating it as the cause of the failed job. The CLI verifies the quote; the worker interprets its meaning.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.

@@ -1,0 +1,8 @@
+{
+  "name": "minions-tap-failures",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "tap-parser": "18.3.4"
+  }
+}
