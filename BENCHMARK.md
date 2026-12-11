@@ -102754,3 +102754,65 @@ assert outcomes == {(0,0):236, (1,0):9, (1,1):2, (2,0):4, (2,2):1}
 ```
 
 Run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl MEMBER LINE` with the one-based line of the old `def` or `async def`. The command lists each matching definition under the same top-level package directory, including its new path, line and enclosing class. For pip 20.0 to 20.1, `pip/_internal/collector.py 47` returns one match for `_match_vcs_scheme` at `pip/_internal/index/collector.py:67`. Methods match methods across class names, while top-level functions match top-level functions. A successful search with zero matches returns an empty list.
+
+## What does a worker find at the old definition line after a wheel upgrade?
+
+In pip 20.0, line 101 of `pip/_internal/cli/base_command.py` starts `Command.main(self, args)`. Open the same path and line in pip 20.1 and it starts `Command.run(self, options, args)`. A lookup that checks only whether a function starts at the cited line accepts both.
+
+Across 26 upgrades, the replay reopened **49,081 old definition starts** in Python files that retained their path but changed bytes. At 29,533 coordinates there was no supported definition start. At **1,504** the class or function name differed. At another **1,445** the class and function name agreed but the function syntax tree differed. The other 16,599 matched on name, class and tree. The unit here is a definition in an adjacent release pair. Unchanged and removed files are excluded.
+
+For a review about a particular implementation, this gives the coordinator three distinct reasons to reopen the evidence: a stale line, a different definition, or an edited definition under the same name. A matching tree confirms the definition itself; callers, imports and other surrounding code can still change.
+
+Run from the repository root on Python 3.12 with the pinned wheel directory as the argument.
+
+```python
+import ast
+import sys
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from runpy import run_path
+from zipfile import ZipFile
+
+pins = run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+extract = run_path("bench/locate-wheel-definition.py")["definitions"]
+cached = {}
+older = {}
+stats = Counter()
+examples = {}
+for filename, pin in pins.items():
+    path = Path(sys.argv[1]) / filename
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    newer = {}
+    with ZipFile(path) as wheel:
+        for item in wheel.infolist():
+            name = item.filename
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            digest = sha256(wheel.read(item)).digest()
+            newer[name] = digest
+            if digest not in cached:
+                cached[digest] = {node.lineno: (owner, node.name, sha256(ast.dump(node).encode()).digest())
+                                  for owner, node in extract(wheel, item)}
+    for name in sorted(older.keys() & newer.keys()):
+        if older[name] == newer[name]:
+            continue
+        current = cached[newer[name]]
+        for line, old in cached[older[name]].items():
+            new = current.get(line)
+            if new is None:
+                result = "no definition"
+            elif new[:2] != old[:2]:
+                result = "different qualified name"
+            elif new[2] != old[2]:
+                result = "same name changed tree"
+            else:
+                result = "same name and tree"
+            stats[result] += 1
+            if new is not None:
+                examples.setdefault(result, (filename, name, line, old[:2], new[:2]))
+    older = newer
+print(stats, examples)
+assert stats == {"no definition":29533, "different qualified name":1504,
+                 "same name changed tree":1445, "same name and tree":16599}
+```
