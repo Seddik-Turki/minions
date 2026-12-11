@@ -91053,3 +91053,9 @@ for a, b in combinations(days, 2):
         (21, 26): (2960192, 4475712),
     }[a, b]
 ```
+
+#### How much of the grouped audit must the coordinator receive to choose daily follow-ups?
+
+Use the seven-day flight target command above with `--group-target-plan --group-targets-only` to receive all 36 airport-month verdicts and the same follow-up plans for the three unresolved months. The JSON reply shrinks from 144,956 to 4,008 UTF-8 bytes (one final LF). Each monthly result still includes both bounds, so the coordinator can distinguish a settled decision from an empty follow-up queue. Keep the full audit when a worker needs individual flight IDs.
+
+With `--review-id rownames --bind-review` the full reply is 510,577 bytes and the compact reply is 4,090. The latter includes the same review digest. These are serialized reply sizes on the pinned CSV. The checker still reads the entire input.

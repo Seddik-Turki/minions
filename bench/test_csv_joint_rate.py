@@ -264,3 +264,22 @@ class JointRateTests(unittest.TestCase):
         self.assertEqual(target.pop("passPlan"), rows[:1])
         self.assertEqual(target.pop("failPlan"), rows)
         self.assertEqual([target], checker["passing_group_targets"](report, 1, 2))
+
+    def test_group_targets_only_cli(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "audit.csv"
+            source.write_text("id,day,value\na,1,\nb,2,1\n", encoding="utf-8")
+            command = [sys.executable, str(Path(__file__).with_name("check-csv-joint-rate.py")),
+                       str(source), "--at-most", "value", "1", "--percent", "100",
+                       "--group-by", "day", "--review-id", "id", "--bind-review"]
+            flags = ["--min-passing-groups", "2", "--group-target-plan"]
+            full = json.loads(subprocess.check_output(command + flags))
+            compact = json.loads(subprocess.check_output(command + flags + ["--group-targets-only"]))
+            self.assertEqual(compact, {key: full[key] for key in ("groupTargets", "reviewSha256")})
+            missing = subprocess.run(command + ["--group-targets-only"], capture_output=True)
+            self.assertEqual((missing.returncode, missing.stdout), (2, b""))

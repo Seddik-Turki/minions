@@ -376,6 +376,8 @@ if __name__ == "__main__":
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--expected-groups", metavar="JSON", help="Roster file of [[group values], expected count] pairs in --group-by column order")
     parser.add_argument("--group-by", action="append", default=[])
+    parser.add_argument("--group-targets-only", action="store_true",
+                        help="Return only parent targets and the review digest if requested")
     parser.add_argument("--group-target-plan", action="store_true",
                         help="List minimum-cost groups and row counts for each unresolved target direction")
     parser.add_argument("--min-passing-groups", type=int, metavar="COUNT",
@@ -406,6 +408,10 @@ if __name__ == "__main__":
         sys.exit(0)
     if args.percent is None:
         parser.error("the following arguments are required: --percent")
+    if args.group_targets_only and args.min_passing_groups is None:
+        parser.error("--group-targets-only requires --min-passing-groups")
+    if args.group_targets_only and args.decision_rows:
+        parser.error("--decision-rows requests row details omitted by --group-targets-only")
     if args.group_target_plan and args.min_passing_groups is None:
         parser.error("--group-target-plan requires --min-passing-groups")
     if args.min_passing_groups is not None:
@@ -443,6 +449,8 @@ if __name__ == "__main__":
         if args.min_passing_groups is not None:
             result["groupTargets"] = passing_group_targets(
                 result, args.min_passing_groups, len(args.group_by), include_plan=args.group_target_plan)
+        if args.group_targets_only:
+            result = {key: result[key] for key in ("groupTargets", "reviewSha256") if key in result}
         if args.plan_followup:
             result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
