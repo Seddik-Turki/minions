@@ -85576,3 +85576,53 @@ for version, result in classes.items():
     assert result == expected, (version, result)
 print(len(classes), sum(value != "unregistered" for value in classes.values()))
 ```
+
+#### Can one pip inspect report inventory copies installed in two locations?
+
+A coordinator asks for every installation record across two site directories. The left fixture has `Team-Demo 1.0`, the right has `team.demo 2.0`, and each has one other distribution with a unique name. The two shared distributions have different metadata paths and versions but the same normalized project name. Separate `pip inspect --path DIR` reports contain two rows apiece, so a worker can recover all four installation records by retaining their locations.
+
+A single invocation with both paths reports only three rows. Passing left first reports `Team-Demo 1.0`; passing right first reports `team.demo 2.0`. Both unique distributions survive either order. This held for pip 22.2, 25.2 and 26.2 in all twelve invocations on Windows CPython 3.11.18. For a location-by-location audit, partition this fixture by site and retain `metadata_location` when merging. To reproduce the combined command view from the per-site replies, prioritize the first requested path for the shared name. This fixture places at most one copy of any normalized name in each site.
+
+Set `PIP_WHEEL_DIR` to the pinned wheel directory. The replay checks the name, version and source directory of every returned row.
+
+```python
+import json, os, runpy, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    records = [("left", "team_demo", "Team-Demo", "1.0"),
+               ("right", "team_demo", "team.demo", "2.0"),
+               ("left", "left_only", "left-only", "1.0"),
+               ("right", "right_only", "right-only", "1.0")]
+    for site, stem, name, release in records:
+        info = base / site / f"{stem}-{release}.dist-info"
+        info.mkdir(parents=True)
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {release}\n", encoding="utf-8")
+    for version in ("22.2", "25.2", "26.2"):
+        dist = base / version
+        with ZipFile(survey["pinned_wheel"](root, version)) as archive:
+            archive.extractall(dist)
+        boot = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+        results = {}
+        for order in [("left",), ("right",), ("left","right"), ("right","left")]:
+            args = [word for site in order for word in ("--path", str(base / site))]
+            cmd = [sys.executable, "-I", "-S", "-B", "-c", boot, str(dist), "--isolated", "inspect", *args]
+            run = subprocess.run(cmd, cwd=base, capture_output=True, check=True)
+            report = json.loads(run.stdout)
+            assert report["pip_version"] == version
+            rows = [(Path(r["metadata_location"]).parent.name, r["metadata"]["name"], r["metadata"]["version"])
+                    for r in report["installed"]]
+            results[order] = sorted(rows)
+        controls = {(site, name, release) for site, _, name, release in records if name.endswith("-only")}
+        for site in ("left", "right"):
+            expected = {(p, n, v) for p, _, n, v in records if p == site}
+            assert results[(site,)] == sorted(expected)
+        for first, second in (("left", "right"), ("right", "left")):
+            shared = {(p, n, v) for p, _, n, v in records if p == first and not n.endswith("-only")}
+            assert results[(first, second)] == sorted(controls | shared)
+        print(version, [len(rows) for rows in results.values()])
+```
