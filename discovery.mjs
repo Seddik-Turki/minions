@@ -50,6 +50,14 @@ export async function discoverOpenRouter(onlyModel,signal) {
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
         inputModalities:modalityList(model.architecture?.input_modalities),contextLength:contextLimit(model.context_length),
+        endpointLimits:endpoints.map(e => ({
+          provider: typeof e.provider_name === 'string' && e.provider_name.length ? e.provider_name : null,
+          contextLength: contextLimit(e.context_length),
+          maxPromptTokens: tokenCap(e.max_prompt_tokens),
+          maxCompletionTokens: tokenCap(e.max_completion_tokens)
+        })).sort((a,b) => (a.provider ?? '').localeCompare(b.provider ?? '') ||
+          a.contextLength - b.contextLength || (a.maxPromptTokens ?? -1) - (b.maxPromptTokens ?? -1) ||
+          (a.maxCompletionTokens ?? -1) - (b.maxCompletionTokens ?? -1)),
         providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
@@ -109,6 +117,7 @@ export function accessCounts(models) {
   return counts;
 }
 // Advertised limits in a stable form, so an unchanged catalog compares equal from one refresh to the next.
+const tokenCap=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
 const contextLimit=value=>Number.isSafeInteger(value) && value>0 ? value : null;
 const modalityList=value=>Array.isArray(value) ? [...new Set(value.filter(m=>typeof m==='string' && m).map(m=>m.toLowerCase()))].sort() : [];
 // Fields whose change matters to someone choosing a model, besides it appearing or disappearing.

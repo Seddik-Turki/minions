@@ -218,3 +218,5 @@ node -p "require('./docs/free-provider-catalog.json').openRouterFreeEndpoints.fi
 ```
 
 An empty modality list or a null context length means the catalog did not supply usable evidence for that filter. These fields describe the model. Check the selected endpoint with a representative image and tool call before relying on it. Prompt, image and output tokens share the context budget.
+
+For a long reply, also inspect the individual rows in `endpointLimits`. Each row gives the context, prompt and completion limits published for one free tool-capable endpoint. Compare your prompt and reply budgets with their respective caps and their sum with that row’s context length. A null value means the limit is unknown. Two providers serving the same model can have different reply caps.

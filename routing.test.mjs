@@ -1845,3 +1845,23 @@ test('single-upstream coverage counts distinct named alternatives and separates 
   }
   assert.deepEqual(openRouterProviderCoverage(rows.reverse()), report);
 });
+
+test('free endpoint limits stay paired with their provider and price', async t => {
+  const model = {id:'fixture/shared:free', supported_parameters:['tools'], pricing:{prompt:'0',completion:'0'}};
+  const endpoints = [
+    {...model, provider_name:'B', context_length:16000, max_prompt_tokens:12000, max_completion_tokens:4000},
+    {...model, provider_name:'A', context_length:32000, max_prompt_tokens:null, max_completion_tokens:8000},
+    {...model, provider_name:'A', context_length:32000, max_prompt_tokens:-1, max_completion_tokens:'bad'},
+    {...model, provider_name:'paid', pricing:{prompt:'1',completion:'0'}, max_completion_tokens:99999}
+  ];
+  t.mock.method(globalThis,'fetch',async url => Response.json({data:url.endsWith('/models') ? [model] : {endpoints}}));
+  const expected = [
+    {provider:'A',contextLength:32000,maxPromptTokens:null,maxCompletionTokens:null},
+    {provider:'A',contextLength:32000,maxPromptTokens:null,maxCompletionTokens:8000},
+    {provider:'B',contextLength:16000,maxPromptTokens:12000,maxCompletionTokens:4000}
+  ];
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual((await discoverOpenRouter()).models[0].endpointLimits,expected);
+    endpoints.reverse();
+  }
+});

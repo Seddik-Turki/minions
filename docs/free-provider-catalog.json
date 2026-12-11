@@ -15,7 +15,15 @@
         "text",
         "video"
       ],
-      "contextLength": 262144
+      "contextLength": 262144,
+      "endpointLimits": [
+        {
+          "provider": "Google AI Studio",
+          "contextLength": 262144,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 32768
+        }
+      ]
     },
     {
       "model": "google/gemma-4-31b-it:free",
@@ -28,7 +36,15 @@
         "text",
         "video"
       ],
-      "contextLength": 262144
+      "contextLength": 262144,
+      "endpointLimits": [
+        {
+          "provider": "Google AI Studio",
+          "contextLength": 262144,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 32768
+        }
+      ]
     },
     {
       "model": "liquid/lfm-3-1.7b:free",
@@ -39,7 +55,15 @@
       "inputModalities": [
         "text"
       ],
-      "contextLength": 262144
+      "contextLength": 262144,
+      "endpointLimits": [
+        {
+          "provider": "Liquid",
+          "contextLength": 262144,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 8192
+        }
+      ]
     },
     {
       "model": "meta/muse-ember-1.1:free",
@@ -55,7 +79,21 @@
         "text",
         "video"
       ],
-      "contextLength": 1048576
+      "contextLength": 1048576,
+      "endpointLimits": [
+        {
+          "provider": "Google",
+          "contextLength": 1048576,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 524288
+        },
+        {
+          "provider": "Meta",
+          "contextLength": 1048576,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 943718
+        }
+      ]
     },
     {
       "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
@@ -69,7 +107,15 @@
         "text",
         "video"
       ],
-      "contextLength": 256000
+      "contextLength": 256000,
+      "endpointLimits": [
+        {
+          "provider": "Nvidia",
+          "contextLength": 256000,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 65536
+        }
+      ]
     },
     {
       "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -80,7 +126,15 @@
       "inputModalities": [
         "text"
       ],
-      "contextLength": 1000000
+      "contextLength": 1000000,
+      "endpointLimits": [
+        {
+          "provider": "Nvidia",
+          "contextLength": 1000000,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 65536
+        }
+      ]
     },
     {
       "model": "nvidia/nemotron-3.5-lightning:free",
@@ -91,7 +145,15 @@
       "inputModalities": [
         "text"
       ],
-      "contextLength": 1000000
+      "contextLength": 1000000,
+      "endpointLimits": [
+        {
+          "provider": "Nvidia",
+          "contextLength": 1000000,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 65536
+        }
+      ]
     },
     {
       "model": "nvidia/nemotron-3.5-super-vl:free",
@@ -104,7 +166,15 @@
         "text",
         "video"
       ],
-      "contextLength": 1000000
+      "contextLength": 1000000,
+      "endpointLimits": [
+        {
+          "provider": "Nvidia",
+          "contextLength": 1000000,
+          "maxPromptTokens": 868928,
+          "maxCompletionTokens": 131072
+        }
+      ]
     },
     {
       "model": "recursive/flint-v1.1:free",
@@ -115,7 +185,15 @@
       "inputModalities": [
         "text"
       ],
-      "contextLength": 262144
+      "contextLength": 262144,
+      "endpointLimits": [
+        {
+          "provider": "Recursive",
+          "contextLength": 262144,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 235929
+        }
+      ]
     },
     {
       "model": "scaledown/toolcall:free",
@@ -126,7 +204,15 @@
       "inputModalities": [
         "text"
       ],
-      "contextLength": 1000000
+      "contextLength": 1000000,
+      "endpointLimits": [
+        {
+          "provider": "ScaleDown",
+          "contextLength": 1000000,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 900000
+        }
+      ]
     }
   ],
   "openRouterProviderCoverage": {
