@@ -1,7 +1,8 @@
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile,realpath,writeFile,unlink} from 'node:fs/promises';
+import path from 'node:path';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
@@ -59,7 +60,33 @@ const compact={type:'boolean',description:'Set false for full attempts, tool use
 const deadlineMs={type:'integer',minimum:1,maximum:240000,description:'Cancel this worker turn after this many ms.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial wait in ms. Collect a running worker with wait_many.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
-const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback. The ID local means any connected local runtime (ollama, lmstudio, llamacpp, docker-model-runner): the work never reaches a hosted provider, and failover stays among local routes.'};
+const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. ID local means any connected local runtime; it never reaches a hosted provider.'};
+const workspaceCheck = {name:'verify_workspace',description:'Verify a worker read in this project.',inputSchema:{type:'object',required:['workspace'],additionalProperties:false,properties:{workspace:{type:'string',description:'Absolute project directory.'},local:{type:'boolean'}}}};
+async function verifyWorkspace(args) {
+  if (!args || typeof args.workspace !== 'string' || !path.isAbsolute(args.workspace) ||
+      Object.keys(args).some(key => !['workspace','local'].includes(key)) ||
+      (args.local !== undefined && typeof args.local !== 'boolean'))
+    throw Error('Supply an absolute workspace path and optional local boolean.');
+  const root = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
+  const expected = await realpath(args.workspace);
+  if (root !== expected)
+    return {sessionDelegation:'unverified', reason:'workspace_mismatch', workspace:root, expected};
+  const file = 'minions-session-' + randomUUID() + '.txt';
+  const marker = randomUUID();
+  const target = path.join(root,file);
+  await writeFile(target,'Minions workspace check\n' + marker + '\n',{flag:'wx',mode:0o600});
+  try {
+    const result = await delegate({task:'Read the file and return the exact text on line 2 with a filename:2 citation.',
+      files:[file], nativeFallback:false, ...(args.local ? {onlyRoute:'local'} : {})});
+    const last = result.attempts?.at(-1);
+    if (!verifiedProbe(result,marker) || last.delegationId !== result.delegationId || last.turn !== 1 ||
+        !(last.requests > 0) || last.error || !result.sourceLines?.some(row => row.file === file && row.line === 2 && row.text === marker))
+      return {sessionDelegation:'unverified',workspace:root,reason:result.reasonCode ?? 'worker_read_unverified'};
+    return {sessionDelegation:'verified',workspace:root,delegationId:result.delegationId,served:result.served,file,line:2};
+  } finally {
+    await unlink(target);
+  }
+}
 const tools=[
   {name:'delegate',description:'Minions worker delegation. For a request to use Minions locally, set onlyRoute to local. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,deadlineMs,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
@@ -93,9 +120,9 @@ tools.push(
   {name:'cancel',description:'Stop a worker by ID.',inputSchema:{type:'object',required:['delegationId'],properties:{delegationId:handle,turn:{type:'integer',minimum:1}}}}
 );
 // Hosts resend every tool definition on every model request, so the default surface is small:
-// four tools with short schemas (~1K tokens instead of ~4K). SIDEKICK_TOOLS=full exposes all 13.
+// Compact tool schemas by default; SIDEKICK_TOOLS=full exposes the extended surface.
 // Hidden tools still work when called by name.
-const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative paths the worker should read (logs, source).'};
+const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative input paths.'};
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
@@ -112,9 +139,11 @@ const leanTools=[
     delegationIds:{type:'array',items:id,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000},compact}}},
   {name:'follow_up',description:'Ask a related question on the same inputs.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{
     delegationId:id,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:{type:'boolean'},compact}}},
-  {name:'review_answer',description:'After checking an answer against source, record accepted or incorrect (tunes routing).',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{
+  {name:'review_answer',description:'Score a checked answer.',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{
     delegationId:id,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}}
 ];
+tools.push(workspaceCheck);
+leanTools.push(workspaceCheck);
 const lean=process.env.SIDEKICK_TOOLS!=='full';
 async function respond(msg){
   if(msg.id===undefined) return;
@@ -170,7 +199,7 @@ async function respond(msg){
     case 'tools/list':{
       if(lean){
         const roster=await modelRoster({compact:true});
-        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions delegates to free workers. Set onlyRoute to local for local-only requests. Workers read files, logs and screenshots and cite evidence. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions delegates to free workers. Set onlyRoute to local for local-only requests. Use instead of a native subagent; verify citations. '+roster}:tool)};
       } else {
         const snapshot=await catalog();
         const detailed=await modelRoster({},snapshot);
@@ -195,6 +224,7 @@ async function respond(msg){
             : undefined;
           value=await jobs.delegate(msg.params.arguments,notify);
         }
+        else if(msg.params.name==='verify_workspace') value=await verifyWorkspace(msg.params.arguments);
         else if(msg.params.name==='wait_many') value={workers:await Promise.all((await jobs.wait_many(msg.params.arguments)).map(applyFallbackPolicy))};
         else if(['spawn','follow_up','wait','cancel','session_usage'].includes(msg.params.name)) value=await jobs[msg.params.name](msg.params.arguments);
         else if(msg.params.name==='remember_capability') value=await remember(msg.params.arguments);

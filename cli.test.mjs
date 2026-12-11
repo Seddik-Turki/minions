@@ -670,6 +670,38 @@ test('CI triage requires a source-backed finding and prints the served model',as
   assert.equal(local.status,1); assert.equal(local.stdout,''); assert.match(local.stderr,/local/i);
 });
 
+test('verify_workspace checks the active root and a fresh tool-backed read', async t => {
+  const {workspace,child}=await serveInTempWorkspace(t,'minions-workspace-check-',async dir=>{
+    const stub=path.join(dir,'stub.mjs');
+    await writeFile(stub,`globalThis.fetch=async (url,options)=>{
+      if (!String(url).endsWith('/chat/completions')) throw Error('offline');
+      const body=JSON.parse(options.body);
+      const file=JSON.stringify(body.messages).match(/minions-session-[a-f0-9-]+\\.txt/)?.[0];
+      const read=body.messages.find(message=>message.role==='tool');
+      const marker=read?.content.match(/2: ([a-f0-9-]{36})/)?.[1];
+      const message=read ? {role:'assistant',content:file+':2 '+marker}
+        : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+      return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}],usage:{prompt_tokens:1,completion_tokens:1}});
+    };`);
+    return {NODE_OPTIONS:'--import='+pathToFileURL(stub).href};
+  });
+  const check=async(id,args)=>{
+    const reply=await rpc(child,{jsonrpc:'2.0',id,method:'tools/call',params:{name:'verify_workspace',arguments:args}});
+    assert.ok(!reply.result.isError,reply.result.content[0].text);
+    return JSON.parse(reply.result.content[0].text);
+  };
+  assert.equal((await check(1,{workspace:path.dirname(workspace)})).reason,'workspace_mismatch');
+  const first=await check(2,{workspace});
+  assert.equal(first.sessionDelegation,'verified',JSON.stringify(first));
+  assert.equal(first.line,2);
+  assert.equal(first.workspace,realpathSync(workspace));
+  const second=await check(3,{workspace});
+  assert.equal(second.sessionDelegation,'verified');
+  assert.notEqual(first.file,second.file);
+  assert.equal((await check(4,{workspace,local:true})).sessionDelegation,'unverified');
+  assert.deepEqual((await readdir(workspace)).filter(name=>name.startsWith('minions-session-')),[]);
+});
+
 test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
   const {child} = await serveInTempWorkspace(t, 'sidekick-cli-');
   const init = await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
@@ -678,7 +710,7 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   assert.match(init.result.instructions,/Minions.*delegate/);
   const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
   // Hosts resend tool definitions on every request: the default surface must stay small.
-  assert.deepEqual(list.result.tools.map(tool => tool.name), ['delegate', 'wait_many', 'follow_up', 'review_answer']);
+  assert.deepEqual(list.result.tools.map(tool => tool.name), ['delegate', 'wait_many', 'follow_up', 'review_answer', 'verify_workspace']);
   assert.ok(JSON.stringify(list.result).length < 4000, 'lean tool list stays under ~1K tokens');
   const delegate = list.result.tools.find(tool => tool.name === 'delegate');
   assert.equal(delegate.inputSchema.properties.compact.type,'boolean');
@@ -1460,7 +1492,7 @@ test('SIDEKICK_TOOLS=full exposes the complete tool set with long descriptions',
   const {child} = await serveInTempWorkspace(t, 'sidekick-cli-full-', {SIDEKICK_TOOLS: 'full'});
   await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
   const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
-  assert.equal(list.result.tools.length, 13);
+  assert.equal(list.result.tools.length, 14);
   assert.match(list.result.tools.find(tool => tool.name === 'delegate').description, /nemotron = Nemotron 3 Ultra 550B/);
 });
 test('lean delegate with background returns a worker ID immediately and results are compact', async t => {
@@ -2119,7 +2151,7 @@ test('MCP providers/changes reads the last saved comparison from disk, telling n
   // Listed as a fixed resource; the lean tool surface is unchanged.
   const listing=await serve({method:'resources/list'},{method:'tools/list'});
   assert.ok(listing.get(1).result.resources.some(r=>r.uri===uri && r.mimeType==='application/json'));
-  assert.deepEqual(listing.get(2).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+  assert.deepEqual(listing.get(2).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer','verify_workspace']);
 
   // Nothing saved yet: a distinct answer, not an empty comparison, and no refresh is attempted.
   const none=await readChanges();
@@ -2202,7 +2234,7 @@ test('MCP session/capabilities resource serves the capability summary in the def
   assert.ok(rows.every(r=>r.performance===undefined),'no performance field without history');
 
   // The default tool surface stays lean.
-  assert.deepEqual(replies.get(3).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+  assert.deepEqual(replies.get(3).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer','verify_workspace']);
   assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no network request while serving');
 });
 test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
@@ -2277,7 +2309,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   const listed=replies.get(4+malformed.length).result.resources.map(r=>r.uri);
   assert.ok(listed.includes('sidekick://providers/free'));
   assert.ok(!listed.some(uri=>uri.startsWith(prefix)));
-  assert.deepEqual(replies.get(5+malformed.length).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+  assert.deepEqual(replies.get(5+malformed.length).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer','verify_workspace']);
 
   // At most the one public catalog request; no inference, no other host, nothing enabled.
   const urls=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);

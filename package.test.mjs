@@ -123,7 +123,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const copilotConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--copilot','--workspace',dir],
       {env:isolated,cwd:installed,encoding:'utf8'}));
     const copilotEntry=copilotConfig.mcpServers['free-sidekick'];
-    assert.deepEqual(copilotEntry,{type:'local',...exported,tools:['delegate','wait_many','follow_up','review_answer']});
+    assert.deepEqual(copilotEntry,{type:'local',...exported,tools:['delegate','wait_many','follow_up','review_answer','verify_workspace']});
     const vscodeConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--vscode'],
       {env:isolated,cwd:installed,encoding:'utf8'}));
     assert.deepEqual(vscodeConfig,{servers:{'free-sidekick':{type:'stdio',...exported}}});

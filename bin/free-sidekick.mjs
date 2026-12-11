@@ -1122,7 +1122,7 @@ else switch (command) {
       console.log(['[mcp_servers.free-sidekick]', 'command = ' + tomlValue(server.command),
         'args = ' + tomlValue(server.args), 'enabled = true'].join('\n'));
     } else if (client === 'copilot') {
-      const entry = {type:'local', ...server, tools:['delegate','wait_many','follow_up','review_answer']};
+      const entry = {type:'local', ...server, tools:['delegate','wait_many','follow_up','review_answer','verify_workspace']};
       console.log(JSON.stringify({mcpServers:{'free-sidekick':entry}}, null, 2));
     } else if (client === 'vscode') {
       console.log(JSON.stringify({servers:{'free-sidekick':{type:'stdio',...server}}},null,2));
