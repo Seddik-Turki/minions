@@ -85388,3 +85388,58 @@ for cap in (1024, 4096):
     assert (counts["requests"], counts["bytes"]) == expected
     assert counts["cases"] == 236 and counts["overlaps"] == 202
 ```
+
+#### Which pip subcommands still need helper review when their run body is unchanged?
+
+A release reviewer has already checked the top-level command class and its `run` body. One additional pass looks for calls written as `self.method(...)` inside that body and compares the full syntax trees of those methods when defined on the same class. Across 27 pinned wheels, 430 adjacent command comparisons kept the same registry target. Of the 329 that also kept the same `run` body, **10** had at least one changed directly named local method. The affected commands were search (4 comparisons), install (2), inspect (2), config (1), and list (1).
+
+For example, pip 26.0 and 26.1 have the same `InspectCommand.run` body. Its helper `_dist_to_dict` changed the value assigned to the report's `direct_url` field from `direct_url.to_dict()` to `direct_url.to_dict_compat()`. A worker reviewing JSON report compatibility can use that change to select a targeted test. The count describes static source changes and includes annotations and decorators on the helper. It does not establish a runtime output difference. Inherited methods, calls through aliases, and helpers called by a helper are outside this pass.
+
+Set `PIP_WHEEL_DIR` to the pinned wheel directory and run from the repository root:
+
+```python
+import ast, os, runpy
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+previous = {}
+counts = Counter()
+examples = []
+for filename in sorted(helpers["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = filename.split("-")[1]
+    wheel = helpers["pinned_wheel"](root, version)
+    current = {}
+    with ZipFile(wheel) as archive:
+        for command, target in helpers["pip_command_registry"](archive).items():
+            module, name = target.split(":")
+            tree = ast.parse(archive.read(module.replace(".", "/") + ".py"))
+            cls, = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name]
+            methods = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
+            run = methods["run"]
+            body = tuple(ast.dump(stmt) for stmt in run.body)
+            calls = {n.func.attr for stmt in run.body for n in ast.walk(stmt)
+                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                     and isinstance(n.func.value, ast.Name) and n.func.value.id == "self"}
+            direct = {key: ast.dump(methods[key]) for key in calls if key in methods and key != "run"}
+            current[command] = (target, body, direct)
+            if command not in previous or target != previous[command][0]:
+                continue
+            counts["stable target"] += 1
+            _, old_body, old_direct = previous[command]
+            if body != old_body:
+                continue
+            counts["stable run body"] += 1
+            changed = sorted(key for key in direct.keys() | old_direct.keys()
+                             if direct.get(key) != old_direct.get(key))
+            if changed:
+                counts["changed local callee"] += 1
+                examples.append((version, command, changed))
+    previous = current
+print(counts)
+print(examples)
+assert counts == {"stable target": 430, "stable run body": 329, "changed local callee": 10}
+assert ("26.1", "inspect", ["_dist_to_dict"]) in examples
+```
