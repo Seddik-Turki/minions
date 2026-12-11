@@ -98425,3 +98425,65 @@ print(measured)
 assert measured == [[0,0,1223304,0,0],[4,373,1159179,305,0],[8,1733,989719,832,0],
                     [16,3264,833182,987,0],[32,3670,797436,992,0],["all",3672,797325,992,0]]
 ```
+
+### Should a replacement worker request missing passages or receive a full packet?
+
+At each of 1,035 within-paper question boundaries, replace the receiver with an empty cache for one packet while the sender still assumes the 16-entry cache from the preceding replay. Only 48 packets decode unaided. The other 987 need one repair exchange covering 3,264 missing coordinates in total. Requesting all missing coordinates together, then returning their full rows, reconstructs every original packet in its original order.
+
+| Body traffic across the 1,035 boundaries | o200k_base tokens |
+|---|---:|
+| Send the full packets immediately | 871,348 |
+| Send packets assuming a warm worker | 481,226 |
+| Cold workers request missing coordinates | 14,043 |
+| Coordinator returns missing definitions | 406,442 |
+| Warm-format packets plus all cold repairs | 901,711 |
+
+A known replacement is cheaper to seed with full packets in aggregate here, saving 30,363 serialized tokens and the extra round trip where references are missing. If the coordinator is unsure about cache retention, the tradeoff changes: at a common cold probability `p` per boundary, expected traffic in this one-packet experiment is `481226 + p * 420485`. It crosses the full-packet total at about 92.8%. This is a sensitivity calculation with equal per-boundary probabilities. No deployment restart rate was measured. A reset at one boundary is evaluated independently; the experiment does not assume the repaired worker also recovers older cache entries for future questions.
+
+Continue the preceding token replay with `bodies`. Each nonempty missing list is one compact JSON request followed by a JSONL reply containing just those full rows. The worker buffers the original order until recovery finishes. Paper identity, message framing, and elapsed time are outside the count.
+
+```python
+repair_counter = r"""
+const fs=require('node:fs');
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const totals={boundaries:0,repairs:0,missing:0,full:0,warm:0,requests:0,definitions:0};
+for (const questions of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  const sender=new Map();
+  for (const [index,body] of questions.entries()) {
+    const source=new Map(), cold=new Map(), misses=[], order=[];
+    let wire='';
+    for (const row of body.trimEnd().split('\n').filter(Boolean)) {
+      const [s,p,text]=JSON.parse(row), key=JSON.stringify([s,p]);
+      if (source.has(key)) throw Error('repeated coordinate');
+      source.set(key,row+'\n');
+      wire+=sender.has(key)?key+'\n':row+'\n';
+      sender.delete(key); sender.set(key,text);
+      if (sender.size>16) sender.delete(sender.keys().next().value);
+    }
+    if (index===0) continue;
+    for (const row of wire.trimEnd().split('\n').filter(Boolean)) {
+      const [s,p,...def]=JSON.parse(row), key=JSON.stringify([s,p]);
+      order.push(key);
+      if (def.length) cold.set(key,row+'\n');
+      else misses.push([s,p]);
+    }
+    const request=misses.length?JSON.stringify(misses)+'\n':'';
+    let reply='';
+    if (request) for (const coord of JSON.parse(request)) reply+=source.get(JSON.stringify(coord));
+    for (const row of reply.trimEnd().split('\n').filter(Boolean)) {
+      const [s,p]=JSON.parse(row); cold.set(JSON.stringify([s,p]),row+'\n');
+    }
+    const restored=order.map(key=>cold.get(key)).join('');
+    if (restored!==body) throw Error('cold reconstruction differs');
+    totals.boundaries++; totals.repairs+=Number(misses.length>0); totals.missing+=misses.length;
+    totals.full+=enc.encode(body).length; totals.warm+=enc.encode(wire).length;
+    totals.requests+=enc.encode(request).length; totals.definitions+=enc.encode(reply).length;
+  }
+}
+console.log(JSON.stringify(totals));
+"""
+repair = json.loads(subprocess.check_output(["node","-e",repair_counter],input=json.dumps(bodies).encode()))
+print(repair)
+assert repair == dict(boundaries=1035,repairs=987,missing=3264,full=871348,warm=481226,
+                      requests=14043,definitions=406442)
+```
