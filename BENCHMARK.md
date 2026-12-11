@@ -55109,6 +55109,48 @@ assert stale == {"different declaration": 621, "out of range": 21}
 assert (("numpy/__init__.pyi", "dtype", "__new__"), 8, 14) in moves
 ```
 
+#### Can a unique parameter match verify an overload citation?
+
+For the same 2,166 old NumPy overload occurrences, a lookup by parsed parameters alone produced 1,840 unique candidates in the corresponding current group. **164 of those candidates had a different return annotation.** In `flatiter.__array__`, the fourth overload kept its parameters and ordinal while its return changed from `ndarray[Any, _DType]` to `ndarray[_Shape, _DType]`.
+
+| Within-group lookup key | Unique and exact on both fields | Unique with other field changed | Multiple matches | No match |
+|---|---:|---:|---:|---:|
+| Parameters | 1,676 | 164 | 8 | 318 |
+| Return annotation | 1,233 | 74 | 489 | 370 |
+
+For a worker trying to reopen a finding about return types, the 164 candidates are useful review leads precisely because the return changed. For a coordinator trying to verify an earlier declaration by its parsed parameters and return annotation, each needs the second field checked before acceptance. Counts are per earlier occurrence. The comparison preserves parameter names, annotations, defaults and argument kinds and inherits the group scope of the preceding replay.
+
+Continue with the release inventories from the overload-count replay:
+
+```python
+def partial_lookup(field):
+    tally = Counter()
+    witnesses = []
+    for key in sorted(shared):
+        for i, decl in enumerate(old[key], 1):
+            matches = [(j, other) for j, other in enumerate(new[key], 1)
+                       if decl[field] == other[field]]
+            if len(matches) != 1:
+                tally["absent" if not matches else "ambiguous"] += 1
+            elif matches[0][1] == decl:
+                tally["uniqueExact"] += 1
+            else:
+                tally["uniqueChanged"] += 1
+                witnesses.append((key, i, matches[0][0]))
+    return tally, witnesses
+
+expected = [
+    {"uniqueExact": 1676, "uniqueChanged": 164, "ambiguous": 8, "absent": 318},
+    {"uniqueExact": 1233, "uniqueChanged": 74, "ambiguous": 489, "absent": 370},
+]
+for field, counts in enumerate(expected):
+    tally, witnesses = partial_lookup(field)
+    print(field, dict(tally))
+    assert tally == counts
+    if field == 0:
+        assert (("numpy/__init__.pyi", "flatiter", "__array__"), 4, 4) in witnesses
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
