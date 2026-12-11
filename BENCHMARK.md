@@ -101620,3 +101620,9 @@ for cap, expected in [(0,111296), (65536,110643), (1048576,100831),
     print(cap, kept, used, reread)
     assert reread == expected
 ```
+
+## How can a worker seek directly to the chronological CSV ranges?
+
+Run `python bench/plan-csv-date-reads.py INPUT.csv` from the package root. The planner reads a UTF-8 CSV with LF or CRLF line endings, hashes its raw bytes, and records contiguous runs of equal date. It expects integer year, month and day columns. Use `--date-fields YEAR MONTH DAY` to supply their names. Dates are checked against the calendar. Quoted newlines are part of the enclosing record. Sorting the runs by date and source offset preserves ties, including when the same date occurs in separate runs.
+
+The result contains the source SHA-256, the exclusive byte offset after the header, and half-open data byte ranges in delivery order. Use the pinned source, seek to each start, read exactly end minus start bytes, and parse each range separately with the original header schema. A final source record without a line terminator can move into the middle of the output, so raw concatenation needs a separator in that case. For the pinned flights CSV, the header ends at 167 and the three ranges are [167,2626532), [10966962,33206996), and [2626532,10966962). The planner stores one entry per consecutive date run. Highly interleaved dates can require one per row.

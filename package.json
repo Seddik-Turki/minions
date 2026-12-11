@@ -114,6 +114,7 @@
     "bench/paired-build-logs.mjs",
     "bench/replay-csv-spectrum.py",
     "bench/locate-csv-records.py",
+    "bench/plan-csv-date-reads.py",
     "bench/audit-csv-cursor.py",
     "bench/reconcile-snapshot-ids.py",
     "bench/plan-block-reads.py",
