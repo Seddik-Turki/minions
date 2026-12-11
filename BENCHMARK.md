@@ -98955,6 +98955,7 @@ from collections import Counter
 
 totals = Counter()
 examples = {}
+repairs = []
 for paper in papers.values():
     cost = {}
     for section, sec in enumerate(paper["full_text"], 1):
@@ -98978,7 +98979,9 @@ for paper in papers.values():
         if not complete:
             missing = min((a - shared for a in annotations), key=lambda a: sum(cost[t] for t in a))
             assert any(a <= shared | missing for a in annotations)
-            totals["repair_bytes"] += sum(cost[t] for t in missing)
+            repair_bytes = sum(cost[t] for t in missing)
+            repairs.append(repair_bytes)
+            totals["repair_bytes"] += repair_bytes
             totals["union_extra_bytes"] += sum(cost[t] for t in counts.keys() - shared)
         if shared and not complete:
             examples.setdefault("partial", (question["question_id"], [len(t) for t in annotations],
@@ -98988,5 +98991,49 @@ assert totals == dict(questions=1002, annotations=2418, union=2282, retained=112
                       empty=203, none_complete=228, all_complete=469, complete=1595,
                       repair_bytes=132093, union_extra_bytes=411145)
 assert examples["partial"] == ("ebe1084a06abdabefffc66f029eeb0b69f114fd9", [9, 3], 10, 2)
+```
+
+### How many incomplete reviews can share a follow-up byte budget?
+
+With a 16 KiB allowance for follow-up evidence, archive order completed 28 of the 228 incomplete questions. Scheduling the cheapest known completions first covered **62 questions** within the same allowance. Both policies used the same evidence options and skipped any question whose full repair would exceed the remaining budget.
+
+| Follow-up budget | Archive order, completed / bytes sent | Cheapest first, completed / bytes sent |
+| ---: | ---: | ---: |
+| 4,096 B | 8 / 4,083 | 22 / 3,887 |
+| 16,384 B | 28 / 16,379 | 62 / 16,204 |
+| 65,536 B | 112 / 65,458 | 159 / 65,039 |
+
+Individual repairs ranged from 55 to 2,068 bytes. Completing half the queue (114 questions) required at least 39,436 bytes. The bound assumes each completed question has equal value and each repair is sent separately, even if another question cites the same passage. Every selection of k questions costs at least the sum of the k smallest repair sizes. A live coordinator would need those sizes and evidence requirements before it could apply the rule. The replay prices only the additional passage rows after the initial review.
+
+Continue the preceding replay with `repairs` in archive order. The independent subset calculation checks the minimum cost at every queue length.
+
+```python
+from itertools import accumulate
+
+def admit(order, budget):
+    count = used = 0
+    for size in order:
+        if used + size <= budget:
+            count += 1
+            used += size
+    return count, used
+
+ordered = sorted(repairs)
+frontier = list(accumulate(ordered, initial=0))
+minimum = [0] + [float("inf")] * len(repairs)
+for seen, size in enumerate(repairs, 1):
+    for k in range(seen, 0, -1):
+        minimum[k] = min(minimum[k], minimum[k-1] + size)
+assert minimum == frontier
+assert (ordered[0], ordered[-1], frontier[114]) == (55, 2068, 39436)
+for budget, archive_result, cheapest_result in [
+    (4096, (8, 4083), (22, 3887)),
+    (16384, (28, 16379), (62, 16204)),
+    (65536, (112, 65458), (159, 65039)),
+    (132092, (227, 131714), (227, 130025)),
+    (132093, (228, 132093), (228, 132093)),
+]:
+    assert admit(repairs, budget) == archive_result
+    assert admit(ordered, budget) == cheapest_result
 ```
 
