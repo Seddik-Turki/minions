@@ -42,6 +42,23 @@ For a comparison within a published table, extract the relevant cells locally wh
 
 For a research question spanning multiple passages, ask the worker to cite the evidence for each part. If a shortlist leaves a claim unsupported, widen the search or give the worker the full relevant sections. Check that the selected passages jointly support the answer. When staging figures from several papers, key each image by paper ID and filename so that a repeated filename cannot overwrite another paper's figure. If a caption identifies a figure or table but omits the requested value, supply the actual page or image to a vision worker and check its cited row, column or axis. For repeated questions across papers, give each paper its own answer row. Key a cached answer by paper and question. Ask for the dataset or other requested fact alongside the full passage ID (for example, 1603.03876/S8P1). Check the fact and its citation separately. A reply of PDTB 2.0 with S8P1 can name the correct dataset and still omit the paper ID. If the original assignment identifies one paper, the parent can verify the passage there and supply its full citation. If several papers could own the coordinate, resolve the paper from the supplied evidence before citing it. When adjacent excerpts overlap or two questions use the same paper, send each shared passage once with its paper and source coordinates. When a request is close to the worker's limit, count the rendered question, passage IDs and text with the model's tokenizer if available before dropping passages. Bytes divided by four is a rough estimate. Allow room for instructions, tools, history and each answer. List the allowed IDs for each question and ask for separate citations or an explicit insufficient-evidence answer. Verify each answer against its own list. For an abstention, state the missing fact and the scope searched. Cite any factual explanation; list inspected passage IDs separately when the caller needs a coverage record. [Paper-review benchmarks](sidekick://benchmarks/topics/finding-supporting-paragraphs-across-a-research-paper)
 
+### Retrying changed questions in a QASPER review
+
+When each answer is graded independently, save it with the paper ID, the digest of its single-question input, and the instructions and grading criteria used. A question can keep its ID while its selected passages change. If the worker compared questions or relied on neighboring passages, cache the whole packet instead.
+
+From the Minions package root, run the first command on the original archive and again on the revised archive. Use the same paper and byte cap. For each new packet digest absent from the old plan, use the second command on the revised archive. Replace `PACKET_SHA256` with the group's digest.
+
+```sh
+python bench/survey-qasper.py ARCHIVE --corroborated-review-packet PAPER_ID --plan-review-splits 4096 --packet-sha256
+python bench/survey-qasper.py ARCHIVE --corroborated-review-packet PAPER_ID --plan-review-splits 4096 --question-digests-for PACKET_SHA256
+```
+
+Compare the returned question digests with the saved reviews. For each question needing review, export its verified worker input with the command below. A digest mismatch exits 3 with empty output. Save the digest with the result after checking the answer.
+
+```sh
+python bench/survey-qasper.py ARCHIVE --corroborated-review-packet PAPER_ID --review-question QUESTION_ID --expected-packet-sha256 QUESTION_SHA256
+```
+
 ### Combining citations from split passage packets
 
 When a fallback finds a shorter research passage, check which part of the question it supports. For a comparison across countries or methods, request the missing side explicitly. Measure a follow-up with its question and passage ID included. If a whole paragraph exceeds the budget, verify a cited excerpt or leave that part unresolved. [Qasper fallback replay](sidekick://benchmarks/topics/when-does-sharing-retrieved-passages-across-questions-save-input/how-far-down-the-same-ranking-should-an-empty-packet-retry-look)
