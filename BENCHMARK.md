@@ -55025,6 +55025,55 @@ assert (len(old), len(new), total, test_paths) == (197, 212, (17, 2, 144), (1, 2
 assert "numpy/__config__.pyi" in added and "numpy/__init__.pyi" in changed
 ```
 
+#### Which NumPy overload changes would a count-only review miss?
+
+A worker comparing the 2.1.3 and 2.2.3 stubs found 587 overload groups with the same file, class path and function name in both releases. Of those, 230 changed their ordered parameter or return declarations. A count-only check flagged 142 and **missed 88**. All 88 had a different collection of declarations even after ignoring order.
+
+For example, `numpy/__init__.pyi` declares four overloads of `flatiter.__array__` in both releases. In the last declaration, the return annotation changed from `ndarray[Any, _DType]` to `ndarray[_Shape, _DType]`. A reviewer checking shape annotations needs that declaration in the queue. Groups present on only one side form separate queues of 111 added and 17 removed keys.
+
+The replay reads non-test `.pyi` members under `numpy/` and follows direct module and class bodies. It recognizes the literal decorator `@overload` and compares parsed arguments and return annotations in source order. Aliases, conditionally declared functions, surrounding type definitions and type-checker behavior are outside the screen. Run with Python 3.12 and the two source archives in release order.
+
+```python
+import ast, sys, tarfile
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+def groups(path, pin):
+    assert sha256(Path(path).read_bytes()).hexdigest() == pin
+    result = defaultdict(list)
+    def visit(member, body, scope):
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                visit(member, node.body, (*scope, node.name))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if any(isinstance(d, ast.Name) and d.id == "overload" for d in node.decorator_list):
+                    decl = ast.dump(node.args), ast.dump(node.returns) if node.returns else None
+                    result[(member, *scope, node.name)].append(decl)
+    with tarfile.open(path, "r:gz") as archive:
+        for entry in archive:
+            member = entry.name.partition("/")[2]
+            if (entry.isfile() and member.startswith("numpy/") and member.endswith(".pyi")
+                    and "tests" not in member.split("/")):
+                visit(member, ast.parse(archive.extractfile(entry).read(), filename=member).body, ())
+    return result
+
+old = groups(sys.argv[1], "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761")
+new = groups(sys.argv[2], "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+shared = old.keys() & new.keys()
+changed = sorted(k for k in shared if old[k] != new[k])
+same_count = [k for k in changed if len(old[k]) == len(new[k])]
+reordered = [k for k in same_count if Counter(old[k]) == Counter(new[k])]
+print(len(old), len(new), len(shared), len(changed), len(same_count), len(reordered))
+print(same_count[:3], reordered[:3])
+assert (len(old), len(new), len(shared)) == (604, 698, 587)
+assert (len(changed), len(same_count), len(reordered)) == (230, 88, 0)
+example = ("numpy/__init__.pyi", "flatiter", "__array__")
+assert example in same_count and len(old[example]) == 4
+for inventory, annotation in [(old, "ndarray[Any, _DType]"), (new, "ndarray[_Shape, _DType]")]:
+    assert inventory[example][-1][1] == ast.dump(ast.parse(annotation, mode="eval").body)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
