@@ -382,9 +382,10 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.equal(JSON.parse(aliasColumn).text,'--brief');
   assert.equal(aliasSearch,'No matches');
   assert.match(tooEarly,/Invalid starting line/);
-  aliasCalls=[['read_file',{file:raw}],['read_file',{file:second}]];
-  const [ambiguous,exact]=JSON.parse((await worker.delegate(args)).answer);
+  aliasCalls=[['read_file',{file:raw}],['read_file',{file:base}],['read_file',{file:second}]];
+  const [ambiguous,ambiguousBlob,exact]=JSON.parse((await worker.delegate(args)).answer);
   assert.match(ambiguous,/Include the exact supplied line fragment/);
+  assert.equal(ambiguousBlob,ambiguous);
   assert.match(exact,/^2: revision/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);

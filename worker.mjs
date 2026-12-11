@@ -619,7 +619,8 @@ async function addPublicDocuments(input,docs,signal) {
     // Workers sometimes drop the fragment or switch to the raw download URL.
     // Resolve those names only to a single already-clipped snapshot.
     input.excerptAliases??=new Map();
-    for(const alias of new Set([source.split('#')[0],url.href])) {
+    const blob=url.href.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//,'https://github.com/$1/blob/');
+    for(const alias of new Set([source.split('#')[0],url.href,blob])) {
       const previous=input.excerptAliases.get(alias);
       input.excerptAliases.set(alias,previous===undefined || previous===citation ? citation : null);
     }
