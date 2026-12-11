@@ -497,6 +497,23 @@ class CombinedHandoffTest(unittest.TestCase):
                 bad = subprocess.run(cli + args, capture_output=True)
                 self.assertEqual((bad.returncode, bad.stdout), (2, b""))
 
+    def test_bounded_passage_page(self):
+        text = "a😀bcd"
+        with tempfile.TemporaryDirectory() as folder:
+            cmd = self.single_question_cli(folder, text) + ["--read-paper-position", "p", "0"]
+            mode = cmd + ["--passage-offset", "1", "--passage-end"]
+            page = {"id": "p/S1P1", "start": 1, "end": 3, "length": 5, "text": "😀b"}
+            expected = (json.dumps(page) + "\n").encode()
+            self.assertEqual(subprocess.check_output(mode + ["3", "--max-reply-bytes", str(len(expected))]), expected)
+            short = json.loads(subprocess.check_output(mode + ["3", "--max-reply-bytes", str(len(expected)-1)]))
+            self.assertEqual((short["end"], short["text"]), (2, "😀"))
+            empty = json.loads(subprocess.check_output(mode + ["1", "--max-reply-bytes", "100"]))
+            self.assertEqual((empty["end"], empty["length"], empty["text"]), (1, 5, ""))
+            for args in (cmd + ["--passage-end", "2"], mode + ["0", "--max-reply-bytes", "100"],
+                         mode + ["6", "--max-reply-bytes", "100"]):
+                bad = subprocess.run(args, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_passage_page_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             text = 'a"\n\U0001f600' * 11

@@ -89454,11 +89454,14 @@ for cap, batch_calls in ((1024, 5192), (2048, 2880), (4096, 1529)):
 
 Use `python bench/reassemble-passage-pages.py PAPER/SnPm LENGTH PAGES.jsonl` with the expected source ID, character length and saved page objects. A complete result exits 0 with the ID and exact text. Gaps exit 3 with half-open character ranges to retry. Conflicting overlaps and invalid coordinates exit 1. An independently obtained `--expect-text-sha256 HEX` also detects same-length substitutions when the pages agree with one another. Keep the source archive pinned when requesting retries.
 
-Across the 487 distinct retrieved QASPER positions whose singleton replies exceed 1,024 bytes, dropping each original page in turn creates 1,014 single-loss scenarios. Retry only from the missing offset until the gap is covered, with a reduced 768-byte cap. On 527 retries the final page extends into already retained text. Comparing overlaps and accepting the matching suffix or prefix reconstructed the exact source passage in all 1,014 cases. Reversing the original delivery and repeating its first page also preserved every passage. These are simulated page losses, with code-point offsets and LF-terminated JSON replies. Continue the question-pairing setup:
+Across the 487 distinct retrieved QASPER positions whose singleton replies exceed 1,024 bytes, dropping each original page in turn creates 1,014 single-loss scenarios. Retry only from the missing offset until the gap is covered, with a reduced 768-byte cap. On 527 retries the final page extends into already retained text. Comparing overlaps and accepting the matching suffix or prefix reconstructed the exact source passage in all 1,014 cases. Reversing the original delivery and repeating its first page also preserved every passage. These are simulated page losses, with code-point offsets and LF-terminated JSON replies. To avoid returning text beyond a known gap, supply its exclusive end with `--passage-end END` alongside `--passage-offset START --max-reply-bytes 768`. Keep the same END across retries and advance START to the returned offset. Each page still reports the length of the entire passage. Across these 1,014 losses the bounded requests returned 764,177 serialized bytes versus 900,107 for open-ended retries, with identical reconstruction and 1,577 page calls either way. This counts retry replies only; including END in requests has its own cost.
+
+Continue the question-pairing setup:
 
 ```python
 assemble = runpy.run_path("bench/reassemble-passage-pages.py")["reassemble"]
 counts = Counter()
+traffic = Counter()
 for paper, rows, questions, ranked, _ in dispatch_inputs:
     for pos in sorted({p for positions in ranked for p in positions}):
         record = survey["read_paper_position"](papers, paper, str(pos))
@@ -89477,18 +89480,25 @@ for paper, rows, questions, ranked, _ in dispatch_inputs:
         for i, withheld in enumerate(pages):
             partial = pages[:i] + pages[i+1:]
             assert assemble(key, len(text), partial, digest)["missingRanges"] == [[withheld["start"], withheld["end"]]]
-            # Resume at the missing offset with a different cap; this may cross into retained pages.
-            start = withheld["start"]
-            while start < withheld["end"]:
-                retry = survey["passage_page"](record, start, 768)
-                partial.append(retry)
-                start = retry["end"]
-            assert assemble(key, len(text), reversed(partial), digest) == record
-            counts["overlappingRetries"] += start > withheld["end"]
+            for mode, stop in (("open", None), ("bounded", withheld["end"])):
+                start = withheld["start"]
+                retries = []
+                while start < withheld["end"]:
+                    retry = survey["passage_page"](record, start, 768, stop)
+                    retries.append(retry)
+                    traffic[mode + "Bytes"] += len(survey["passage_reply_bytes"](retry))
+                    start = retry["end"]
+                traffic[mode + "Calls"] += len(retries)
+                assert assemble(key, len(text), partial + retries, digest) == record
+                if mode == "open":
+                    counts["overlappingRetries"] += start > withheld["end"]
+                else:
+                    assert start == withheld["end"]
             counts["losses"] += 1
         counts["positions"] += 1
-print(dict(counts))
+print(dict(counts), dict(traffic))
 assert counts == {"overlappingRetries": 527, "losses": 1014, "positions": 487}
+assert traffic == {"openBytes": 900107, "openCalls": 1577, "boundedBytes": 764177, "boundedCalls": 1577}
 ```
 
 #### How can the coordinator obtain the expected digest for a paged passage?

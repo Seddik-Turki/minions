@@ -777,16 +777,21 @@ def passage_identity(passage):
             "textSha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
 
 
-def passage_page(passage, offset, cap):
+def passage_page(passage, offset, cap, stop=None):
     text = passage["text"]
     if not 0 <= offset <= len(text):
         raise ValueError(f"Passage offset must be between 0 and {len(text)}")
+
+    if stop is None:
+        stop = len(text)
+    if not offset <= stop <= len(text):
+        raise ValueError(f"Passage end must be between {offset} and {len(text)}")
 
     def page(end):
         return {"id": passage["id"], "start": offset, "end": end, "length": len(text),
                 "text": text[offset:end]}
 
-    return longest_page(offset, len(text), cap, page)
+    return longest_page(offset, stop, cap, page)
 
 
 def section_directory(papers, offset, cap):
@@ -2240,6 +2245,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="Verify the compressed Qasper archive before reading it")
+    parser.add_argument("--passage-end", type=int, metavar="N",
+                        help="exclusive end of a requested retry range, in Unicode code points")
     parser.add_argument("--passage-offset", type=int, metavar="N",
                         help="read the longest fitting page from zero-based Unicode code point N")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
@@ -2403,6 +2410,8 @@ if __name__ == "__main__":
     if args.passage_manifest and (args.passage_offset is not None or not (
             single_passage or args.read_passages or args.read_paper_positions)):
         parser.error("--passage-manifest requires a passage lookup without --passage-offset")
+    if args.passage_end is not None and args.passage_offset is None:
+        parser.error("--passage-end requires --passage-offset")
     if args.passage_offset is not None and (not single_passage or args.max_reply_bytes is None):
         parser.error("--passage-offset requires a single passage lookup and --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -2604,7 +2613,7 @@ if __name__ == "__main__":
                 result = (read_paper_position(papers, *args.read_paper_position) if args.read_paper_position
                           else read_passage(papers, args.read_passage))
                 if args.passage_offset is not None:
-                    result = passage_page(result, args.passage_offset, args.max_reply_bytes)
+                    result = passage_page(result, args.passage_offset, args.max_reply_bytes, args.passage_end)
             if args.passage_manifest:
                 result = ([passage_identity(row) for row in result] if isinstance(result, list)
                           else passage_identity(result))
