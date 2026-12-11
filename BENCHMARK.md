@@ -93402,3 +93402,27 @@ for cap in (4,8,16):
     assert (old,new) == {4:((82,119),(74,107)),8:((49,95),(42,84)),16:((31,78),(28,73))}[cap]
     print(cap,old,new)
 ```
+
+#### How many models keep a listed endpoint if two providers go offline?
+
+The pinned daily catalog lists ten OpenRouter model IDs across seven named providers. Removing each possible pair of providers leaves between four and nine model IDs with a listed endpoint. Google AI Studio and Nvidia are the only pair whose removal leaves just four. A coordinator preparing a fallback for a specific model can check its provider list before relying on the overall catalog count. This simulation treats provider names as outage boundaries. A surviving listing still needs a working endpoint, sufficient quota and the capabilities the task requires.
+
+```python
+from itertools import combinations
+from collections import Counter
+import json, hashlib
+from urllib.request import urlopen
+url = "https://raw.githubusercontent.com/Seddik-Turki/minions/82d605fa660821cda610ffd5e0e7053a19925bae/docs/free-provider-catalog.json"
+with urlopen(url,timeout=30) as response:
+    raw = response.read()
+snapshot = json.loads(raw)
+routes = {m["model"]: set(m["providers"]) for m in snapshot["openRouterFreeEndpoints"]}
+providers = sorted(set.union(*routes.values()))
+losses = {pair: sorted(m for m,hosts in routes.items() if not (hosts-set(pair)))
+          for pair in combinations(providers,2)}
+assert hashlib.sha256(raw).hexdigest() == "fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23"
+assert (len(routes), len(providers), len(losses)) == (10, 7, 21)
+assert Counter(map(len, losses.values())) == {1: 7, 2: 5, 3: 3, 4: 2, 5: 3, 6: 1}
+assert [pair for pair, lost in losses.items() if len(lost) == 6] == [("Google AI Studio", "Nvidia")]
+print(sorted(Counter(len(routes) - len(lost) for lost in losses.values()).items()))
+```
