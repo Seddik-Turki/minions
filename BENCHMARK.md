@@ -93846,3 +93846,47 @@ for layout in [(1,1,1,1), (2,1,1), (2,2), (3,1), (4,)]:
     at515 = coverage(2500, 25, shares(515, layout, False))
     print(layout, round(float(100 * at515), 2), row)
 ```
+
+#### Can a coordinator meet the provider-outage audit target under a per-worker quota?
+
+Keep three workers on provider A and one on B. Each worker can review at most C questions. At C=300, the equal-provider plan asks the lone worker for 341 reviews, but a feasible dispatch exists. Randomly assign 420 distinct questions to A (140 per worker) and another 300 to B. **720 total checks is the minimum** that gives at least a 95% chance of finding an error on both providers, assuming 25 wrong answers in the 2,500-row population. This lets a finding survive loss of either provider.
+
+| Per-worker cap | Minimum total reviews | Provider A reviews | Provider B reviews |
+|---:|---:|---:|---:|
+| 281 | Unattainable | — | — |
+| 282 | 922 | 640 | 282 |
+| 285 | 823 | 538 | 285 |
+| 300 | 720 | 420 | 300 |
+| 320 | 688 | 368 | 320 |
+| 334 | 683 | 349 | 334 |
+| 335 | 682 | 347 | 335 |
+| 341 | 682 | 341 | 341 |
+
+The feasibility boundary is close enough that rounding changes the decision. With C=281, using every worker slot gives 843 reviews on A and 281 on B. The probability is 94.998921%, below the target. At C=335, a slightly unequal split already meets the target with the same total as the uncapped optimum. The existing provider-balanced dispatcher produces the equal split; the quota-constrained allocations in this table are benchmark calculations.
+
+For a fixed total d, the chance that at least one provider receives no error is minimized by the closest feasible split, by the convexity argument above. Give B up to half the draw subject to its cap, and divide A's share evenly among its three workers. The search below uses exact integer placement counts for sampling without replacement and visits candidate totals in increasing order.
+
+```python
+from fractions import Fraction
+from math import comb
+
+N, E = 2500, 25
+placements = comb(N, E)
+def hit_both(a, b):
+    missed = comb(N-a, E) + comb(N-b, E) - comb(N-a-b, E)
+    return Fraction(placements-missed, placements)
+
+def budget(cap):
+    for d in range(min(4*cap, N)+1):
+        b = min(d//2, cap)
+        a = d-b
+        if a <= 3*cap and hit_both(a, b) >= Fraction(95, 100):
+            return d, a, b
+    return None
+
+for cap in (280, 281, 282, 285, 300, 320, 334, 335, 341):
+    print(cap, budget(cap))
+assert budget(281) is None and budget(282) == (922, 640, 282)
+assert budget(300) == (720, 420, 300)
+assert budget(334)[0] == 683 and budget(335)[0] == 682
+```
