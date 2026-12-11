@@ -61,7 +61,7 @@ export function terraformChanges(plan, {addresses=false, replacePaths=false}={})
       item.address = row.address;
       if (moved) item.previousAddress = row.previous_address;
     }
-    if (replacePaths && kind === 'replace' && Object.hasOwn(row.change, 'replace_paths')) {
+    if (replacePaths && (kind === 'replace' || kind === 'createAndForget') && Object.hasOwn(row.change, 'replace_paths')) {
       const paths = row.change.replace_paths;
       if (!Array.isArray(paths) || !paths.every(path => Array.isArray(path) &&
           path.every(step => typeof step === 'string' || Number.isSafeInteger(step)))) throw invalid();

@@ -214,6 +214,13 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
     assert.equal(changes[0].address,flags.includes('--addresses') ? secret : undefined);
     assert.equal(output.stdout.includes('private-map-key'),flags.includes('--replace-paths'));
   }
+  for(const actions of [['create','forget'],['forget','create']]) {
+    const forgotten={...plan,resource_changes:[{...row(actions),change:{actions,replace_paths:paths}}]};
+    const review=JSON.parse(run(forgotten,'--replace-paths').stdout);
+    assert.deepEqual(review.changes[0].replacePaths,paths);
+    assert.equal(review.counts.createAndForget,1); assert.equal(review.counts.delete,0);
+    assert.ok(!run(forgotten).stdout.includes('private-map-key'));
+  }
   plan.resource_changes[0].change.replace_paths=[[{invalid:secret}]];
   const malformed=run(plan,'--replace-paths');
   assert.equal(malformed.status,1); assert.equal(malformed.stdout,''); assert.ok(!malformed.stderr.includes(secret));
