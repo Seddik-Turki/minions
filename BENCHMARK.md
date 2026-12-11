@@ -104350,3 +104350,5 @@ print(stats)
 for k,v in examples.items(): print(k, str(v)[:650])
 assert stats == Counter({(False,False):115946, (True,False):42, (False,True):1269, (True,True):3})
 ```
+
+To check one ticket with the wheel locator, run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_internal/commands/download.py 80 --compare-declaration` with pip 20.0 and 20.1. The result locates `DownloadCommand.run` at line 79 and reports `changedFields: ["decorators"]`. The mode compares function kind, type parameters supported by the running parser, parameters, ordered decorators and return annotation. It searches only the original path and enclosing class name, retains all same-name candidates, and returns an empty match list when the name disappears. A candidate with an empty change list can still have a different body.

@@ -60,7 +60,19 @@ def parameter_declaration(lines, start):
     raise ValueError(f"Missing parameter list on declaration starting at line {start}")
 
 
-def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False, include_parameters=False):
+def declaration_fields(node):
+    return {
+        "kind": type(node).__name__,
+        "typeParameters": [ast.dump(t) for t in getattr(node, "type_params", ())],
+        "parameters": ast.dump(node.args),
+        "decorators": [ast.dump(d) for d in node.decorator_list],
+        "returnAnnotation": ast.dump(node.returns) if node.returns is not None else None,
+    }
+
+
+def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False, include_parameters=False, compare_declaration=False):
+    if compare_declaration and include_docstring_changes:
+        raise ValueError("--compare-declaration and --include-docstring-changes select different matching modes")
     if not path.endswith(".py") or "/" not in path:
         raise ValueError("Expected a Python member inside a package directory")
     with ZipFile(before) as archive:
@@ -72,7 +84,8 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
     if len(source) != 1:
         raise ValueError(f"No supported definition starts at {path}:{line}")
     owner, original = source[0]
-    signature = ast.dump(original)
+    original_fields = declaration_fields(original) if compare_declaration else None
+    signature = None if compare_declaration else ast.dump(original)
     stripped = without_outer_docstring(original) if include_docstring_changes else None
     prefix = path.split("/", 1)[0] + "/"
     seen = set()
@@ -80,7 +93,7 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
     with ZipFile(after) as archive:
         for item in sorted(archive.infolist(), key=lambda item: item.filename):
             name = item.filename
-            if same_file and name != path:
+            if (same_file or compare_declaration) and name != path:
                 continue
             if not name.startswith(prefix) or not name.endswith(".py"):
                 continue
@@ -92,12 +105,18 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
             for candidate_owner, node in definitions(archive, item, source=body):
                 if (candidate_owner is None) != (owner is None) or node.name != original.name:
                     continue
-                exact = ast.dump(node) == signature
-                if not exact and (not include_docstring_changes or without_outer_docstring(node) != stripped):
-                    continue
                 match = {"path": name, "line": node.lineno, "class": candidate_owner}
-                if include_docstring_changes:
-                    match["matchKind"] = "exact" if exact else "outer-docstring-only"
+                if compare_declaration:
+                    if candidate_owner != owner:
+                        continue
+                    fields = declaration_fields(node)
+                    match["changedFields"] = [key for key in fields if fields[key] != original_fields[key]]
+                else:
+                    exact = ast.dump(node) == signature
+                    if not exact and (not include_docstring_changes or without_outer_docstring(node) != stripped):
+                        continue
+                    if include_docstring_changes:
+                        match["matchKind"] = "exact" if exact else "outer-docstring-only"
                 if (include_line_text or include_parameters) and lines is None:
                     lines = decode_source(body).split("\n")
                 if include_line_text:
@@ -120,6 +139,8 @@ if __name__ == "__main__":
                         help="return destination source through the end of the parameter list and its one-based end line")
     parser.add_argument("--include-line-text", action="store_true",
                         help="include the decoded physical declaration line for every destination match")
+    parser.add_argument("--compare-declaration", action="store_true",
+                        help="compare declaration fields for every same-path, same-class, same-name destination candidate")
     parser.add_argument("--same-file", action="store_true",
                         help="search only the original member path in the destination wheel")
     parser.add_argument("--include-docstring-changes", action="store_true",
@@ -128,7 +149,8 @@ if __name__ == "__main__":
     try:
         report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256,
                         same_file=args.same_file, include_docstring_changes=args.include_docstring_changes,
-                        include_line_text=args.include_line_text, include_parameters=args.include_parameters)
+                        include_line_text=args.include_line_text, include_parameters=args.include_parameters,
+                        compare_declaration=args.compare_declaration)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))

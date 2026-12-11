@@ -30,6 +30,22 @@ class WheelDefinitionTest(unittest.TestCase):
             self.assertEqual(match["declarationThroughParameters"], {"endLine": 5, "text": declaration})
             self.assertNotIn("lineText", match)
 
+    def test_declaration_comparison_keeps_redefinitions_and_excludes_other_owners(self):
+        with tempfile.TemporaryDirectory() as root:
+            old, new = Path(root)/"old.whl", Path(root)/"new.whl"
+            with ZipFile(old, "w") as archive:
+                archive.writestr("p/a.py", "class A:\n    def f(self): return 1\n")
+            with ZipFile(new, "w") as archive:
+                archive.writestr("p/a.py", "class A:\n    def f(self): return 2\n"
+                                 "    @wrap\n    async def f(self, x) -> int: return x\n"
+                                 "class B:\n    def f(self): return 1\n")
+                archive.writestr("p/b.py", "class A:\n    def f(self): return 1\n")
+            report = locate(old, new, "p/a.py", 2, compare_declaration=True)
+            self.assertEqual([(m["line"], m["changedFields"]) for m in report["matches"]],
+                             [(2, []), (4, ["kind", "parameters", "decorators", "returnAnnotation"])])
+            with self.assertRaisesRegex(ValueError, "different matching modes"):
+                locate(old, new, "p/a.py", 2, compare_declaration=True, include_docstring_changes=True)
+
     def test_each_method_location_keeps_its_class(self):
         with tempfile.TemporaryDirectory() as root:
             before, after = Path(root)/"old.whl", Path(root)/"new.whl"
