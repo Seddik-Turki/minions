@@ -222,7 +222,12 @@ def main():
                         help="return source and expected output for the Nth doctest prompt in --read-block")
     parser.add_argument("--expect-block-sha256", metavar="HEX",
                         help="require the SHA-256 of decoded block text encoded as UTF-8")
+    parser.add_argument("--expect-block-sequence-sha256", metavar="HEX",
+                        help="verify a saved ordered digest when reporting --block-sequence-sha256")
     args = parser.parse_args()
+    if args.expect_block_sequence_sha256 is not None:
+        if not args.block_sequence_sha256 or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sequence_sha256):
+            parser.error("--expect-block-sequence-sha256 requires --block-sequence-sha256 and a 64-digit hex digest")
     block_mode = args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
@@ -259,7 +264,10 @@ def main():
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
     if args.block_sequence_sha256:
-        print(json.dumps({"blocks": report.count, "sha256": report.sequence_hash.hexdigest()}))
+        digest = report.sequence_hash.hexdigest()
+        if args.expect_block_sequence_sha256 and digest != args.expect_block_sequence_sha256.lower():
+            parser.exit(1, "Block sequence SHA-256 differs from the expected digest\n")
+        print(json.dumps({"blocks": report.count, "sha256": digest}))
         return
     if args.find_block_sha256 is not None:
         print(json.dumps({"matches": report.matches}))

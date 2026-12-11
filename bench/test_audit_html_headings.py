@@ -20,6 +20,22 @@ class HeadingAuditTest(unittest.TestCase):
                                                   "--block-sequence-sha256"])
                 self.assertEqual(json.loads(output), {"blocks": len(blocks), "sha256": hashlib.sha256(raw).hexdigest()})
 
+    def test_expected_sequence_rejects_stale_review(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            cmd = [sys.executable, script, page, "--scope", "main", "--block-sequence-sha256"]
+            page.write_text("<main><pre>A</pre><pre>B</pre></main>")
+            original = subprocess.check_output(cmd)
+            pin = json.loads(original)["sha256"].upper()
+            page.write_text("<main>New prose<pre>A</pre><pre>B</pre></main>")
+            self.assertEqual(subprocess.check_output([*cmd, "--expect-block-sequence-sha256", pin]), original)
+            page.write_text("<main><pre>B</pre><pre>A</pre></main>")
+            for supplied, status in [(pin, 1), ("invalid", 2)]:
+                result = subprocess.run([*cmd, "--expect-block-sequence-sha256", supplied], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (status, b""))
+                self.assertTrue(result.stderr)
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:
