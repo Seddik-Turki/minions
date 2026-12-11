@@ -89,3 +89,15 @@ class SharedImageTests(unittest.TestCase):
                 done.write_text(json.dumps(invalid), encoding="utf-8")
                 result = subprocess.run(cmd + ["--pending-after", str(done)], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
+
+    def test_priority_recalculates_and_keeps_stable_ties(self):
+        import hashlib
+        module = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))
+        packets = [{"paper": "p", "images": [str(i)], "questions": [[q, [0]] for q in keys]}
+                   for i, keys in enumerate([["a"], ["x", "y", "b", "c"], ["b", "c"]])]
+        ids = [hashlib.sha256(module["packet_body"](p)).hexdigest() for p in packets]
+        order = module["pending_order"]
+        self.assertEqual(order(packets, set(), True), [ids[1], ids[2], ids[0]])
+        self.assertEqual(order(packets, {ids[1]}, True), [ids[2], ids[0]])
+        self.assertEqual(order(packets, {ids[1], ids[2]}, True), ids[:1])
+        self.assertEqual(order(packets, set(), False), ids)

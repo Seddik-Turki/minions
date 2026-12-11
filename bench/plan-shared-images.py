@@ -1,6 +1,8 @@
 """Pack [paper ID, question ID, ordered image filenames] rows into worker assignments."""
 import argparse
+from collections import defaultdict
 import hashlib
+import heapq
 import json
 import re
 import sys
@@ -61,12 +63,48 @@ def changes(previous, current):
     return result
 
 
+def pending_order(packets, completed, prioritize):
+    digests = []
+    questions = []
+    for packet in packets:
+        digest = hashlib.sha256(packet_body(packet)).hexdigest()
+        if digest not in completed:
+            digests.append(digest)
+            questions.append([(packet["paper"], q) for q, _ in packet["questions"]])
+    if not prioritize:
+        return digests
+
+    needed = defaultdict(set)
+    for i, keys in enumerate(questions):
+        for key in keys:
+            needed[key].add(i)
+    gains = [sum(len(needed[key]) == 1 for key in keys) for keys in questions]
+    queue = [(-gain, i) for i, gain in enumerate(gains)]
+    heapq.heapify(queue)
+    ordered = []
+    while queue:
+        negative_gain, i = heapq.heappop(queue)
+        if -negative_gain != gains[i]:
+            continue
+        ordered.append(digests[i])
+        for key in questions[i]:
+            remaining = needed[key]
+            remaining.remove(i)
+            if len(remaining) == 1:
+                last = next(iter(remaining))
+                gains[last] += 1
+                heapq.heappush(queue, (-gains[last], last))
+    return ordered
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path)
     parser.add_argument("--max-images", type=int, default=3)
     parser.add_argument("--previous-max-images", type=int, metavar="COUNT",
                         help="Image limit used for the previous roster (defaults to --max-images)")
+    parser.add_argument("--finish-questions-first", action="store_true",
+                        help="With --pending-after, prioritize packets completing the most questions")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
@@ -76,6 +114,8 @@ if __name__ == "__main__":
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
     args = parser.parse_args()
+    if args.finish_questions_first and args.pending_after is None:
+        parser.error("--finish-questions-first requires --pending-after")
     if args.previous_max_images is not None and args.changed_since is None:
         parser.error("--previous-max-images requires --changed-since")
     try:
@@ -85,14 +125,14 @@ if __name__ == "__main__":
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images
             print(json.dumps(changes(plan(previous_rows, previous_limit), packets), separators=(",", ":")))
-        elif args.list_packet_digests or args.packet_sha256 is not None or args.pending_after is not None:
-            completed = set()
-            if args.pending_after is not None:
-                entries = json.loads(args.pending_after.read_text(encoding="utf-8-sig"))
-                if not isinstance(entries, list) or not all(
-                        isinstance(entry, str) and re.fullmatch(r"[0-9a-fA-F]{64}", entry) for entry in entries):
-                    raise ValueError("Expected a JSON array of completed packet SHA-256 strings")
-                completed = {entry.lower() for entry in entries}
+        elif args.pending_after is not None:
+            entries = json.loads(args.pending_after.read_text(encoding="utf-8-sig"))
+            if not isinstance(entries, list) or not all(
+                    isinstance(entry, str) and re.fullmatch(r"[0-9a-fA-F]{64}", entry) for entry in entries):
+                raise ValueError("Expected a JSON array of completed packet SHA-256 strings")
+            completed = {entry.lower() for entry in entries}
+            print(json.dumps(pending_order(packets, completed, args.finish_questions_first), separators=(",", ":")))
+        elif args.list_packet_digests or args.packet_sha256 is not None:
             expected = args.packet_sha256
             if expected is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
                 raise ValueError("Expected a 64-digit hexadecimal packet SHA-256")
@@ -103,8 +143,7 @@ if __name__ == "__main__":
                 if expected is not None and digest == expected.lower():
                     sys.stdout.buffer.write(body)
                     break
-                if digest not in completed:
-                    digests.append(digest)
+                digests.append(digest)
             else:
                 if expected is not None:
                     raise ValueError("Packet SHA-256 absent from this plan")

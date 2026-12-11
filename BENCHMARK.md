@@ -91448,3 +91448,5 @@ assert len(best) == len(greedy) == 112 and best == greedy
 assert [(finished(set(pending[:n])), best[n]) for n in (0, 10, 25, 50, 100, 111)] == [
     (113, 113), (126, 140), (146, 170), (178, 195), (240, 245), (253, 253)]
 ```
+
+To export the priority order, add `--finish-questions-first` to `--pending-after completed.json`. Take the first N digests for an N-packet budget. The planner recomputes which questions each packet would finish as the queue advances, breaking ties by current dispatch order. After an interrupted batch, rerun with the digests actually accepted. This order assumes equal packet costs and successful returns.
