@@ -91450,3 +91450,62 @@ assert [(finished(set(pending[:n])), best[n]) for n in (0, 10, 25, 50, 100, 111)
 ```
 
 To export the priority order, add `--finish-questions-first` to `--pending-after completed.json`. Take the first N digests for an N-packet budget. The planner recomputes which questions each packet would finish as the queue advances, breaking ties by current dispatch order. After an interrupted batch, rerun with the digests actually accepted. This order assumes equal packet costs and successful returns.
+
+#### Which retries make the best use of an image-attachment allowance?
+
+In the interrupted QASPER run, an allowance of 100 further image attachments can bring 218 of 253 questions to complete evidence coverage. Choosing the affordable packet that finishes the most questions per attachment reaches that bound. Choosing by questions finished per packet reaches 203, and taking the first affordable packet in dispatch order reaches 195. All three start with the same 113 complete questions.
+
+| Image allowance | Dispatch order | Most questions per packet | Most questions per image | Exact maximum |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 122 | 126 | 128 | 128 |
+| 25 | 131 | 138 | 144 | 144 |
+| 50 | 154 | 163 | 169 | 169 |
+| 100 | 195 | 203 | 218 | 218 |
+| 178 | 253 | 253 | 253 | 253 |
+
+Each retry consumes one unit per attached image. Every policy skips packets exceeding its remaining allowance and recomputes gains after each successful return. Ties favor original dispatch order. The exact comparison enumerates subsets within each paper and combines their costs across papers. The per-image rule attains the optimum at the five displayed budgets on this fixture. Actual image dimensions, provider billing, attachment caching and inference quality are outside this count.
+
+Continue from the preceding retry-budget replay.
+
+```python
+from fractions import Fraction
+weights = {d: len(packet["images"]) for d, packet in zip(current, packets, strict=True) if d in waiting}
+scores = {0: 0}
+for questions in per_paper.values():
+    local = set().union(*questions.values())
+    options = {}
+    for n in range(len(local) + 1):
+        for selection in combinations(local, n):
+            cost = sum(weights[d] for d in selection)
+            score = sum(needs <= set(selection) for needs in questions.values())
+            options[cost] = max(options.get(cost, -1), score)
+    merged = {}
+    for prev, score in scores.items():
+        for cost, extra in options.items():
+            combined = prev + cost
+            merged[combined] = max(merged.get(combined, -1), score + extra)
+    scores = merged
+
+for budget in (10, 25, 50, 100, sum(weights.values())):
+    row = []
+    for mode in ("dispatch", "gain", "gain per image"):
+        taken = set()
+        left = budget
+        while choices := [d for d in pending if d not in taken and weights[d] <= left]:
+            base = finished(taken)
+            if mode == "dispatch":
+                pick = choices[0]
+            else:
+                pick = max(choices, key=lambda d: Fraction(
+                    finished(taken | {d}) - base, weights[d] if mode == "gain per image" else 1))
+            taken.add(pick)
+            left -= weights[pick]
+        row.append(finished(taken))
+    optimum = max(value for cost, value in scores.items() if cost <= budget)
+    print(budget, *row, optimum)
+    assert max(row) <= optimum
+    assert (*row, optimum) == {
+        10: (122, 126, 128, 128), 25: (131, 138, 144, 144), 50: (154, 163, 169, 169),
+        100: (195, 203, 218, 218), 178: (253, 253, 253, 253),
+    }[budget]
+```
