@@ -73,8 +73,22 @@ def audit_ids(report, worker):
     return shares[worker]
 
 
+def disputed_images(papers, disputes):
+    if not isinstance(disputes, list):
+        raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
+    touched = defaultdict(set)
+    for pair in disputes:
+        if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(k, str) for k in pair):
+            raise ValueError("Expected a disputed [paper ID, question ID] pair")
+        paper, question = pair
+        if question not in papers.get(paper, {}):
+            raise ValueError(f"Unknown disputed question: {paper}/{question}")
+        touched[paper].update(papers[paper][question])
+    return touched
+
+
 def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None, replies=None,
-         selected_ids=None):
+         selected_ids=None, completed_disputes=None):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -115,22 +129,16 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False, dispute
         disputes = [[p, q] for p, questions in papers.items() for q in questions
                     if (p, q) not in left or left[p, q] != right.get((p, q))]
     if disputes is not None:
-        if not isinstance(disputes, list):
-            raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
-        touched = defaultdict(set)
-        for pair in disputes:
-            if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(k, str) for k in pair):
-                raise ValueError("Expected a disputed [paper ID, question ID] pair")
-            paper, question = pair
-            if question not in papers.get(paper, {}):
-                raise ValueError(f"Unknown disputed question: {paper}/{question}")
-            touched[paper].update(papers[paper][question])
+        touched = disputed_images(papers, disputes)
+        previous = disputed_images(papers, completed_disputes) if completed_disputes is not None else {}
         papers = {p: {q: images for q, images in questions.items()
-                      if not touched[p].isdisjoint(images)}
+                      if not touched[p].isdisjoint(images) and (p not in previous or previous[p].isdisjoint(images))}
                   for p, questions in papers.items() if p in touched}
 
     packets = []
     for paper, questions in papers.items():
+        if not questions:
+            continue
         if minimize_attachments:
             packets.extend(pack_single_image_questions(paper, questions, limit, max_questions or len(questions)))
             continue
@@ -368,11 +376,15 @@ if __name__ == "__main__":
                       help="List changed current packet digests and paper-local filenames new to the roster")
     selection.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
                       help="pack all questions sharing a paper-local image with a disputed question")
+    parser.add_argument("--completed-disputes", type=Path, metavar="PREVIOUS_JSON",
+                        help="With --review-disputes, omit questions fully reviewed by a previous dispute queue")
     selection.add_argument("--compare-reviewers", type=Path, nargs=2, metavar=("LEFT", "RIGHT"),
                       help="build image review packets for missing or unequal answer strings")
     selection.add_argument("--audit-worker", nargs=2, metavar=("AUDIT_JSON", "WORKER"),
                       help="pack only the globally unique question IDs assigned to this worker by the review sampler")
     args = parser.parse_args()
+    if args.completed_disputes is not None and args.review_disputes is None:
+        parser.error("--completed-disputes requires --review-disputes")
     if any((args.review_disputes, args.compare_reviewers, args.audit_worker)) and (
             args.changed_since is not None or args.max_lost_questions is not None):
         parser.error("Review selection cannot be combined with --changed-since or --max-lost-questions")
@@ -415,12 +427,17 @@ if __name__ == "__main__":
                 disputes = json.loads(args.review_disputes.read_text(encoding="utf-8-sig"))
                 if disputes is None:
                     raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
+            completed_disputes = None
+            if args.completed_disputes is not None:
+                completed_disputes = json.loads(args.completed_disputes.read_text(encoding="utf-8-sig"))
+                if completed_disputes is None:
+                    raise ValueError("Expected an array of completed dispute pairs")
             selected_ids = None
             if args.audit_worker:
                 path, worker = args.audit_worker
                 selected_ids = audit_ids(json.loads(Path(path).read_text(encoding="utf-8-sig")), int(worker))
             packets = plan(rows, args.max_images, args.max_questions, selected_ids=selected_ids,
-                           minimize_attachments=args.minimize_attachments, disputes=disputes,
+                           minimize_attachments=args.minimize_attachments, disputes=disputes, completed_disputes=completed_disputes,
                            replies=([json.loads(path.read_text(encoding="utf-8-sig"))
                                      for path in args.compare_reviewers] if args.compare_reviewers else None))
         if args.changed_since is not None:

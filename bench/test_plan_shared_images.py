@@ -55,6 +55,18 @@ class SharedImageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan(rows, 2, replies=[invalid, right])
 
+    def test_completed_disputes_exclude_reviewed_questions_across_shared_images(self):
+        rows = [["p", "a", ["x"]], ["p", "bridge", ["x", "y"]], ["p", "b", ["y"]],
+                ["other", "b", ["y"]]]
+        previous = [["p", "a"]]
+        current = [["p", "b"], ["other", "b"]]
+        expected = plan([rows[2], rows[3]], 1)
+        self.assertEqual(plan(rows, 1, disputes=current, completed_disputes=previous), expected)
+        self.assertEqual(plan(rows, 1, disputes=current + previous, completed_disputes=previous), expected)
+        self.assertEqual(plan(rows, 1, disputes=previous, completed_disputes=previous), [])
+        with self.assertRaisesRegex(ValueError, "Unknown disputed question"):
+            plan(rows, 1, disputes=current, completed_disputes=[["p", "missing"]])
+
     def test_disputes_expand_one_image_hop_within_the_paper(self):
         rows = [["p", "a", ["x"]], ["p", "b", ["x", "y"]], ["p", "c", ["y"]],
                 ["other", "a", ["x"]]]
@@ -187,14 +199,14 @@ class SharedImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "roster.json"
             command = [sys.executable, str(Path(__file__).with_name("plan-shared-images.py")), str(path)]
-            rows = [["A", "q1", ["Ã©"]], ["B", "q1", ["x"]]]
+            rows = [["A", "q1", ["ÃƒÂ©"]], ["B", "q1", ["x"]]]
             path.write_text(json.dumps(rows), encoding="utf-8")
             packets = json.loads(subprocess.check_output(command))
             first, second = json.loads(subprocess.check_output(command + ["--list-packet-digests"]))
             body = subprocess.check_output(command + ["--packet-sha256", first.upper()])
             self.assertEqual(hashlib.sha256(body).hexdigest(), first)
             self.assertEqual(json.loads(body), packets[0])
-            for replacement in [["A", "new", ["Ã©"]], ["A", "q1", ["other"]]]:
+            for replacement in [["A", "new", ["ÃƒÂ©"]], ["A", "q1", ["other"]]]:
                 path.write_text(json.dumps([replacement, rows[1]]), encoding="utf-8")
                 result = subprocess.run(command + ["--packet-sha256", first], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))

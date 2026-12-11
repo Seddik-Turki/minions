@@ -94333,3 +94333,7 @@ for image in groups.keys() - set(initial):
     ids = [q for q, _ in packet["questions"]]
     assert packet["images"] == [image] and ids == groups[image] and base_ids.isdisjoint(ids)
 ```
+
+To apply the same policy when questions use several images, pass `--review-disputes current.json --completed-disputes previous.json` to the shared-image planner. Both files contain disputed [paper, question] pairs. The planner expands both lists against the same roster, then removes previously reviewed questions before packing. If a question uses images X and Y, reviewing the X dispute also reviews that question with both images; a later Y dispute can still require other questions. Use the previous file only after accepting its entire expanded queue, with the same roster and source images. For partially completed queues use packet-level `--pending-after` on the original selection.
+
+With one dispute per chart across the full ChartQA test roster and the earlier top 25 chart queues marked complete, `--max-images 3` emitted 495 packets for the remaining 1,484 charts. Their 2,393 question IDs matched the independent roster difference exactly once.
