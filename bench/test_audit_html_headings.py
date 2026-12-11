@@ -52,6 +52,22 @@ class HeadingAuditTest(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout), (1, b""))
             self.assertIn(b"no main landmark", result.stderr)
 
+    def test_review_window_handles_empty_sides_and_trimmed_suffix(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            old, new = [Path(directory) / name for name in ("old.html", "new.html")]
+            for before, after, window in [("ABA", "ABA", None), ("ABBA", "ABA", (3, 1, 0)),
+                                          ("AC", "ABC", (2, 0, 1)), ("ABCZ", "AXYZ", (2, 2, 2)),
+                                          ("", "AA", (1, 0, 2)), ("AB", "", (1, 2, 0))]:
+                for page, text in [(old, before), (new, after)]:
+                    page.write_text("".join(f"<pre>{x}</pre>" for x in text))
+                cmd = [sys.executable, script, new, "--compare-blocks", old, "--review-window"]
+                result = json.loads(subprocess.check_output(cmd))
+                expected = None if window is None else dict(zip(("firstBlock", "previousCount", "currentCount"), window))
+                self.assertEqual(result["reviewWindow"], expected)
+            invalid = subprocess.run([sys.executable, script, new, "--review-window"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

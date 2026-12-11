@@ -224,6 +224,9 @@ def main():
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
     mode.add_argument("--compare-blocks", type=Path, metavar="PREVIOUS_PAGE",
                       help="compare ordered example text and report the first differing one-based position")
+    parser.add_argument("--review-window", action="store_true",
+                        help="with --compare-blocks, report the common one-based start and the old and new "
+                             "block counts left after trimming identical ends")
     mode.add_argument("--block-sequence-sha256", action="store_true",
                       help="hash the ordered concatenation of raw SHA-256 digests of decoded UTF-8 block texts")
     mode.add_argument("--read-block", type=int, metavar="N",
@@ -243,6 +246,8 @@ def main():
         if not args.block_sequence_sha256 or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sequence_sha256):
             parser.error("--expect-block-sequence-sha256 requires --block-sequence-sha256 and a 64-digit hex digest")
     comparing = args.compare_blocks is not None
+    if args.review_window and not comparing:
+        parser.error("--review-window requires --compare-blocks")
     block_mode = comparing or args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
@@ -277,8 +282,19 @@ def main():
             first = next((i for i, (a, b) in enumerate(zip(previous.digests, report.digests), 1) if a != b), None)
             if first is None and previous.count != report.count:
                 first = min(previous.count, report.count) + 1
-            print(json.dumps({"previousBlocks": previous.count, "currentBlocks": report.count,
-                              "firstDifference": first}))
+            comparison = {"previousBlocks": previous.count, "currentBlocks": report.count, "firstDifference": first}
+            if args.review_window:
+                window = None
+                if first is not None:
+                    old_end, new_end = previous.count, report.count
+                    while (min(old_end, new_end) >= first and
+                           previous.digests[old_end - 1] == report.digests[new_end - 1]):
+                        old_end -= 1
+                        new_end -= 1
+                    window = {"firstBlock": first, "previousCount": old_end - first + 1,
+                              "currentCount": new_end - first + 1}
+                comparison["reviewWindow"] = window
+            print(json.dumps(comparison))
             return
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
