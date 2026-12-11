@@ -93906,6 +93906,33 @@ for mode, wanted in expected.items():
     print(mode, result)
 ```
 
+#### How much modality coverage survives two named provider outages?
+
+The [pinned daily catalog](https://github.com/Seddik-Turki/minions/blob/82d605fa660821cda610ffd5e0e7053a19925bae/docs/free-provider-catalog.json) lists ten free OpenRouter model IDs across seven named endpoint providers. Across all 21 possible pairs of unavailable providers, the worst case leaves four text-capable models and just one image-capable model. Video has the same one-model floor. With a single provider unavailable, the floors are six, three and three respectively.
+
+This check counts a model once when any of its named providers survives. It uses advertised model-level modalities and assumes OpenRouter itself remains reachable. A chart assignment still needs endpoint capacity, available quota and a successful tool call. Replay in a clone containing the pinned commit:
+
+```python
+import json, subprocess
+from itertools import combinations
+
+revision = "82d605fa660821cda610ffd5e0e7053a19925bae"
+raw = subprocess.check_output(["git", "show", revision + ":docs/free-provider-catalog.json"])
+rows = json.loads(raw)["openRouterFreeEndpoints"]
+providers = sorted({p for row in rows for p in row["providers"]})
+observed = {}
+for modality in ("text", "image", "video"):
+    routes = [set(row["providers"]) for row in rows if modality in row["inputModalities"]]
+    for k in (0, 1, 2):
+        survivors = [sum(bool(route.difference(loss)) for route in routes)
+                     for loss in combinations(providers, k)]
+        observed[modality, k] = min(survivors)
+assert len(providers) == 7
+assert [observed["text", k] for k in range(3)] == [10, 6, 4]
+for modality in ("image", "video"):
+    assert [observed[modality, k] for k in range(3)] == [5, 3, 1]
+```
+
 #### Does the daily free-provider catalog show a fallback for a large chart request?
 
 To plan a second review, add `--reviewer-pairs` to the capacity check below. It counts unordered pairs that use different model IDs and different upstream provider labels, and returns one example per capacity category. With 32,768 prompt and 4,096 completion tokens the snapshot gives 12 possible image-review pairs. Requiring audio as well leaves two. Both use Nvidia for one reviewer, so `--offline Nvidia` leaves zero mixed-input pairs even though Muse Ember still has two upstreams. Across both tasks, zero pairs have fully documented capacity. Distinct catalog labels alone cannot establish independent infrastructure, independent judgments, or answer quality.
