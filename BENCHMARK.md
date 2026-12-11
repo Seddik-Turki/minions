@@ -98222,3 +98222,72 @@ assert follow == dict(rankedBytes=5792937,orderBytes=5776501,rankedComplete=1637
 assert follow["rankedComplete"] - results[4096]["rankedComplete"] == 525
 assert follow["orderComplete"] - results[4096]["rankedComplete"] == 332
 ```
+
+### How many 4 KiB passage reads reach the last cited paragraph?
+
+On the same 1,451 QASPER questions, the first ranked read contained all cited text for 1,112 of 2,672 eligible annotations. A third read raised cumulative coverage from 1,637 to 2,049. Four reads reached 2,297, eight reached 2,623, and one annotation needed a seventeenth read. All 2,672 were reachable with whole paragraphs: every cited text in this eligible set had at least one serialized occurrence small enough to fit.
+
+| Maximum reads per question | Annotations with all their cited text |
+|---:|---:|
+| 1 | 1,112 |
+| 2 | 1,637 |
+| 3 | 2,049 |
+| 4 | 2,297 |
+| 5 | 2,419 |
+| 8 | 2,623 |
+| 16 | 2,671 |
+| 17 | 2,672 |
+
+A coordinator giving up after two reads would miss at least one cited text for 1,035 eligible annotations. This is an offline measurement of where known citations occur. A deployed worker has no gold citations to signal when it can stop. Multiple annotations for the same question share the same packet sequence; these counts describe annotations, not separate provider calls.
+
+Continue with `papers` from the pinned passage-packet replay. Scan unread rows in rank order for each packet, count the first delivery of each text, and take the latest first delivery among an annotation's citations.
+
+```python
+from collections import Counter
+import json, math, re
+
+rounds = Counter()
+unreachable = 0
+questions = 0
+for paper in papers.values():
+    rows = [(i,j,text) for i,sec in enumerate(paper["full_text"],1)
+            for j,text in enumerate(sec["paragraphs"],1) if text.strip()]
+    texts = [r[2] for r in rows]
+    words = [set(re.findall(r"[a-z0-9]+",t.lower())) for t in texts]
+    widths = [len((json.dumps(row,ensure_ascii=False,separators=(",",":"))+"\n").encode()) for row in rows]
+    df = Counter(w for group in words for w in group)
+    fits = {t for t,n in zip(texts,widths) if n <= 4096}
+    universe = set(texts)
+    for q in paper["qas"]:
+        questions += 1
+        query = sorted(set(re.findall(r"[a-z0-9]+",q["question"].lower())))
+        weight = {w:math.log((1+len(rows))/(1+df[w])) for w in query}
+        scores = [sum(weight[w] for w in query if w in group) for group in words]
+        pending = [i for i in sorted(range(len(rows)),key=lambda i:-scores[i]) if widths[i] <= 4096]
+        earliest = {}
+        page = 0
+        while pending:
+            page += 1
+            space = 4096
+            deferred = []
+            for i in pending:
+                if widths[i] <= space:
+                    space -= widths[i]
+                    earliest.setdefault(texts[i],page)
+                else:
+                    deferred.append(i)
+            pending = deferred
+        for ann in q["answers"]:
+            gold = {t for t in ann["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if not gold or not gold <= universe:
+                continue
+            if not gold <= fits:
+                unreachable += 1
+            else:
+                rounds[max(earliest[t] for t in gold)] += 1
+print(questions,unreachable,max(rounds),[(k,sum(n for j,n in rounds.items() if j<=k)) for k in (1,2,3,4,5,8,16)])
+
+assert questions == 1451 and not unreachable and sum(rounds.values()) == 2672 and max(rounds) == 17
+assert [sum(n for j,n in rounds.items() if j<=k) for k in (1,2,3,4,5,8,16)] == [
+    1112,1637,2049,2297,2419,2623,2671]
+```
