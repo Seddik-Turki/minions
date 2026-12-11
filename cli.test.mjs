@@ -694,6 +694,10 @@ test('installed host instructions match the skill on targeted search and the lea
     assert.match(claude, /instead of starting a native subagent, and whenever the user asks you to/);
     assert.match(claude, /`background: true` \(or `spawn` where listed\) and collect results with `wait_many`/);
     assert.match(await readFile(new URL('./skills/free-sidekick/SKILL.md', import.meta.url), 'utf8'), /try a targeted native search first/);
+    const planner=await readFile(new URL('./skills/free-sidekick/plan-chart-growth-review.py',import.meta.url),'utf8');
+    for(const host of ['.claude','.agents']) {
+      assert.equal(await readFile(path.join(workspace,host,'skills','free-sidekick','plan-chart-growth-review.py'),'utf8'),planner);
+    }
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
       assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);

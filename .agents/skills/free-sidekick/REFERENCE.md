@@ -128,3 +128,11 @@ Safe: Minions and Node versions, platform, host, route IDs, status and reason co
 5. Report the issue URL. Do not add labels or assignees, comment on other people's issues, or file again for the same problem in this session.
 
 If the repository returns 404 the reporter lacks access, which for an invited beta means accepting the repository invitation. Guide them to do that signed in, and keep the preview text for when it works. In a non-interactive run there is nobody to consent, so print the preview and stop.
+
+## Verifying growth in a chart
+
+Ask a vision worker for each series label and its starting and ending percentages. Keep the dates and units. A rise from 9% to 21% is 12 percentage points or about 133% relative growth. If the operator asks which series grew most and the two rankings differ, report both or clarify the metric.
+
+For whole-number percentages, save rows such as `[["A",9,21],["B",23,41]]` in the project. With Python 3, run `python PATH/plan-chart-growth-review.py rows.json`, using the directory of this installed guide for PATH (in a source checkout, use `skills/free-sidekick`). The default ranks percentage-point changes. Add `--relative` for relative growth or `--confirm-ties` to verify every co-leader. A confirmed zero starting value makes the all-series relative ranking undefined.
+
+The planner assumes each unverified percentage is accurate to within one point by default. Use `--error N` for another justified bound. If no bound is defensible, verify the source values directly. For a review result, check the requested cells against the chart or its table. Save exact readings as triples such as `[["A","start",9]]` and pass them with `--verified checks.json` to recompute the ranking.

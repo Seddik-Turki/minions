@@ -525,7 +525,7 @@ function installSkill(dir) {
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
   const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md']) {
+  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md','plan-chart-growth-review.py']) {
     const destination=path.join(folder,file);
     const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
     const nextHash=digest(next);
