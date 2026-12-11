@@ -103563,3 +103563,60 @@ assert [unique[w] for w in widths] == [2920, 6287, 6395, 6397]
 assert [chosen[w] for w in widths] == [2920, 3367, 108, 2]
 assert sizes == {"clock": 43582, "ids": 84042} and not ties
 ```
+
+## What do earthquake citation packets cost in tokens?
+
+A worker that already knows the assigned reporting network can remove its prefix from event IDs and the coordinator can put it back. All 6,397 IDs in this snapshot round-tripped that way. This gives a shorter comparison for the clock tickets and preserves the literal ID without a catalog lookup.
+
+| One reply per date and network | Total body tokens (414 replies) | Largest reply |
+|---|---:|---:|
+| Full event IDs | 43,034 | 543 |
+| Event IDs with the assigned network prefix removed | 36,642 | 463 |
+| Shortest unique clock prefixes | 20,386 | 325 |
+
+Clock tickets used 16,256 fewer body tokens than the shortened IDs, with lower counts in 411 assignments and ties in three. The tradeoff is what the coordinator must retain: shortened IDs require the assigned network, while the clock tickets require the date, network and matching source snapshot. Counts use js-tiktoken 1.0.21 with o200k_base, encoding each compact JSON array and its final LF as one reply. Assignment metadata, prompt overhead and model usage are outside this measurement.
+
+Continue the preceding Python replay with a scratch packet filename as the second argument after the CSV:
+
+```python
+packets = []
+for (date, net), records in groups.items():
+    counts = Counter(clock[:width] for clock, _ in records for width in widths)
+    ids = [event for _, event in records]
+    suffixes = [event[len(net):] if event.startswith(net) else [event] for event in ids]
+    assert [net + item if isinstance(item, str) else item[0] for item in suffixes] == ids
+    clocks = []
+    for clock, event in records:
+        prefix = next((clock[:w] for w in widths if counts[clock[:w]] == 1), None)
+        clocks.append(prefix if prefix is not None else [event])
+    packets.append([ids, suffixes, clocks])
+Path(sys.argv[2]).write_text(json.dumps(packets), encoding="utf8")
+```
+
+Run this CommonJS script with that scratch filename as its argument in an environment with js-tiktoken 1.0.21 installed:
+
+```js
+const fs = require("node:fs");
+const {getEncoding} = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const groups = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const totals = [0, 0, 0];
+const peaks = [0, 0, 0];
+const comparisons = [0, 0, 0];
+let literalFallbacks = 0;
+for (const packets of groups) {
+    literalFallbacks += packets[1].filter(Array.isArray).length;
+    const sizes = packets.map(body => enc.encode(JSON.stringify(body) + "\n").length);
+    sizes.forEach((size, i) => {
+        totals[i] += size;
+        peaks[i] = Math.max(peaks[i], size);
+    });
+    comparisons[Math.sign(sizes[1] - sizes[2]) + 1]++;
+}
+console.log({totals, peaks, comparisons, literalFallbacks});
+const assert = require("node:assert/strict");
+assert.deepEqual(totals, [43034, 36642, 20386]);
+assert.deepEqual(peaks, [543, 463, 325]);
+assert.deepEqual(comparisons, [0, 3, 411]);
+assert.equal(literalFallbacks, 0);
+```
