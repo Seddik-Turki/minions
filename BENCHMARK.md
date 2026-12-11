@@ -105207,3 +105207,79 @@ for name, rows in bodies.items():
 print("tail widths",min(widths),max(widths))
 assert tokens == {"scheduled upper bound":105555, "tail list":100477, "tail counts":145939, "two rounds":67749}
 ```
+
+## Can a cached airport p95 settle a citywide delay target during an outage?
+
+Withhold each airport's arrival-delay reply in turn on each of 365 dates. The target is a citywide nearest-rank p95 at or below 60 minutes, over flights with observed delays. Ranking the surviving airports alone gave the wrong pass/fail verdict in **89 of 1,095 outages**. Retaining the missing airport's observed count and one local p95 from the same snapshot settled 910 verdicts correctly. The other 185 remained open.
+
+| Evidence retained about the missing airport | Guaranteed pass | Guaranteed fail | Open | Exact citywide p95 |
+|---|---:|---:|---:|---:|
+| Observed count | 0 | 373 | 722 | 0 |
+| Observed count and local p95 | 462 | 448 | 185 | 54 |
+
+For a fixed target, each survivor can send just its qualifying count if the coordinator already has the observed totals. For the missing airport let m be its observed count and j its local p95 rank. If its p95 meets the target, between j and m of its readings qualify. If it exceeds the target, between zero and j-1 qualify. Add those bounds to the confirmed survivor count. A lower bound at or above the pooled required rank proves a pass. An upper bound below it proves a failure. A cached pass/fail bit for this particular target therefore gives the same verdicts as caching the local p95 value; the numerical value also supports other targets.
+
+To bound the actual p95, hold the missing shard's j-th observation at its cached value. Place every earlier observation arbitrarily low and every later one at the cached value for the lower extreme. For the upper extreme, place the first j at the cached value and the rest arbitrarily high. Both bounds allow ties. The replay uses infinities to represent unbounded values and checks every outage against the full snapshot. Pass the pinned flight CSV as its first argument.
+
+```python
+import csv, hashlib, sys
+from pathlib import Path
+from collections import Counter, defaultdict
+from math import inf
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+days = defaultdict(lambda: defaultdict(list))
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"]:
+            days[row["month"],row["day"]][row["origin"]].append(int(row["arr_delay"]))
+
+def rank(n):
+    return (95*n+99)//100
+
+stats = defaultdict(Counter)
+for day, airports in days.items():
+    pooled = sorted(v for rows in airports.values() for v in rows)
+    k = rank(len(pooled))
+    truth = pooled[k-1]
+    for absent, lost in airports.items():
+        live = [v for airport, rows in airports.items() if airport != absent for v in rows]
+        m = len(lost)
+        j = rank(m)
+        q = sorted(lost)[j-1]
+        for mode, lower, upper in [
+                ("count", [-inf]*m, [inf]*m),
+                ("count and local p95", [-inf]*(j-1)+[q]*(m-j+1), [q]*j+[inf]*(m-j))]:
+            low = sorted(live+lower)[k-1]
+            high = sorted(live+upper)[k-1]
+            assert low <= truth <= high
+            acc = stats[mode]
+            acc["exact"] += low == high
+            acc["upper unbounded"] += high == inf
+            acc["pass"] += high <= 60
+            acc["fail"] += low > 60
+            acc["open"] += low <= 60 < high
+            assert not (high <= 60 and truth > 60 or low > 60 and truth <= 60)
+        # At a fixed target the coordinator needs only one qualifying count from each live shard.
+        good = sum(v <= 60 for v in live)
+        low_good, high_good = (j,m) if q <= 60 else (0,j-1)
+        decision = "pass" if good+low_good >= k else "fail" if good+high_good < k else "open"
+        assert decision == ("pass" if high <= 60 else "fail" if low > 60 else "open")
+        stats["survivors alone"]["wrong verdict"] += (sorted(live)[rank(len(live))-1] <= 60) != (truth <= 60)
+print({name:dict(counts) for name,counts in stats.items()})
+assert [stats["count"][x] for x in ("pass","fail","open")] == [0,373,722]
+assert [stats["count and local p95"][x] for x in ("pass","fail","open","exact")] == [462,448,185,54]
+assert stats["survivors alone"]["wrong verdict"] == 89
+# Check the extremes on small rosters by trying every compatible missing shard.
+from itertools import combinations_with_replacement
+for m in (1,2,19,20,21):
+    j = rank(m)
+    for q in (59,60,61):
+        compatible = [a for a in combinations_with_replacement((59,60,61),m) if a[j-1] == q]
+        for live in ([59,61], [59]*18+[60,61], [61]*20):
+            k = rank(len(live)+m)
+            answers = [sorted(live+list(a))[k-1] for a in compatible]
+            assert min(answers) == sorted(live+[59]*(j-1)+[q]*(m-j+1))[k-1]
+            assert max(answers) == sorted(live+[q]*j+[61]*(m-j))[k-1]
+```
