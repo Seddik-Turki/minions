@@ -83684,3 +83684,46 @@ assert (len(set(target)), target.count(empty)) == (321, 195)
 if zlib.ZLIB_RUNTIME_VERSION == "1.3.2":
     assert list(map(sum, packed_costs)) == [9708, 7806, 5950, 5694, 6599, 9075, 9200]
 ```
+
+#### What can a review worker send when it already holds both manual releases?
+
+A worker with both pinned Python manual ZIPs can compare ordered main-content example blocks locally and return a review queue in one reply. Across 516 relative paths in the union, 3.12.1 added `library/cmdline.html`, changed the examples on 29 existing pages and removed no pages. Three ordered arrays of literal paths (added, changed, removed) cost 188 tokens. The coordinator can read that reply without a path dictionary.
+
+If both sides already know the same sorted union of paths, substituting zero-based positions costs 63 tokens. A two-bit status per path, packed into 129 bytes and Base64 encoded, costs 52 tokens. All three bodies decode to identical lists. The compact formats require the new path in the shared roster. An old-release roster alone cannot name it. These counts cover compact JSON plus a final LF with js-tiktoken 1.0.21 o200k_base. Archive acquisition, roster setup, instructions and tool framing are outside the measurement. Giving the worker both revisions changes what it can compute locally.
+
+Continue the inventory replay under “Can an unchanged heading outline hide a changed documentation example?” with `old`, `new` and `changed`.
+
+```python
+import base64
+import json
+import subprocess
+
+roster = sorted(old.keys() | new.keys())
+groups = [sorted(new.keys() - old.keys()), sorted(changed), sorted(old.keys() - new.keys())]
+positions = {p: i for i, p in enumerate(roster)}
+indices = [[positions[p] for p in group] for group in groups]
+def encode(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+# Two bits per path: 0 unchanged, 1 added, 2 changed, 3 removed, low bits first.
+flags = bytearray((len(roster) + 3) // 4)
+for code, group in enumerate(indices, 1):
+    for i in group:
+        flags[i // 4] |= code << (2 * (i % 4))
+bodies = [encode(groups), encode(indices), encode(base64.b64encode(flags).decode())]
+assert json.loads(bodies[0]) == groups
+assert [[roster[i] for i in group] for group in json.loads(bodies[1])] == groups
+decoded = base64.b64decode(json.loads(bodies[2]), validate=True)
+restored = [[], [], []]
+for i, path in enumerate(roster):
+    code = decoded[i // 4] >> (2 * (i % 4)) & 3
+    if code:
+        restored[code - 1].append(path)
+assert restored == groups
+js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(x=>enc.encode(x).length)))"""
+cost = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(bodies).encode()))
+print(len(roster), [len(g) for g in groups], groups[0], cost)
+assert groups[0] == ["library/cmdline.html"] and len(groups[1]) == 29 and groups[2] == []
+assert cost == [188, 63, 52]
+```
