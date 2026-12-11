@@ -71,13 +71,28 @@ def diagnose(report):
     return {"status": status, "repairs": repairs}
 
 
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"Repeated report field: {name}")
+        result[name] = value
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     args = parser.parse_args()
     try:
-        result = diagnose(json.loads(args.report.read_text(encoding="utf-8-sig")))
+        report = json.loads(args.report.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    except RecursionError:
+        parser.exit(1, "Report JSON is nested too deeply\n")
     except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    try:
+        result = diagnose(report)
+    except ValueError as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))
     return 0 if result["status"] in {"consistent", "unique"} else 3

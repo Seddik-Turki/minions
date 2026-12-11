@@ -9,16 +9,16 @@ from pathlib import Path
 
 
 class MonthlyTotalsTest(unittest.TestCase):
-    def call(self, report, expected_exit):
+    def call(self, report, expected_exit, *, raw=False):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.json"
-            path.write_text(json.dumps(report), encoding="utf8")
+            path.write_text(report if raw else json.dumps(report), encoding="utf8")
             command = Path(__file__).with_name("check-monthly-totals.py")
             result = subprocess.run([sys.executable, command, path], capture_output=True, text=True)
         self.assertEqual(result.returncode, expected_exit, result.stderr)
         if expected_exit == 1:
             self.assertEqual(result.stdout, "")
-            return
+            return result.stderr
         return json.loads(result.stdout)
 
     def test_corrects_each_report(self):
@@ -51,3 +51,10 @@ class MonthlyTotalsTest(unittest.TestCase):
         self.assertEqual(self.call(report, 3)["status"], "inconsistent")
         self.call(dict(report, check=True), 1)
         self.call(dict(report, weekly=[0]*360), 1)
+
+    def test_invalid_wire_format(self):
+        clean = json.dumps(dict(year=2013, weekly=[0]*359, monthly=[0]*12))
+        duplicate = r'{"y\u0065ar":0,' + clean[1:]
+        self.assertEqual(self.call(duplicate, 1, raw=True).strip(), "Repeated report field: year")
+        nested = "[" * 100000 + "]" * 100000
+        self.assertEqual(self.call(nested, 1, raw=True).strip(), "Report JSON is nested too deeply")
