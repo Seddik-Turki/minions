@@ -282,9 +282,9 @@ function zeroTier(entry) {
 }
 const zeroCost=cost=>zeroPrices(cost,true);
 function hasLoopbackApi(api) {
-  if (typeof api !== 'string') return false;
-  const url = URL.parse(api);
-  if (!url || !['http:', 'https:'].includes(url.protocol)) return false;
+  if (typeof api !== 'string' || !URL.canParse(api)) return false;
+  const url = new URL(api);
+  if (!['http:', 'https:'].includes(url.protocol)) return false;
   const host = url.hostname.replace(/\.$/, '');
   return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' ||
     (isIPv4(host) && host.startsWith('127.'));
