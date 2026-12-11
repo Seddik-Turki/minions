@@ -87877,3 +87877,62 @@ for name, (ma, mu, neither) in products.items():
     expected = (9466, 2903) if name == "trained" else (6039, 885)
     assert (round(10000*any_hit), round(10000*both_hit)) == expected
 ```
+
+#### How much of a two-review audit queue can the archive actually score?
+
+A coordinator deciding what to audit after two people agree can see their labels and worker IDs. It may have no third judgment yet. Build that queue first: keep the first review from each distinct, nonempty worker ID in archive order, and admit the question when the first two agree. This yields 1,290 questions. A third distinct reviewer is available for 541 (517 confirmations and 24 dissents). The other 749 would need a fresh judgment to score.
+
+To reproduce a worker queue, split papers into the five hash groups above, then take the two lowest seeded SHA-256 ranks in each group and first-pair label. Rank a paper/question ID pair without consulting later votes. Across seeds 0 through 99, every 20-question queue contained between 7 and 17 questions with no third judgment. Of 2,000 selected slots, 1,220 were unscored, 693 confirmed and 87 disputed. Questions may recur across seeds. Restricting the roster to questions with a third judgment before ranking replaces exactly the unscored selections in each queue. That produces an easier queue to evaluate, but it changes which questions get audited. A worker handling the original queue can route those items for fresh review and report the unscored count separately.
+
+```python
+import hashlib, json, os, tarfile
+from collections import Counter, defaultdict
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+groups = defaultdict(list)
+held = {}
+for pid, paper in papers.items():
+    fold = int.from_bytes(hashlib.sha256(pid.encode()).digest(), "big") % 5
+    for q in paper["qas"]:
+        seen, votes = set(), []
+        for a in q["answers"]:
+            worker = a["worker_id"]
+            if worker and worker not in seen:
+                seen.add(worker)
+                votes.append(a["answer"]["unanswerable"])
+        if len(votes) < 2 or votes[0] != votes[1]:
+            continue
+        key = (pid, q["question_id"])
+        assert key not in held
+        groups[fold,votes[0]].append(key)
+        held[key] = ("unscored" if len(votes) < 3 else
+                     "disputed" if votes[2] != votes[0] else "confirmed")
+
+def queue(seed, eligible):
+    chosen = []
+    for group, keys in sorted(groups.items()):
+        def rank(key):
+            payload = json.dumps([seed, *key], separators=(",", ":")).encode()
+            return hashlib.sha256(payload).digest(), key
+        chosen.extend(sorted((k for k in keys if eligible(k)), key=rank)[:2])
+    return chosen
+
+print("roster", Counter(held.values()))
+scores = Counter()
+replaced = Counter()
+for seed in range(100):
+    live = queue(seed, lambda k: True)
+    scored_only = queue(seed, lambda k: held[k] != "unscored")
+    assert len(set(live)) == len(set(scored_only)) == 20
+    outcomes = Counter(held[k] for k in live)
+    assert set(live)-set(scored_only) == {k for k in live if held[k] == "unscored"}
+    replaced[outcomes["unscored"]] += 1
+    scores.update(outcomes)
+print("100 queues", scores, "unscored per queue", dict(sorted(replaced.items())))
+assert Counter(held.values()) == {"confirmed":517, "disputed":24, "unscored":749}
+assert scores == {"confirmed":693, "disputed":87, "unscored":1220}
+assert (min(replaced), max(replaced)) == (7, 17)
+```
