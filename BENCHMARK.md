@@ -97537,3 +97537,85 @@ tie_costs.append((2 * len(items), len(result["checks"])))
 ```
 
 After the loop, `tuple(map(sum, zip(*tie_costs)))` gives `(54, 42)`. These counts charge each assignment separately.
+
+### Can one checked chart cell settle several year-pair assignments?
+
+A reviewer checking several year pairs on the same chart may see the same year and series as a start value in one job and an end value in another. Cache each exact rereading by table filename, table SHA-256, year and series. Before the next assignment, translate any cached values back to that job's start and end fields. This replay assumes every rereading agrees with its source and every unverified percentage is within one point. Reusing a cell across a table revision would need separate evidence.
+
+For all 84 comparisons above, independent minimum review plans asked for 177 cell readings. Deduplicating those plans after they were built left 75 distinct readings. Replanning each job with its verified cells available reduced this to 72 readings in filename and chronological year-pair order. In that order 55 jobs needed no new readings, including jobs that were already settled from the original bounds. Reversing the order took 71 readings with 53 jobs requiring none. The number of jobs needing no further input does not determine the total work.
+
+Across 100 seeded shuffles, the same planner used 70–74 readings (mean 71.62). These are measured review orders, not a proof of the minimum across the whole batch. Every job was replayed after its requested readings arrived to verify that its unique leader or exact tie was confirmed. The counts measure cells, with no assumption about how many can share a provider call.
+
+Run from the research package root with the same pinned human test JSON and table directory as above.
+
+```python
+import csv, hashlib, io, itertools, json, re, sys
+from pathlib import Path
+from runpy import run_path
+
+plan = run_path("bench/plan-chart-growth-review.py")["plan"]
+questions, directory = map(Path, sys.argv[1:])
+source = questions.read_bytes()
+assert hashlib.sha256(source).hexdigest() == "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"
+files = sorted({Path(r["imgname"]).with_suffix(".csv").name for r in json.loads(source)})
+manifest = hashlib.sha256()
+jobs = []
+for name in files:
+    data = (directory / name).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    manifest.update(f"{name}\t{digest}\n".encode())
+    head, *rows = [r for r in csv.reader(io.StringIO(data.decode("utf-8-sig"))) if r]
+    labels = head[1:]
+    if len(labels) < 2 or len(set(labels)) != len(labels) or not all(labels):
+        continue
+    years = {r[0]:r[1:] for r in rows if re.fullmatch(r"[0-9]{4}",r[0])}
+    if len(years) != len(rows):
+        continue
+    for a,b in itertools.combinations(sorted(years),2):
+        old,new = years[a],years[b]
+        if len(old) != len(labels) or len(new) != len(labels):
+            continue
+        if not all(re.fullmatch(r"(?:100|[1-9]?[0-9])%",v) for v in old+new):
+            continue
+        items = [[l,int(x[:-1]),int(y[:-1])] for l,x,y in zip(labels,old,new)]
+        jobs.append((name,digest,a,b,items))
+assert manifest.hexdigest() == "a0883ced671c8a369bfc2b3edd4655c5a13704e8aaea3a206832ba183dec1188"
+assert len(jobs) == 84
+
+def request(job, cache):
+    name,digest,a,b,items = job
+    keys = {(label,field):(name,digest,year,label) for label,_,_ in items
+            for field,year in [("start",a),("end",b)]}
+    verified = [[*cell,cache[key]] for cell,key in keys.items() if key in cache]
+    result = plan(items, verified=verified, confirm_ties=True)
+    values = {(label,field):v for label,x,y in items for field,v in [("start",x),("end",y)]}
+    gains = {label:y-x for label,x,y in items}
+    assert result["leaders"] == [k for k in gains if gains[k] == max(gains.values())]
+    return result, {keys[tuple(cell)]:values[tuple(cell)] for cell in result["checks"]}
+
+def replay(order):
+    cache = {}
+    reads = free_jobs = 0
+    for job in order:
+        _, extra = request(job,cache)
+        assert cache.keys().isdisjoint(extra)
+        reads += len(extra)
+        free_jobs += not extra
+        cache.update(extra)
+        assert request(job,cache)[0]["status"] == "confirmed"
+    return reads,free_jobs
+
+separate = [request(job,{})[1] for job in jobs]
+fixed = len(set().union(*(set(ticket) for ticket in separate)))
+print(len(jobs),sum(map(len,separate)),fixed,replay(jobs),replay(reversed(jobs)))
+from random import Random
+trials = []
+for seed in range(100):
+    ordered = jobs.copy()
+    Random(seed).shuffle(ordered)
+    trials.append(replay(ordered)[0])
+print(min(trials),max(trials),sum(trials))
+assert sum(map(len,separate)) == 177 and fixed == 75
+assert replay(jobs) == (72,55) and replay(reversed(jobs)) == (71,53)
+assert (min(trials),max(trials),sum(trials)) == (70,74,7162)
+```
