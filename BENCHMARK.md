@@ -93931,3 +93931,55 @@ for calls in (561, 562, 580, 600, 640, 680, 681, 682):
 assert survives(300,300,275) < Fraction(95,100) <= survives(300,300,276)
 assert survives(281,281,281) >= Fraction(95,100)
 ```
+
+#### How often do two audit providers need the same chart for different questions?
+
+Even the disjoint 682-review plan sends an expected **41.04 chart filenames to both providers**. Its 682 distinct question IDs sometimes point to different questions on the same chart. If each provider groups its assigned questions by chart, it needs 638.69 image attachments across the two providers on average. The host needs to retrieve only 597.65 distinct chart files on average if it caches each file once.
+
+| Question reviews | Shared question IDs | Distinct chart files | Attachments across providers | Charts needed by both | Attachments with two questions per packet |
+|---:|---:|---:|---:|---:|---:|
+| 562 | 281 | 266.23 | 532.46 | 266.23 | 533.13 |
+| 600 | 276 | 304.42 | 566.37 | 261.95 | 567.19 |
+| 682 | 0 | 597.65 | 638.69 | 41.04 | 639.88 |
+
+The last four columns are expectations over randomized assignments on the pinned 2,500-question roster. Each provider processes its own share using one chart per packet and no cross-request attachment reuse. With no question cap, it sends each required chart once. With a two-question cap it resends an image when a third question on the same chart lands on that provider. Group already-assigned rows by chart *within* each provider to achieve these packet counts while preserving the outage sampling design. The counts do not measure image bytes, tokens or latency.
+
+For a chart referenced by w questions, its question positions form a uniform w-subset of the roster relative to a random draw of d assignments. Sum the probability of each possible selected count j multiplied by the packets required for j questions. The union of the two provider samples is also uniform at its specified size. Inclusion-exclusion then gives the expected number of filenames needed by both providers.
+
+```python
+from collections import Counter
+from fractions import Fraction
+from hashlib import sha256
+from math import comb
+from urllib.request import urlopen
+import json
+
+base = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/")
+sizes = Counter()
+for split, pin in [("human", "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+                   ("augmented", "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1")]:
+    with urlopen(base + "test_" + split + ".json", timeout=30) as f:
+        raw = f.read()
+    assert sha256(raw).hexdigest() == pin
+    sizes.update(row["imgname"] for row in json.loads(raw))
+hist = Counter(sizes.values())
+n = sum(sizes.values())
+
+def images(draws, cap):
+    expected = Fraction(0)
+    for width, charts in hist.items():
+        for j in range(1, min(width, draws) + 1):
+            mass = Fraction(comb(draws, j) * comb(n-draws, width-j), comb(n, width))
+            expected += charts * ((j + cap - 1) // cap) * mass
+    return expected
+
+for a, b, shared in [(281,281,281), (300,300,276), (341,341,0)]:
+    union = images(a+b-shared, max(hist))
+    sends = images(a, max(hist)) + images(b, max(hist))
+    double = sends - union
+    limited = images(a, 2) + images(b, 2)
+    print(a+b, shared, *(round(float(v), 2) for v in (union, sends, double, limited)))
+assert (n, len(sizes)) == (2500, 1509)
+assert round(float(2*images(341, 5) - images(682, 5)), 2) == 41.04
+```
