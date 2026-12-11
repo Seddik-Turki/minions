@@ -331,11 +331,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
   const second=raw+'#L2';
   let downloads=0;
-  let citationAnswer;
+  let citationAnswer,blankLast=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
-      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\nuse --brief\r\noutside\r\n');
+      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\n'+(blankLast?'':'use --brief')+'\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
     const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
@@ -364,8 +364,38 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file,line:4,text:'use --brief'},
     {file:second,line:2,text:'revision 3'}
   ]);
+  blankLast=true;
+  citationAnswer=undefined;
+  const blank=await worker.delegate(args);
+  const [blankOverview,blankRead]=JSON.parse(blank.answer);
+  assert.equal(JSON.parse(blankOverview).lines,2);
+  assert.equal(blankRead,'3: class Example\n4: ');
+  citationAnswer='See '+base+'#L4 and '+base+'#L5.';
+  assert.deepEqual((await worker.delegate(args)).sourceLines,[{file,line:4,text:''}]);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
+});
+test('file reads, overview and citations agree on physical lines at EOF',async t=>{
+  const file='eof.txt';
+  let expected, replies;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:expected.length+1}]];
+    replies=messages.filter(m=>m.role==='tool').map(m=>m.content);
+    const message=replies.length ? {role:'assistant',content:`Inspect ${file}:${expected.length||1} and ${file}:${expected.length+1}.`}
+      : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const [text,lines] of [['',[]],['\n',['']],['a\n\n',['a','']],['a\r\nb\r\n',['a','b']],['a\rb',['a','b']],['a',['a']]]) {
+    expected=lines;
+    await writeFile(path.join(root,file),text);
+    const result=await delegate({task:'Inspect line numbers',files:[file],onlyRoute:'groq'});
+    assert.equal(result.status,'completed',JSON.stringify(result));
+    assert.equal(JSON.parse(replies[0]).lines,lines.length);
+    assert.equal(replies[1],lines.map((v,i)=>(i+1)+': '+v).join('\n'));
+    assert.equal(replies[2],'');
+    assert.deepEqual(result.sourceLines??[],lines.length?[{file,line:lines.length,text:lines.at(-1)}]:[]);
+  }
 });
 test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old receipts',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;

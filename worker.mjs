@@ -600,6 +600,11 @@ async function readPublicDocument(source,url,signal) {
   if(file.length!==readme.size) throw Error('GitHub returned an incomplete README');
   return {citation:readme.html_url,text:decoder.decode(file)};
 }
+function physicalLines(text) {
+  const lines=text.split(/\r\n|[\r\n]/);
+  if(lines.at(-1)==='') lines.pop();
+  return lines;
+}
 async function addPublicDocuments(input,docs,signal) {
   const downloads=new Map();
   for(const [source,{url,first,last}] of docs) {
@@ -613,10 +618,10 @@ async function addPublicDocuments(input,docs,signal) {
       input.items.set(citation,doc.text);
       continue;
     }
-    const lines=doc.text.split(/\r\n|[\r\n]/);
-    if(lines.at(-1)==='') lines.pop();
+    const lines=physicalLines(doc.text);
     if(last>lines.length) throw Error('Document line range exceeds source length');
-    input.items.set(citation,lines.slice(first-1,last).join('\n'));
+    // A selected blank final line needs its own terminator in the staged excerpt.
+    input.items.set(citation,lines.slice(first-1,last).join('\n')+(lines[last-1]===''?'\n':''));
     input.lineStarts.set(citation,first);
   }
 }
@@ -645,7 +650,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const excerpts=[];
   const records=new Map();
   function linesFor(file) {
-    if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
+    if(!records.has(file)) records.set(file,physicalLines(items.get(file)));
     return records.get(file);
   }
   const multipleLogs=files.length>1 && files.every(isLog);
@@ -689,7 +694,7 @@ async function tool(name,args,items,lineStarts) {
     for (const [file,content] of items) {
       if(args.file!==undefined && file!==args.file) continue;
       const first=lineStarts.get(file)??1;
-      const lines=content.split(/\r?\n/);
+      const lines=physicalLines(content);
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
@@ -706,7 +711,7 @@ async function tool(name,args,items,lineStarts) {
   const content=items.get(args.file);
   const first=lineStarts.get(args.file)??1;
   if (name === 'overview') {
-    const lines=content.split(/\r?\n/);
+    const lines=physicalLines(content);
     const stride=Math.max(1,Math.ceil(lines.length/18));
     const samples=[];
     for(let i=0;i<lines.length;i+=stride) samples.push((first+i)+': '+lines[i].slice(0,160));
@@ -725,7 +730,7 @@ async function tool(name,args,items,lineStarts) {
   if (name === 'read_file') {
     const start = args.line ?? first;
     if (!Number.isSafeInteger(start) || start < first) throw Error('Invalid starting line');
-    const lines=content.split(/\r?\n/);
+    const lines=physicalLines(content);
     if(args.column!==undefined) {
       const column=args.column;
       if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
@@ -1003,7 +1008,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(typeof before!=='string' || typeof after!=='string') throw Error('Include both before and after as strings');
           if(before===after) throw Error('The replacement equals the original. Provide the changed source line');
           if(before.length>4096 || after.length>4096 || /[\r\n\0]/.test(after)) throw Error('Supply a single replacement line up to 4096 characters without newline or null characters');
-          const original=items.get(file).split(/\r\n|\n|\r/)[line-1];
+          const original=physicalLines(items.get(file))[line-1];
           if(original===undefined) throw Error('Line number exceeds the source length');
           if(original!==before) {
             const hint=original.length<=4096?' Expected before: '+JSON.stringify(original):' Source line exceeds the edit length limit';
