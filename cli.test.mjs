@@ -281,6 +281,9 @@ test('a local session check verifies every route attempt and retains its local p
   assert.equal(check([{...attempt,platform:'groq'}]).status,3);
   assert.equal(check([{...attempt,platform:'groq',error:'no response'},attempt]).status,3);
   assert.equal(check([null,attempt]).status,3);
+  const unavailable=run(['verify',file],JSON.stringify({onlyRoute:'local',status:'unavailable',reasonCode:'route_disabled',attempts:[]}));
+  assert.equal(unavailable.status,3);
+  assert.match(JSON.parse(unavailable.stdout).nextCheck,/connect local/);
   assert.ok(existsSync(path.join(dir,file)));
   assert.equal(check([{...attempt,platform:'ollama',error:'unavailable'},attempt]).status,0);
   assert.ok(!existsSync(path.join(dir,file)));

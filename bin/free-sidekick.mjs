@@ -1005,7 +1005,12 @@ else switch (command) {
       last?.delegationId === result.delegationId && Number.isSafeInteger(last.requests) && last.requests > 0 && !last.error && typeof result.answer === 'string' && verifiedProbe(result,marker) &&
       Array.isArray(result.sourceLines) && result.sourceLines.some(row => row?.file === file && row.line === 2 && row.text === marker);
     if (!verified) {
-      console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck:routesMatch ? 'Check the serving attempt, worker read, and exact line 2 from this workspace.' : 'Repeat the delegation with onlyRoute set to local and check every attempt in the full receipt.'}));
+      let nextCheck = 'Check the serving attempt, worker read, and exact line 2 from this workspace.';
+      if (requireLocal && result?.onlyRoute === 'local' && result.status === 'unavailable' && result.reasonCode === 'route_disabled')
+        nextCheck = 'Start a supported local runtime, run free-sidekick connect local, then restart the Minions MCP server and retry this challenge.';
+      else if (!routesMatch)
+        nextCheck = 'Repeat the delegation with onlyRoute set to local and check every attempt in the full receipt.';
+      console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck}));
       process.exitCode = 3;
       break;
     }
