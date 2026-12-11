@@ -1,0 +1,87 @@
+"""Check monthly worker totals against trusted consecutive seven-day sums."""
+import argparse
+import calendar
+import json
+import sys
+from itertools import accumulate
+from pathlib import Path
+
+
+def counts(value, length, name):
+    if not isinstance(value, list) or len(value) != length:
+        raise ValueError(f"{name} requires {length} counts")
+    if any(type(n) is not int or n < 0 for n in value):
+        raise ValueError(f"{name} requires nonnegative integers")
+    return value
+
+
+def diagnose(report):
+    if not isinstance(report, dict) or set(report) - {"year", "weekly", "monthly", "check"}:
+        raise ValueError("Expected year, weekly, monthly and optionally check")
+    year = report.get("year")
+    if type(year) is not int or not 1 <= year <= 9999:
+        raise ValueError("Expected a calendar year between 1 and 9999")
+    bounds = [0, *accumulate(calendar.monthrange(year, m)[1] for m in range(1, 13))]
+    weekly = counts(report.get("weekly"), bounds[-1] - 6, "weekly")
+    totals = counts(report.get("monthly"), 12, "monthly").copy()
+    spans = list(zip(bounds, bounds[1:]))
+    labels = [f"{year:04}-{m:02}" for m in range(1, 13)]
+    if "check" in report:
+        totals.extend(counts([report["check"]], 1, "check"))
+        spans.append((1, 5) if calendar.isleap(year) else (2, 4))
+        labels.append("check")
+
+    offsets = [0] * bounds[-1]
+    for i in range(7, len(offsets)):
+        offsets[i] = offsets[i-7] + weekly[i-6] - weekly[i-7]
+    floors = [-min(offsets[r::7]) for r in range(7)]
+    edges = []
+    for (a, b), total in zip(spans, totals):
+        base = sum(offsets[a:b]) + (b//7 - a//7) * weekly[0]
+        edges.append((a % 7, b % 7, total - base))
+
+    repairs = []
+    for suspect, (start, end, observed) in enumerate(edges):
+        # The calendar graph stays connected after dropping any one report.
+        adjacent = [[] for _ in range(7)]
+        for i, (a, b, weight) in enumerate(edges):
+            if i != suspect:
+                adjacent[a].append((b, weight))
+                adjacent[b].append((a, -weight))
+        prefix = {0: 0}
+        todo = [0]
+        while todo:
+            a = todo.pop()
+            for b, weight in adjacent[a]:
+                if b not in prefix:
+                    prefix[b] = prefix[a] + weight
+                    todo.append(b)
+        if any(prefix[b] - prefix[a] != weight for i, (a, b, weight) in enumerate(edges)
+               if i != suspect):
+            continue
+        prefix[7] = weekly[0]
+        if any(prefix[r+1] - prefix[r] < floors[r] for r in range(7)):
+            continue
+        delta = prefix[end] - prefix[start] - observed
+        if delta == 0:
+            return {"status": "consistent", "repairs": []}
+        repairs.append({"report": labels[suspect], "observed": totals[suspect],
+                        "corrected": totals[suspect] + delta})
+    status = "inconsistent" if not repairs else "unique" if len(repairs) == 1 else "ambiguous"
+    return {"status": status, "repairs": repairs}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    try:
+        result = diagnose(json.loads(args.report.read_text(encoding="utf-8-sig")))
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(result, separators=(",", ":")))
+    return 0 if result["status"] in {"consistent", "unique"} else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -81,6 +81,7 @@
     "bench/plan-shared-file-reviews.py",
     "bench/plan-wheel-import-reviews.py",
     "bench/check-csv-joint-rate.py",
+    "bench/check-monthly-totals.py",
     "bench/replay-har-signed-zero.py",
     "bench/verify-csv-worker-prefix.py",
     "bench/check-csv-lookup.py",

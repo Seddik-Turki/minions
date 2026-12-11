@@ -1,0 +1,53 @@
+import calendar
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from itertools import accumulate
+from pathlib import Path
+
+
+class MonthlyTotalsTest(unittest.TestCase):
+    def call(self, report, expected_exit):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            path.write_text(json.dumps(report), encoding="utf8")
+            command = Path(__file__).with_name("check-monthly-totals.py")
+            result = subprocess.run([sys.executable, command, path], capture_output=True, text=True)
+        self.assertEqual(result.returncode, expected_exit, result.stderr)
+        if expected_exit == 1:
+            self.assertEqual(result.stdout, "")
+            return
+        return json.loads(result.stdout)
+
+    def test_corrects_each_report(self):
+        for year in (2000, 2100):
+            bounds = [0, *accumulate(calendar.monthrange(year, m)[1] for m in range(1, 13))]
+            days = [(i*i + 11*i) % 23 + 2 for i in range(bounds[-1])]
+            check = sum(days[1:5] if calendar.isleap(year) else days[2:4])
+            monthly = [sum(days[a:b]) for a, b in zip(bounds, bounds[1:])]
+            report = dict(year=year, weekly=[sum(days[i:i+7]) for i in range(len(days)-6)],
+                          monthly=monthly, check=check)
+            self.assertEqual(self.call(report, 0)["status"], "consistent")
+            for i in range(13):
+                altered = dict(report, monthly=monthly.copy())
+                if i == 12:
+                    altered["check"] -= 2
+                    label, value = "check", check
+                else:
+                    altered["monthly"][i] -= 2
+                    label, value = f"{year}-{i+1:02}", monthly[i]
+                self.assertEqual(self.call(altered, 0), {"status": "unique", "repairs": [
+                    {"report": label, "observed": value-2, "corrected": value}]})
+
+    def test_ambiguous_and_invalid(self):
+        monthly = [10 * calendar.monthrange(2013, m)[1] for m in range(1, 13)]
+        report = dict(year=2013, weekly=[70]*359, monthly=monthly)
+        monthly[4] += 1
+        self.assertEqual([r["report"] for r in self.call(report, 3)["repairs"]],
+                         ["2013-05", "2013-06"])
+        monthly[1] += 1
+        self.assertEqual(self.call(report, 3)["status"], "inconsistent")
+        self.call(dict(report, check=True), 1)
+        self.call(dict(report, weekly=[0]*360), 1)

@@ -101168,3 +101168,9 @@ for graph, years in patterns.items():
 
 assert patterns == {month_graph(2000): 97, month_graph(2001): 303}
 ```
+
+## How can a coordinator check a batch of monthly totals?
+
+Run `python bench/check-monthly-totals.py REPORT.json`. Supply a JSON object with `year`, `weekly` (every exact seven-day sum in start-date order, beginning January 1), and `monthly` (12 counts in calendar order). Optionally supply `check`, the total for January 3â€“4 in common years or January 2â€“5 in leap years. All counts are nonnegative integers for the same series.
+
+The checker tests whether at most one monthly or check reply needs correction. It reports `consistent` or `unique` with exit 0, and `ambiguous` or `inconsistent` with exit 3. Each possible repair names the report and gives its observed and corrected values. Invalid input exits 1. The command leaves the report file untouched. Its diagnosis assumes the rolling sums are trustworthy and the date assignments are correct.
