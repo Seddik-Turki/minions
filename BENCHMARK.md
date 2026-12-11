@@ -96141,6 +96141,53 @@ for chart, (year, adjacent, digest) in cases.items():
 assert first_hits == 2
 ```
 
+#### How many conflicting ChartQA questions have a unique year cell?
+
+Across all 74 split-local conflicts in the six annotation files, 33 questions mention exactly one four-digit year and have numeric reference labels under the syntax below. Eighteen lead to a single numeric cell when restricted to two-column tables with year keys. All 18 are training questions. In 17 cases the cell agrees numerically with a reference, and in eight it agrees with the first reference. This lookup supplies a candidate answer and its units for review. A question about a change or a comparison can still require more than a cell lookup.
+
+The exception shows why a worker needs a way to return a value outside the supplied choices. For the question about pet birds in Canada in 2007, the source table gives **2.65 million**. The references give 2.67 and 2.62, the values for 2011 and 2006, respectively. Both references would pass a 5% tolerance around the 2007 value. [Pinned source table](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/train/tables/two_col_101413.csv)
+
+Continue with the annotation imports, base URL and six file digests from the split audit above. Tables come from the same pinned dataset revision. The replay counts source-cell matches using exact decimal equality.
+
+```python
+import csv, re
+from decimal import Decimal
+from collections import Counter
+
+counts = Counter()
+for split, digests in pins.items():
+    labels = defaultdict(list)
+    for source, digest in zip(("human", "augmented"), digests):
+        raw = urlopen(base + f"{split}/{split}_{source}.json", timeout=30).read()
+        assert sha256(raw).hexdigest() == digest
+        for row in json.loads(raw):
+            labels[row["imgname"], row["query"]].append(row["label"])
+    for (image, question), answers in labels.items():
+        if len(set(answers)) < 2:
+            continue
+        counts["conflicts"] += 1
+        years = re.findall(r"\b(?:19|20)[0-9]{2}\b", question)
+        if len(years) != 1 or not all(re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", x) for x in answers):
+            continue
+        counts["screened"] += 1
+        filename = image.removesuffix(".png") + ".csv"
+        raw = urlopen(base + f"{split}/tables/{filename}", timeout=30).read()
+        header, *rows = csv.reader(raw.decode("utf-8-sig").splitlines())
+        if len(header) != 2 or not all(len(r) == 2 and re.fullmatch(r"(?:19|20)[0-9]{2}\*?", r[0]) for r in rows):
+            continue
+        matching = [value for key, value in rows if key.rstrip("*") == years[0]]
+        if len(matching) != 1 or not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", matching[0]):
+            continue
+        counts["unique_cell"] += 1
+        value = Decimal(matching[0])
+        counts["matches_a_label"] += any(Decimal(a) == value for a in answers)
+        counts["matches_first"] += Decimal(answers[0]) == value
+        print(split, image, years[0], header[1], matching[0], answers)
+print(counts)
+assert (counts["conflicts"], counts["screened"], counts["unique_cell"],
+        counts["matches_a_label"], counts["matches_first"]) == (74, 33, 18, 17, 8)
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
