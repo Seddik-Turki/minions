@@ -61,7 +61,7 @@ terraform show -json tfplan | free-sidekick terraform-changes
 
 The local report lists planned managed resource actions in their original order. Each index points into Terraform's `resource_changes` array. A replacement keeps its order (delete then create, or create then delete). A move can also have an update. For an unexpected deletion, confirm the Terraform root and workspace, then check the resource declaration and any `moved` blocks.
 
-The default output omits addresses and before/after values. Add `--addresses` for local inspection when you need the resource names and instance keys. Counts exclude data sources, drift observations and deferred changes. Check the plan status and deferred count before interpreting zero deletions. Older plans can omit status flags, which appear as `null`. [Terraform plan JSON reference](https://developer.hashicorp.com/terraform/internals/json-format)
+The default output omits addresses and before/after values. Add `--addresses` for local inspection when you need the resource names and instance keys. Counts exclude data sources, drift observations and deferred changes. Check the plan status, deferred changes, action invocations and unclassified count before interpreting zero deletions. An unrecognized action is reported by index with its action list withheld. Older plans can omit status flags, which appear as `null`. [Terraform plan JSON reference](https://developer.hashicorp.com/terraform/internals/json-format)
 
 ### Check a Compose variable without sharing its value
 

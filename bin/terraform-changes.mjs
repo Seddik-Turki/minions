@@ -3,7 +3,7 @@ const kinds = new Map([
   ['["no-op"]', 'unchanged'], ['["create"]', 'create'], ['["update"]', 'update'],
   ['["delete"]', 'delete'], ['["read"]', 'read'], ['["forget"]', 'forget'],
   ['["delete","create"]', 'replace'], ['["create","delete"]', 'replace'],
-  ['["create","forget"]', 'createAndForget']
+  ['["create","forget"]', 'createAndForget'], ['["forget","create"]', 'createAndForget']
 ]);
 
 // Reasons can change between Terraform releases. Only emit known static codes.
@@ -19,10 +19,10 @@ export function terraformChanges(plan, includeAddresses) {
       !isObject(plan.configuration)) throw Error('Expected a Terraform saved plan in JSON format version 1.x.');
   for (const field of ['complete', 'errored', 'applyable'])
     if (field in plan && typeof plan[field] !== 'boolean') throw Error('Malformed plan status.');
-  for (const field of ['resource_changes', 'deferred_changes'])
+  for (const field of ['resource_changes', 'deferred_changes', 'resource_drift', 'action_invocations', 'deferred_action_invocations'])
     if (field in plan && !Array.isArray(plan[field])) throw Error('Malformed plan change list.');
 
-  const counts = {create:0, update:0, delete:0, replace:0, forget:0, createAndForget:0, read:0, unchanged:0, moved:0};
+  const counts = {create:0, update:0, delete:0, replace:0, forget:0, createAndForget:0, read:0, unchanged:0, moved:0, imported:0, unclassified:0};
   const changes = [];
   for (const [index, row] of (plan.resource_changes ?? []).entries()) {
     const invalid = () => Error('Unsupported or malformed resource change at index ' + index + '.');
@@ -30,14 +30,19 @@ export function terraformChanges(plan, includeAddresses) {
     if (row.mode === 'data') continue;
     if (row.mode !== 'managed' || !isObject(row.change)) throw invalid();
     const actions = row.change.actions;
-    const kind = kinds.get(JSON.stringify(actions));
-    if (!kind) throw invalid();
+    if (!Array.isArray(actions) || !actions.length || !actions.every(a => typeof a === 'string' && a.length)) throw invalid();
+    const kind = kinds.get(JSON.stringify(actions)) ?? 'unclassified';
+    const imported = row.change.importing != null;
+    if (imported && !isObject(row.change.importing)) throw invalid();
     const moved = Object.hasOwn(row, 'previous_address');
     if (moved && (typeof row.previous_address !== 'string' || !row.previous_address)) throw invalid();
     counts[kind]++;
     if (moved) counts.moved++;
-    if (kind === 'unchanged' && !moved) continue;
-    const item = {index, actions, moved};
+    if (imported) counts.imported++;
+    if (kind === 'unchanged' && !moved && !imported) continue;
+    const item = {index, actions:kind === 'unclassified' ? null : actions, moved};
+    if (kind === 'unclassified') item.unclassified = true;
+    if (imported) item.imported = true;
     if (includeAddresses) {
       item.address = row.address;
       if (moved) item.previousAddress = row.previous_address;
@@ -46,5 +51,7 @@ export function terraformChanges(plan, includeAddresses) {
     changes.push(item);
   }
   return {complete:plan.complete ?? null, errored:plan.errored ?? null, applyable:plan.applyable ?? null,
-    deferredChanges:plan.deferred_changes?.length ?? 0, counts, changes};
+    deferredChanges:plan.deferred_changes?.length ?? 0, driftEntries:plan.resource_drift?.length ?? 0,
+    actionInvocations:plan.action_invocations?.length ?? 0, deferredActionInvocations:plan.deferred_action_invocations?.length ?? 0,
+    counts, changes};
 }
