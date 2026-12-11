@@ -103428,3 +103428,67 @@ python bench/check-csv-lookup.py tickets.csv flights.csv --index-queue --key car
 The command exits 0 when every ticket resolves to one source row and both evidence cells contain the same nonempty text. Exit 3 includes the lookup counts and an evidence breakdown for unique matches. On the 29 original tickets all values agreed. On the 756 date substitutions, 737 source delays differed and 19 source delays were blank. All 756 required review. Keep both files fixed during verification because the checker reads them in multiple passes.
 
 Add `--retry-ids ticket` when the queue carries a unique nonempty ticket ID. On a shuffled batch of the 29 original tickets and 756 wrong-date substitutions, the checker returned exactly the 756 affected IDs in queue order. Rechecking those tickets with their original dates returned an empty retry list and exit 0. The coordinator supplied the corrected dates in this replay. The checker identifies which tickets need attention.
+
+## Can the coordinator recover a flight date after a worker mistypes it?
+
+If the carrier, month, flight number and departure delay were retained correctly, searching the pinned coordinator CSV without the disputed day recovers the original source row for all 29 departure-clock exceptions. The coordinator can read the date from that row. On ordinary tickets the result can be ambiguous. For example, AA 1141 departed two minutes late on both January 1 and January 21, with the same scheduled time of 05:40.
+
+| Evidence retained in addition to carrier, month and flight number | Source rows identified uniquely | Rows matching multiple dates | Rows with missing evidence |
+|---|---:|---:|---:|
+| Departure delay | 163,031 | 165,490 | 8,255 |
+| Departure delay and scheduled departure time | 185,322 | 143,199 | 8,255 |
+| Departure delay and aircraft tail number | 320,332 | 8,189 | 8,255 |
+
+Each row in the 336,776-record snapshot took a turn as the ticket, with its day withheld. Even tail number and delay can repeat together: aircraft N516JB operated B6 507 five minutes early on both January 1 and January 16. A coordinator can export unique repairs with the packaged lookup command below. It returns pairs of ticket and source row IDs in queue order. Keep unresolved tickets for review. A unique match supports repair under the single-field error assumption; a second mistyped field could point to another record.
+
+```sh
+python bench/check-csv-lookup.py tickets.csv flights.csv --index-queue --key carrier --key month --key flight --key dep_delay --one-match-pairs ticket rownames
+```
+
+Replay with the pinned CSV as the first argument.
+
+```python
+from collections import defaultdict, Counter
+import csv, hashlib, sys
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+
+def minute(raw):
+    hour, mins = divmod(int(raw), 100)
+    return 60 * hour + mins
+
+with source.open(encoding="utf8", newline="") as stream:
+    records = list(csv.DictReader(stream))
+for extra in ((), ("sched_dep_time",), ("tailnum",)):
+    index = defaultdict(list)
+    def lookup_key(row):
+        return tuple(row[field] for field in ("carrier", "month", "flight", "dep_delay") + extra)
+    for row in records:
+        key = lookup_key(row)
+        if all(key):
+            index[key].append((row["day"], row["rownames"]))
+    totals = Counter()
+    examples = []
+    for row in records:
+        hits = index.get(lookup_key(row), [])
+        days = {d for d, _ in hits}
+        outcome = ("missing" if not hits else "unique row" if len(hits) == 1
+                   else "unique day only" if len(days) == 1 else "multiple days")
+        totals["all", outcome] += 1
+        if len(hits) == 1:
+            assert hits[0] == (row["day"], row["rownames"])
+        if row["dep_delay"]:
+            delta = minute(row["dep_time"]) - minute(row["sched_dep_time"])
+            if (delta + 720) % 1440 - 720 != int(row["dep_delay"]):
+                totals["exception", outcome] += 1
+        if not examples and len(days) > 1:
+            examples.append((lookup_key(row), sorted(hits, key=lambda x:int(x[0]))[:3]))
+    print(extra, sorted(totals.items()), examples)
+    expected = {(): (163031, 165490), ("sched_dep_time",): (185322, 143199),
+                ("tailnum",): (320332, 8189)}
+    unique, ambiguous = expected[extra]
+    assert totals == Counter({("all","missing"):8255, ("all","unique row"):unique,
+                              ("all","multiple days"):ambiguous, ("exception","unique row"):29})
+```
