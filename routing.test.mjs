@@ -1470,6 +1470,29 @@ test('a turn deadline cancels the same worker across waits and request replays',
   assert.equal(starts,1);
 });
 
+test('deadline progress follows one monotonic clock across polls and retries of the request',async t=>{
+  let now=500,finish;
+  t.mock.method(performance,'now',()=>now);
+  const jobs=createJobs(async()=>new Promise(resolve=>{finish=resolve;}));
+  const args={task:'inspect',requestKey:'progress',deadlineMs:2000};
+  const first=jobs.spawn(args);
+  assert.equal(first.remainingMs,2000);
+  now+=600;
+  assert.equal((await jobs.delegate({...args,timeoutMs:0})).remainingMs,1400);
+  assert.equal((await jobs.wait_many({delegationIds:[first.delegationId],timeoutMs:0}))[0].remainingMs,1400);
+  assert.equal(jobs.session_usage().activeWorkers[0].deadlineMs,2000);
+  now+=1600;
+  assert.equal(jobs.session_usage().activeWorkers[0].remainingMs,0);
+  finish({status:'completed',answer:'ok'});
+  assert.equal(Object.hasOwn(await jobs.wait(first),'remainingMs'),false);
+  const next=jobs.spawn({task:'no deadline'});
+  assert.equal(Object.hasOwn(next,'remainingMs'),false);
+  assert.equal(Object.hasOwn(jobs.session_usage().activeWorkers[0],'deadlineMs'),false);
+  await Promise.resolve();
+  finish({status:'completed',answer:'ok'});
+  await jobs.wait(next);
+});
+
 test('parallel jobs share load and an overlapping success preserves a provider cooldown', async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'sidekick-parallel-'));
   const previousMemory=process.env.SIDEKICK_MEMORY;

@@ -27,8 +27,12 @@ export function createJobs(run=delegate) {
     if(!job) throw Error('Unknown or expired sidekick ID');
     return job;
   }
+  function deadlineProgress(job) {
+    if(job.deadlineEnd===undefined) return {};
+    return {deadlineMs:job.args.deadlineMs,remainingMs:Math.max(0,Math.ceil(job.deadlineEnd-performance.now()))};
+  }
   function view(job) {
-    return job.result || {delegationId:job.id,turn:job.turn,status:'running',name:job.name,activeRoute:job.activeRoute,attempts:job.attempts};
+    return job.result || {delegationId:job.id,turn:job.turn,status:'running',name:job.name,activeRoute:job.activeRoute,...deadlineProgress(job),attempts:job.attempts};
   }
   // After a switch, compact results name the last few earlier attempts by route, model and a
   // machine reason code only (never error text, prompts, tokens or file content).
@@ -100,6 +104,7 @@ export function createJobs(run=delegate) {
     if(previous && (proposeEdit || args.proposeEdit)) assignment.proposeEdit=proposeEdit;
     if(previous && !proposeEdit) delete assignment.editFile;
     const deadlineError = args.deadlineMs === undefined ? null : Error('Worker reached its '+args.deadlineMs+' ms deadline');
+    if(deadlineError) job.deadlineEnd=performance.now()+args.deadlineMs;
     const deadlineTimer = deadlineError && setTimeout(()=>job.controller.abort(deadlineError),args.deadlineMs);
     job.done=Promise.resolve().then(()=>run(assignment,{
       delegationId:job.id,turn:job.turn,context,previousModel:reuseModel?previous?.result.served:undefined,signal:job.controller.signal,onUsage,onRateLimits,
@@ -143,7 +148,7 @@ export function createJobs(run=delegate) {
       const total={responses:0,inputTokens:0,outputTokens:0,incompleteResponses:0};
       for(const row of models) for(const field of Object.keys(total)) total[field]+=row[field];
       const activeWorkers=[...jobs.values()].filter(job=>!job.result).map(job=>({
-        delegationId:job.id,turn:job.turn,name:job.name,activeRoute:job.activeRoute
+        delegationId:job.id,turn:job.turn,name:job.name,activeRoute:job.activeRoute,...deadlineProgress(job)
       }));
       return {scope:'current_mcp_process',total,models,activeWorkers,rateLimits:Array.from(rateLimits.values())};
     },
