@@ -90626,3 +90626,56 @@ for mib in (1, 2, 4):
         1: (18515390, 10, 4, 12), 2: (36140302, 13, 4, 9), 4: (66529429, 18, 7, 1),
     }[mib]
 ```
+
+#### Does the resend traffic avoided by a backup cover the traffic needed to refresh it?
+
+At a 2 MiB cap, the history policy transferred 19,946,337 bytes to maintain the backup over 26 pip upgrades. It carried another 34,578,804 bytes forward in place. Even with one two-worker outage on every upgrade, the expected source traffic avoided was only 7,744,350 bytes (rounded), assuming all 28 worker pairs were equally likely. Refreshing backups solely to reduce traffic would lose bytes in this scenario.
+
+| Cap per release | Selection | Bytes sent to refresh | Selected bytes already in place | Uniform outage exercises per release to break even |
+| --- | --- | ---: | ---: | ---: |
+| 1 MiB | Size | 9,933,771 | 17,329,044 | 2.504 |
+| 1 MiB | History | 9,711,628 | 17,550,970 | 2.448 |
+| 2 MiB | Size | 21,991,500 | 32,534,288 | 3.009 |
+| 2 MiB | History | 19,946,337 | 34,578,804 | 2.576 |
+| 4 MiB | Size | 47,651,657 | 60,752,665 | 3.481 |
+| 4 MiB | History | 43,830,034 | 64,573,776 | 3.074 |
+
+Start with empty backups and keep the same eight workers and path-based backup destinations throughout. A surviving worker keeps a selected path-and-digest pair for free. The sender pays the uncompressed body length whenever a copy first enters or re-enters the selection. A useful copy avoids a resend in six of the 28 two-worker outages (primary down, backup live). Thus one uniform outage per upgrade avoids six twenty-eighths of the summed useful bytes. The last column divides refresh traffic by that expectation, assuming independent recovery exercises from the same release snapshot. This model excludes metadata, restore-time caching, and the value of being able to continue while the source is unavailable.
+
+Continue from the pinned wheel inventories above.
+
+```python
+for mib in (1, 2, 4):
+    for policy in ("size", "history"):
+        cached = {}
+        age = {}
+        writes = unchanged = useful = 0
+        for old, target in zip(inventories, inventories[1:]):
+            age = {k: age.get(k, 0) + 1 for k in old}
+            selected = {}
+            left = mib * 2**20
+            for k in sorted(old, key=lambda k: (
+                    -age[k] if policy == "history" else 0, -old[k][2], k)):
+                size = old[k][2]
+                if size <= left:
+                    selected[k] = size
+                    left -= size
+            retained = cached.keys() & selected.keys()
+            added = selected.keys() - cached.keys()
+            dropped = cached.keys() - selected.keys()
+            assert sum(selected.values()) == (sum(cached.values())
+                - sum(cached[k] for k in dropped) + sum(selected[k] for k in added))
+            writes += sum(selected[k] for k in added)
+            unchanged += sum(selected[k] for k in retained)
+            useful += sum(selected[k] for k in selected.keys() & target.keys())
+            cached = selected
+        print(mib, policy, writes, unchanged, useful, round(28 * writes / (6 * useful), 3))
+        assert (writes, unchanged, useful) == {
+            (1, "size"): (9933771, 17329044, 18516488),
+            (1, "history"): (9711628, 17550970, 18515390),
+            (2, "size"): (21991500, 32534288, 34101749),
+            (2, "history"): (19946337, 34578804, 36140302),
+            (4, "size"): (47651657, 60752665, 63882446),
+            (4, "history"): (43830034, 64573776, 66529429),
+        }[mib, policy]
+```
