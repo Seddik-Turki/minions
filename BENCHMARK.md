@@ -92920,3 +92920,63 @@ for cities in [("Africa/Abidjan","America/Santiago"), ("Africa/Cairo","America/D
     feasible = [(max(a,c),min(b,d)-60) for (a,b),(c,d) in zip(left,right)]
     print(cities, feasible[14], feasible[195], max(a for a,b in feasible), min(b for a,b in feasible))
 ```
+
+#### How often must the coordinator move a recurring handoff?
+
+Among the 27,469 zone pairs with a one-hour overlap on every date, choosing the earliest feasible start each morning changes the scheduled UTC time 21,588 times across the year. Planning the year together reduces that to 994 changes. Each of the 497 seasonal pairs requires exactly two changes. All other pairs can keep a single UTC time. This comparison assumes the full year's availability is known in advance and counts changes between successive nominal dates, excluding the initial assignment.
+
+| Fewest changes | Changes using each day's earliest start | Zone pairs |
+| ---: | ---: | ---: |
+| 0 | 0 | 16,694 |
+| 0 | 2 | 10,259 |
+| 0 | 4 | 19 |
+| 2 | 2 | 497 |
+
+To build a schedule, intersect the feasible start intervals from successive dates until another date would empty the intersection. Record one start for that run and begin again at the first incompatible date. Extending the first run as far as possible is optimal for the number of runs: any shorter first run in another schedule can be extended to that point and the covered dates removed from its remaining runs. Repeat on the suffix. The replay also checks the 497 nonconstant schedules against a dynamic program and verifies each assigned start on every date. It optimizes schedule changes with no preference for earlier meetings.
+
+Continue the preceding pinned-wheel replay with its `groups` of identical annual availability profiles.
+
+```python
+def fixed_runs(windows):
+    start = 0
+    lower, upper = windows[0]
+    runs = []
+    for day, (a, b) in enumerate(windows[1:], 1):
+        if max(lower, a) > min(upper, b):
+            runs.append((start, day, lower))
+            start, lower, upper = day, a, b
+        else:
+            lower, upper = max(lower, a), min(upper, b)
+    return runs + [(start, len(windows), lower)]
+
+def minimum_changes(windows):
+    # Any feasible run can choose the largest daily lower bound within it.
+    starts = sorted({a for a, _ in windows})
+    costs = {t: 0 for t in starts if windows[0][0] <= t <= windows[0][1]}
+    for a, b in windows[1:]:
+        switch = 1 + min(costs.values())
+        costs = {t: min(costs.get(t, switch), switch) for t in starts if a <= t <= b}
+    return min(costs.values())
+
+distribution = Counter()
+early_changes = 0
+for i,(left,names) in enumerate(groups):
+    for j in range(i,len(groups)):
+        right, others = groups[j]
+        weight = len(names)*len(others) if i != j else len(names)*(len(names)-1)//2
+        windows = [(max(a,c),min(b,d)-60) for (a,b),(c,d) in zip(left,right)]
+        if not weight or any(a>b for a,b in windows):
+            continue
+        runs = fixed_runs(windows)
+        assert [day for lo,hi,t in runs for day in range(lo,hi)] == list(range(365))
+        assert all(a<=t<=b for lo,hi,t in runs for a,b in windows[lo:hi])
+        changes = len(runs)-1
+        if changes:
+            assert changes == minimum_changes(windows)
+        early = sum(a!=c for (a,b),(c,d) in zip(windows,windows[1:]))
+        distribution[changes,early] += weight
+        early_changes += weight*early
+assert distribution == {(0,0):16694, (0,2):10259, (0,4):19, (2,2):497}
+assert early_changes == 21588
+print(sorted(distribution.items()))
+```
