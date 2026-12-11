@@ -105041,3 +105041,93 @@ for policy, bodies in traffic.items():
 assert solo_days == 321
 assert list(tokens.values()) == [16072,17798,10488,10418]
 ```
+
+## How much of an airport's delay histogram does a citywide p95 need?
+
+Among 327,346 flights with recorded arrival delays, the daily citywide nearest-rank p95 differed from **every airport's local p95 on 304 of 365 dates**. Replacing every observation at an airport with that airport's p95, then taking the pooled p95 of those replacements, gave a wrong answer on 363 dates. On January 1 the three local p95s were 116, 67 and 73 minutes. The replacement calculation returned 116 minutes. Sorting the individual delays gave 78.
+
+The smallest and largest local p95 do bound the pooled answer. Below the smallest local p95, every nonempty airport has strictly less than 95% of its readings. At or below the largest, each has at least 95%. Workers can therefore return their observed counts and local p95s first. If the endpoints agree the coordinator is done. Otherwise it asks for each airport's count strictly below the lower endpoint and a value-frequency histogram inside the inclusive interval. Subtract the pooled below-count from the desired rank before selecting from the merged interval.
+
+| Exact protocol | First replies (bytes) | Range requests (bytes) | Range replies (bytes) | Total bytes |
+|---|---:|---:|---:|---:|
+| Full airport histograms | 790,739 | 0 | 0 | 790,739 |
+| Local p95s then bounded histograms | 10,091 | 9,243 | 101,439 | 120,773 |
+
+Both protocols reproduced the full-scan value on all 365 dates. The two-round version used 84.7% fewer serialized body bytes on this CSV. This assumes disjoint airport shards of the same dated snapshot, assignment identities already known, and integer minutes. The replay charges compact JSON and one LF per transmitted body, excluding initial assignment text, transport and inference. Blank delays are excluded throughout.
+
+Pass the pinned nycflights13 CSV as the replay's first argument.
+
+```python
+import csv, hashlib, json, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+days = defaultdict(lambda: defaultdict(list))
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"]:
+            days[int(row["month"]),int(row["day"])][row["origin"]].append(int(row["arr_delay"]))
+
+def rank(n):
+    return (95*n + 99)//100
+
+def wire(body, name):
+    text = json.dumps(body, separators=(",",":")) + "\n"
+    totals[name] += len(text.encode())
+    return json.loads(text)
+
+totals = Counter()
+example = None
+for day, airports in sorted(days.items()):
+    pooled = sorted(x for values in airports.values() for x in values)
+    truth = pooled[rank(len(pooled))-1]
+    totals["observations"] += len(pooled)
+    summaries = []
+    histograms = []
+    for values in airports.values():
+        ordered = sorted(values)
+        summaries.append(wire([len(values),ordered[rank(len(values))-1]], "first bytes"))
+        histograms.append(Counter(values))
+    # Independent one-round baseline.
+    full = Counter()
+    for hist in histograms:
+        full.update(dict(wire(sorted(hist.items()), "full bytes")))
+    target = rank(sum(n for n,_ in summaries))
+    def select(hist, k):
+        for value, count in sorted(hist.items()):
+            k -= count
+            if k <= 0:
+                return value
+        raise AssertionError("Insufficient counts")
+    assert select(full, target) == truth
+    proxy = Counter()
+    for n,q in summaries:
+        proxy[q] += n
+    guess = select(proxy, target)
+    if guess != truth:
+        totals["wrong weighted percentile"] += 1
+        if example is None:
+            example = day, summaries, guess, truth
+    totals["absent from local percentiles"] += truth not in proxy
+    lo, hi = min(proxy), max(proxy)
+    assert lo <= truth <= hi
+    if lo == hi:
+        answer = lo
+    else:
+        below, merged = 0, Counter()
+        for hist in histograms:
+            lower, upper = wire([lo,hi], "request bytes")
+            count, pairs = wire([sum(n for v,n in hist.items() if v < lower),
+                                 sorted((v,n) for v,n in hist.items() if lower <= v <= upper)], "reply bytes")
+            below += count
+            merged.update(dict(pairs))
+        answer = select(merged, target-below)
+    assert answer == truth
+print(len(days), totals, example)
+assert len(days) == 365 and totals["observations"] == 327346
+assert totals["absent from local percentiles"] == 304 and totals["wrong weighted percentile"] == 363
+assert totals["first bytes"] + totals["request bytes"] + totals["reply bytes"] == 120773
+assert totals["full bytes"] == 790739
+```

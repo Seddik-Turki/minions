@@ -1509,6 +1509,10 @@ For two groups, the difference between those rates is linear in `p`. For a full 
 
 For example, three groups each have 100 eligible records. Their (known events, missing) counts are A (20, 40), B (30, 10) and C (5, 70). With the lowest rate ranked first, A ranks second at both `p = 0` and `p = 1`. At `p = 0.4` the expected rates are A 36%, B 34% and C 33%, so A ranks third. [Flight-data replay](sidekick://benchmarks/topics/which-delay-rankings-survive-missing-outcomes)
 
+## Recovering an exact pooled percentile from workers
+
+For an exact pooled nearest-rank percentile across disjoint shards, a second round can reduce the histogram size. Request the observed count and local percentile from each nonempty shard. If all values agree, return that value. Otherwise request the count strictly below the smallest local percentile and value frequencies from the smallest through the largest local percentile, inclusive. Subtract the pooled below-count from the requested rank and select that adjusted rank in the merged frequencies. Keep all replies on the same snapshot and use the same rule for missing values.
+
 ## Reviewing percentile targets with missing measurements
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts. If the target must hold on a fraction of days, decide each measured day first and count passing days. Report days with no measurements separately. For an all-scheduled-days target, bound each day using its missing measurements before counting the minimum and maximum possible passing days. Calculate displayed ratios locally from the cited counts, even when the worker classified the threshold correctly.
