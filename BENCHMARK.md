@@ -103492,3 +103492,74 @@ for extra in ((), ("sched_dep_time",), ("tailnum",)):
     assert totals == Counter({("all","missing"):8255, ("all","unique row"):unique,
                               ("all","multiple days"):ambiguous, ("exception","unique row"):29})
 ```
+
+## How much timestamp precision identifies an earthquake within a worker assignment?
+
+An analyst reviewing a seismic catalog may already assign tickets by UTC event date and reporting network. With the same frozen catalog on both sides, a worker can cite the shortest clock prefix that resolves to exactly one event inside that assignment. On the pinned 6,397-event USGS snapshot, 414 assignment replies used **43,582 bytes** with variable clock precision or **84,042 bytes** with literal event IDs. Both reconstructed the ordered event IDs exactly. The byte counts cover compact JSON reply bodies with one LF each and exclude the assignment, catalog and any model traffic.
+
+| Finest clock unit sent | Events unique at this precision | Tickets using this as their shortest unique precision |
+|---|---:|---:|
+| Hour | 2,920 | 2,920 |
+| Minute | 6,287 | 3,367 |
+| Second | 6,395 | 108 |
+| Millisecond | 6,397 | 2 |
+
+On April 23, 2024, two events in network `us` occurred at 01:45:45 UTC. The .152 and .763 fractions resolve to `us6000mv83` and `us6000mt3y` respectively. An exact-second lookup must preserve that ambiguity. Prefixes are snapshot-local: keep the event ID when a citation needs to travel outside its assignment or survive a catalog revision. This replay measures serialized bytes only.
+
+Pass the pinned USGS CSV as the first argument. The list form carries an event ID if even the full clock collides.
+
+```python
+import csv, hashlib, json, re, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+groups = defaultdict(list)
+with path.open(encoding="utf8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", row["time"])
+        date, clock = row["time"][:-1].split("T")
+        groups[date, row["net"]].append((clock, row["id"]))
+
+widths = (2, 5, 8, 12)
+unique = Counter()
+chosen = Counter()
+sizes = Counter()
+ties = []
+for group, records in groups.items():
+    buckets = defaultdict(list)
+    for clock, event in records:
+        for width in widths:
+            buckets[clock[:width]].append(event)
+    tickets = []
+    for clock, event in records:
+        matches = [w for w in widths if len(buckets[clock[:w]]) == 1]
+        unique.update(matches)
+        if matches:
+            width = min(matches)
+            chosen[width] += 1
+            ticket = clock[:width]
+            assert buckets[ticket] == [event]
+        else:
+            ties.append((group, clock, event))
+            ticket = [event]
+        tickets.append(ticket)
+    by_id = {event: event for _, event in records}
+    assert len(by_id) == len(records)
+    decoded = []
+    for ticket in json.loads(json.dumps(tickets)):
+        if isinstance(ticket, list):
+            decoded.append(by_id[ticket[0]])
+        else:
+            match, = buckets[ticket]
+            decoded.append(match)
+    assert decoded == [event for _, event in records]
+    for label, packet in (("clock", tickets), ("ids", [e for _, e in records])):
+        sizes[label] += len((json.dumps(packet, separators=(",", ":")) + "\n").encode())
+print(len(groups), sum(map(len, groups.values())), unique, chosen, sizes, ties[:4], len(ties))
+assert len(groups) == 414 and sum(map(len, groups.values())) == 6397
+assert [unique[w] for w in widths] == [2920, 6287, 6395, 6397]
+assert [chosen[w] for w in widths] == [2920, 3367, 108, 2]
+assert sizes == {"clock": 43582, "ids": 84042} and not ties
+```
