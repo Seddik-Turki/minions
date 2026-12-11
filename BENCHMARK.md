@@ -91571,3 +91571,48 @@ for label, accepted in (("none", []), ("even", old[::2]), ("odd", old[1::2]), ("
 ```
 
 For the exact optimum at a fixed allowance, add `--exact-image-budget` to `--pending-after completed.json --retry-image-budget N`. This mode selects a set of packets maximizing complete questions and breaks score ties in favor of fewer attachments. It returns the selected packets in dispatch order. Recompute for a smaller budget instead of truncating this queue: the optimum for a smaller allowance may select different packets. The search groups pending packets connected by shared questions and enumerates subsets within each group. A paper with many independent questions can therefore remain tractable. A single large connected group can still be expensive. On the four histories above, all 730 selected sets stayed within budget and achieved the exact maximum.
+
+#### How many chart attachments can ChartQA workers share across test splits?
+
+Across the human and augmented ChartQA test files, one attachment per question would send 2,500 chart images. Grouping questions by chart takes 1,509 attachments, a reduction of 991 (39.6%). Grouping within each split takes 625 + 987 = 1,612 attachments. Sending questions from both splits together saves the additional 103 because those charts appear in both files. Keep each question's split and row number so its answer can still be scored in the original split.
+
+With at most two questions per worker request, split each chart's question list into pairs and a final singleton if needed. That takes 1,651 attachments. A three-question cap takes 1,536. These counts assume one chart per request, one attachment per request, and no reuse between requests. They measure dispatch volume. Answer quality, image-token charges and latency require worker trials.
+
+Run from the repository root with network access to the pinned ChartQA test files.
+
+```python
+import hashlib, json, runpy
+from collections import Counter, defaultdict
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test")
+plan = runpy.run_path("bench/plan-shared-images.py")["plan"]
+rows, labels = [], {}
+charts = defaultdict(set)
+for split in ("human", "augmented"):
+    with urlopen(f"{root}/test_{split}.json", timeout=60) as response:
+        raw = response.read()
+    expected = {"human": "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7",
+                "augmented": "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1"}
+    assert hashlib.sha256(raw).hexdigest() == expected[split]
+    for i, row in enumerate(json.loads(raw)):
+        chart, question = row["imgname"], f"{split}/{i}"
+        rows.append(["test", question, [chart]])
+        charts[split].add(chart)
+        labels[question] = chart
+packets = plan(rows, 1)
+decoded = {}
+for packet in packets:
+    chart, = packet["images"]
+    for question, slots in packet["questions"]:
+        assert slots == [0] and question not in decoded
+        decoded[question] = chart
+assert decoded == labels
+sizes = Counter(len(p["questions"]) for p in packets)
+print(len(rows), len(charts["human"]), len(charts["augmented"]), len(charts["human"] & charts["augmented"]), len(packets), sorted(sizes.items()))
+for cap in (1, 2, 3, 4, 5):
+    count = sum(((size + cap - 1) // cap) * freq for size, freq in sizes.items())
+    print(cap, count)
+assert (len(rows), len(packets), sizes) == (2500, 1509, {1:687, 2:687, 3:108, 4:20, 5:7})
+```
