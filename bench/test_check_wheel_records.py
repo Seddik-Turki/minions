@@ -77,6 +77,18 @@ class PinnedWheelTest(unittest.TestCase):
                 archive.writestr(extra, b"")
         return hashlib.sha256(self.wheel.read_bytes()).hexdigest()
 
+    def test_cache_plan_verifies_all_inputs_before_output(self):
+        digest = self.build(self.rows)
+        pin = ["--pinned-wheel", str(self.wheel), digest]
+        for depth, reads, peak in ((0, 2, 0), (1, 1, 3)):
+            cmd = [sys.executable, str(SCRIPT), "--cache-history", str(depth), *pin, *pin]
+            plan = json.loads(subprocess.check_output(cmd))
+            self.assertEqual((plan["payloadReads"], plan["bytesFetched"], plan["peakRetainedBytes"]),
+                             (reads, 3 * reads, peak))
+            self.assertEqual(plan["wheels"][-1]["retainedBytesAfter"], 0)
+            bad = subprocess.run(cmd[:-1] + ["0"*64], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def check(self, pin, exit_code, message, *flags):
         proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin, *flags],
                               text=True, capture_output=True, check=False)

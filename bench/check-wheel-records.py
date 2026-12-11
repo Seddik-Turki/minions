@@ -99,7 +99,7 @@ def compare_permissions(before, after):
     return result
 
 
-def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None):
+def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None, cache_blobs=None):
     with path.open('rb') as stream:
         digest = payload_digest(stream)[1].hexdigest()
         if pin is None:
@@ -143,6 +143,8 @@ def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None):
                         differences.append("SHA-256")
                     if differences:
                         raise ValueError(f"Original payload differs: {name!r}: {', '.join(differences)}")
+                    if cache_blobs is not None:
+                        cache_blobs.add((original.digest(), length))
                     if name in requested_names:
                         digests[name] = original.hexdigest()
                     if length == 0:
@@ -162,6 +164,8 @@ def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None):
                 else:
                     print(json.dumps([[name, digests[name]] for name in requested], separators=(",", ":")))
                 return payload_count
+            if cache_blobs is not None:
+                return payload_count
             if target is None:
                 print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD, empty payloads {empty_payloads}")
                 return payload_count
@@ -170,6 +174,29 @@ def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None):
             label = f"{path.name} {target}" if pin else target
             print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected, empty payloads {empty_payloads}")
             return payload_count
+
+
+def cache_plan(pins, depth, require_casefold_unique):
+    history = []
+    rows = []
+    for index, (wheel, digest) in enumerate(pins):
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            raise ValueError(f"Expected 64 hexadecimal archive digest digits for {wheel}")
+        blobs = set()
+        count = audit(Path(wheel), (digest.lower(), None), cache_blobs=blobs,
+                      require_casefold_unique=require_casefold_unique)
+        retained = set().union(*history)
+        missing = blobs - retained
+        history.append(blobs)
+        if len(history) > depth:
+            history.pop(0)
+        retained_after = set().union(*history) if index + 1 < len(pins) else set()
+        rows.append(dict(wheel=Path(wheel).name, archiveSha256=digest.lower(), payloadEntries=count,
+                         payloadReads=len(missing), bytesFetched=sum(size for _, size in missing),
+                         retainedBytesAfter=sum(size for _, size in retained_after)))
+    return dict(previousReleases=depth, wheels=rows, payloadReads=sum(r["payloadReads"] for r in rows),
+                bytesFetched=sum(r["bytesFetched"] for r in rows),
+                peakRetainedBytes=max(r["retainedBytesAfter"] for r in rows))
 
 
 if __name__ == "__main__":
@@ -185,7 +212,20 @@ if __name__ == "__main__":
                         help="report matching shared Unix payloads with changed Unix permission bits (including special bits), without a RECORD audit")
     parser.add_argument("--group-permissions", action="store_true",
                         help="with --compare-permissions, group [path, sha256] pairs by before and after mode")
+    parser.add_argument("--cache-history", type=int, metavar="N", help="model reuse of content from the last N verified wheels")
+    parser.add_argument("--pinned-wheel", nargs=2, action="append", metavar=("WHEEL", "SHA256"),
+                        help="repeat in processing order with --cache-history")
     args = parser.parse_args()
+    if args.cache_history is not None or args.pinned_wheel:
+        if args.cache_history is None or args.cache_history < 0 or not args.pinned_wheel:
+            parser.error("supply --cache-history N (N >= 0) and at least one --pinned-wheel WHEEL SHA256")
+        if args.wheels or args.pip_directory or args.compare_permissions or args.group_permissions or args.expected_sha256 is not None or args.member_sha256:
+            parser.error("cache planning uses only --pinned-wheel inputs")
+        try:
+            print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique)))
+        except (OSError, BadZipFile, ValueError, csv.Error) as error:
+            parser.error(str(error))
+        parser.exit()
     if args.member_sha256 is not None and args.expected_sha256 is None:
         parser.error("--member-sha256 requires --expected-sha256")
     if args.group_permissions and not args.compare_permissions:

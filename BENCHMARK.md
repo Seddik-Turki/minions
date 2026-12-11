@@ -88170,3 +88170,16 @@ for largest_first in (True,False):
     print(largest_first, reads, fetched, peak)
     assert (reads,fetched,peak) == ((6454,71106628,budget) if largest_first else (4207,70247668,budget))
 ```
+
+To plan a custom ordered sequence, run `python bench/check-wheel-records.py --cache-history N --pinned-wheel FIRST.whl SHA256 --pinned-wheel SECOND.whl SHA256`. Repeat the wheel/digest pair in processing order. Each verified wheel contributes its distinct payload contents, including deduplication within the current release at N=0. The report lists logical reads, uncompressed bytes fetched and bytes retained after each wheel. After the final wheel the cache is released. A verification failure stops the plan before any JSON is emitted. The command verifies every payload on each run and models worker-side cache reuse separately. Replay the two-release window from the checkout:
+
+```python
+import json, subprocess, sys
+cmd = [sys.executable, "bench/check-wheel-records.py", "--cache-history", "2"]
+for name in names:
+    cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+report = json.loads(subprocess.check_output(cmd))
+assert [r["wheel"] for r in report["wheels"]] == names
+assert sum(r["payloadEntries"] for r in report["wheels"]) == 12252
+assert (report["payloadReads"], report["bytesFetched"], report["peakRetainedBytes"]) == (4096,61806829,12206853)
+```
