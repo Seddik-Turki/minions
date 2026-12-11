@@ -26,9 +26,14 @@ def minimum_corrections(gains, needed):
     return chosen
 
 
-def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False):
+def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False, *, shard_rounding=()):
     if rounding not in {"half-up", "half-even"}:
         raise ValueError(f"Unknown rounding rule: {rounding!r}")
+    overrides = {}
+    for name, rule in shard_rounding:
+        if name in overrides or rule not in {"half-up", "half-even"}:
+            raise ValueError(f"Expected one valid rounding rule for {name!r}, got {rule!r}")
+        overrides[name] = rule
     target, target_scale = percent(threshold)
     reports = {}
     total = lower = upper = 0
@@ -46,8 +51,9 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         # Subtracting one makes the upper endpoint strict.
         divisor = 2 * scale
         odd_display = value % 2 == 1
-        lower_open = rounding == "half-even" and odd_display
-        upper_open = rounding == "half-up" or odd_display
+        rule = overrides.pop(name, rounding)
+        lower_open = rule == "half-even" and odd_display
+        upper_open = rule == "half-up" or odd_display
         first = max(0, ((2 * value - 1) * n + lower_open + divisor - 1) // divisor)
         last = min(n, ((2 * value + 1) * n - upper_open) // divisor)
         if first > last:
@@ -56,6 +62,9 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         total += n
         lower += first
         upper += last
+
+    if overrides:
+        raise ValueError(f"Rounding override requires a rounded shard: {sorted(overrides)!r}")
 
     # Register each exact report's denominator, then apply its count through the
     # same validation used for a worker that returns after its assignment.
@@ -136,7 +145,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threshold", required=True, help="minimum pooled percent, inclusive")
     parser.add_argument("--rounding", choices=("half-up", "half-even"), default="half-up",
-                        help="how all reports rounded exact half ties (default: half-up)")
+                        help="default rule for exact half ties (default: half-up)")
+    parser.add_argument("--shard-rounding", nargs=2, action="append", default=[], metavar=("ID", "RULE"),
+                        help="override the default for one rounded shard with half-up or half-even")
     parser.add_argument("--shard", nargs=3, action="append", default=[],
                         metavar=("ID", "PERCENT", "TOTAL"),
                         help="repeat per disjoint shard; keep displayed decimal places, including trailing zeros")
@@ -164,7 +175,8 @@ if __name__ == "__main__":
         if len(replies) > 1:
             raise ValueError("Conflicting --answer-at-least replies for one outstanding question")
         result = summarize(args.shard, args.threshold, args.rounding, args.correct, args.missing_shard,
-                           args.exact_shard, next(iter(replies), None), args.suggest_next, args.minimum_corrections)
+                           args.exact_shard, next(iter(replies), None), args.suggest_next, args.minimum_corrections,
+                           shard_rounding=args.shard_rounding)
         if args.expect_shard:
             expected = {}
             for name, size in args.expect_shard:

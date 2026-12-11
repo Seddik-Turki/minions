@@ -100713,3 +100713,5 @@ assert totals == dict(cases=118, alphabetical=207, widest=160, hindsight=151, he
 assert [(key, order) for key, order, *_ in at80] == [
     (("B6", 5), ["JFK"]), (("DL", 8), ["LGA", "JFK"]), (("MQ", 3), ["LGA"])]
 ```
+
+For reports from tools that use different midpoint rules, pass each exception to the pooled checker. For example, run `python bench/check-rounded-accuracy.py --threshold 50.75 --shard A 51 200 --shard B 50 200 --shard-rounding B half-even`. Under the default half-up rule A can have 101 or 102 qualifying observations. B uses half-even, so its displayed 50% admits 99, 100 or 101. The threshold needs 203 of 400, and the compatible total ranges from 200 to 203. Applying half-up to both would incorrectly rule out a pass. Appending `--correct A 102 --correct B 101` verifies the passing boundary. The caller needs the source tool's actual rule and displayed precision to use these bounds.

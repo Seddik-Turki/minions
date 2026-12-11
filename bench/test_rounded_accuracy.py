@@ -13,6 +13,15 @@ summarize = runpy.run_path(str(Path(__file__).with_name("check-rounded-accuracy.
 
 
 class RoundedAccuracyTest(unittest.TestCase):
+    def test_mixed_rounding_at_a_pooled_threshold(self):
+        rows = [("A", "51", "200"), ("B", "50", "200")]
+        result = summarize(rows, "50.75", shard_rounding=[("B", "half-even")])
+        self.assertEqual((result["minCorrect"], result["maxCorrect"], result["verdict"]), (200, 203, "unresolved"))
+        self.assertEqual(summarize(rows, "50.75")["verdict"], "fail")
+        for overrides in [[("C", "half-even")], [("A", "other")], [("A", "half-up"), ("A", "half-even")]]:
+            with self.assertRaises(ValueError):
+                summarize(rows, "50", shard_rounding=overrides)
+
     def test_bounds_match_every_rounded_count(self):
         for n in (1, 3, 8, 32, 80, 99, 100, 201, 1055):
             for digits in (0, 1, 2):
