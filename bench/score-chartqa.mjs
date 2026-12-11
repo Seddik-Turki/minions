@@ -1,35 +1,69 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const trial = JSON.parse(readFileSync(new URL('./receipts/chartqa-pilot.json', import.meta.url)));
-let exact = 0, total = 0;
-for (const batch of trial.batches) {
-  const text = batch.answer.trim();
+function scoreReply(reply, rows) {
+  const text = reply.trim();
   const fence = /^```json\s*([\s\S]*?)\s*```$/.exec(text);
   const pairs = JSON.parse(fence ? fence[1] : text);
-  assert.deepEqual(pairs.map(([id]) => id).sort(), batch.rows.map(row => row.id).sort());
-  const byId = new Map(pairs);
-  for (const row of batch.rows) {
-    const answer = byId.get(row.id);
-    assert.equal(typeof answer, 'string');
-    if (row.labels.includes(answer)) exact++;
-    else console.log(row.id, {answer, labels: row.labels});
-    total++;
+  if (!Array.isArray(pairs)) throw new Error('Expected an array of [question ID, answer] pairs');
+  const expected = new Set(rows.map(row => row.id));
+  const byId = new Map();
+  for (const pair of pairs) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(value => typeof value === 'string')) {
+      throw new Error('Each answer must be a pair of two strings');
+    }
+    const [id, answer] = pair;
+    if (!expected.has(id)) throw new Error(`Unknown question ID: ${id}`);
+    if (byId.has(id)) throw new Error(`Repeated question ID: ${id}`);
+    byId.set(id, answer);
   }
+  const mismatches = [];
+  for (const {id, labels} of rows) {
+    if (!byId.has(id)) throw new Error(`Missing question ID: ${id}`);
+    const answer = byId.get(id);
+    if (!labels.includes(answer)) mismatches.push({id, answer, labels});
+  }
+  return {exact: rows.length - mismatches.length, total: rows.length, mismatches};
 }
-console.log({exact, total});
 
-const tables = trial.transcription.map(run => {
-  const fence = /^```json\s*([\s\S]*?)\s*```$/.exec(run.answer.trim());
-  const table = JSON.parse(fence ? fence[1] : run.answer);
-  assert.deepEqual(table, run.verifiedFromImage);
-  return new Map(table.values);
-});
-const [foods, countries, survey] = tables;
-const answers = [
-  String(foods.size), (foods.get('Lamb') - foods.get('Corn')).toFixed(2),
-  String(countries.size), countries.get('Madagascar') > countries.get('Fiji') ? 'Yes' : 'No',
-  String(Math.min(...survey.values())), String(survey.get('2016 active') - survey.get('2015 active'))
-];
-assert.deepEqual(answers, trial.batches.flatMap(batch => batch.rows.map(row => row.labels[0])));
-console.log('Verified labels and values:', tables.reduce((n, t) => n + t.size, 0));
-console.log('Locally derived:', answers, '(last difference in percentage points)');
+const args = process.argv.slice(2);
+if (args.length) {
+  try {
+    if (args.length !== 2 || args[0] !== '--answers') throw new Error('Usage: score-chartqa.mjs [--answers FILE]');
+    const result = scoreReply(readFileSync(args[1], 'utf8'), trial.batches.flatMap(batch => batch.rows));
+    console.log(JSON.stringify(result));
+    process.exitCode = result.mismatches.length ? 3 : 0;
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+} else {
+  replay();
+}
+
+function replay() {
+  let exact = 0, total = 0;
+  for (const batch of trial.batches) {
+    const result = scoreReply(batch.answer, batch.rows);
+    for (const {id, answer, labels} of result.mismatches) console.log(id, {answer, labels});
+    exact += result.exact;
+    total += result.total;
+  }
+  console.log({exact, total});
+
+  const tables = trial.transcription.map(run => {
+    const fence = /^```json\s*([\s\S]*?)\s*```$/.exec(run.answer.trim());
+    const table = JSON.parse(fence ? fence[1] : run.answer);
+    assert.deepEqual(table, run.verifiedFromImage);
+    return new Map(table.values);
+  });
+  const [foods, countries, survey] = tables;
+  const answers = [
+    String(foods.size), (foods.get('Lamb') - foods.get('Corn')).toFixed(2),
+    String(countries.size), countries.get('Madagascar') > countries.get('Fiji') ? 'Yes' : 'No',
+    String(Math.min(...survey.values())), String(survey.get('2016 active') - survey.get('2015 active'))
+  ];
+  assert.deepEqual(answers, trial.batches.flatMap(batch => batch.rows.map(row => row.labels[0])));
+  console.log('Verified labels and values:', tables.reduce((n, t) => n + t.size, 0));
+  console.log('Locally derived:', answers, '(last difference in percentage points)');
+}

@@ -92991,6 +92991,8 @@ Across all 32,719 ChartQA rows, 26,205 reference labels consist of one signed or
 | Validation | 1,212 | 231 | 477 |
 | Test | 1,659 | 256 | 585 |
 
+For the six-question pilot, run `node bench/score-chartqa.mjs --answers REPLY.json` with all six `[question ID, answer string]` pairs (Q0 through Q5) in any order. It returns the exact-match count and each mismatch in assignment order. Exit 0 means all answers matched, 3 means a complete reply had at least one mismatch, and 1 signals an invalid submission or read error. The no-argument command replays the saved trial.
+
 When grading a worker, retain its original reply for exact scoring. For a unit-sensitive task, request the displayed magnitude and unit separately and check the requested operation against the question and chart. The cue counts wording only. A question can mention a percentage and ask for a count, and a chart axis can supply a unit omitted from the question. The remaining label strings include one training label containing a percent sign outside this scalar grammar.
 
 ```python
