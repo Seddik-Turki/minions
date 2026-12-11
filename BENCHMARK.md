@@ -100335,3 +100335,68 @@ assert [counts["route", "missing", k] for k in ("inside", "outside", "unseen")] 
 assert [counts["pooled", "known", k] for k in ("inside", "outside", "unseen")] == [166667, 1, 0]
 assert [counts["pooled", "missing", k] for k in ("inside", "outside", "unseen")] == [237, 101, 0]
 ```
+
+## Does annotation order affect a QASPER worker's evidence assignment?
+
+Reversing the annotations within each question changed the selected passages for **18 of 1,002 assigned questions across 16 of 416 papers**. The questions, annotation contents and passage coordinates stayed fixed. The selector keeps passages cited by multiple eligible annotations and completes one eligible annotation at the lowest additional byte cost. When alternatives tie, their order can decide which passages the worker sees. Earlier choices can also change the cost of later questions in the same paper.
+
+For a retry that must reproduce the original evidence, preserve the original annotation order or keep the exported assignment. This experiment compared the two orderings on the pinned test archive. It did not grade answer quality or search all possible orderings.
+
+Replay on Python 3.12 from the repository root with the archive path as the argument. The reference selection derives corroboration from pairwise intersections of raw annotation sets. It checks every decoded row, including question ID, prompt, and ordered passage coordinates and text, against the shipped export in both orders.
+
+```python
+from collections import defaultdict, Counter
+from hashlib import sha256
+from pathlib import Path
+import json, runpy, sys, tarfile
+
+archive = Path(sys.argv[1])
+assert sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+export = runpy.run_path("bench/survey-qasper.py")["corroborated_review_packet"]
+def width(row):
+    return len(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()) + 1
+
+def select(paper, reverse):
+    locations = defaultdict(list)
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            locations[text].append([s, p, text])
+    row = {t: min(options, key=width) for t, options in locations.items()}
+    held = set()
+    answer = []
+    for q in paper["qas"]:
+        votes = []
+        annotations = reversed(q["answers"]) if reverse else q["answers"]
+        for a in annotations:
+            texts = frozenset(t for t in a["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED"))
+            if texts and all(t in row for t in texts):
+                votes.append(texts)
+        if len(votes) < 2:
+            continue
+        shared = set().union(*(x & y for i, x in enumerate(votes) for y in votes[i+1:]))
+        costs = [sum(width(row[t]) for t in v - (held | shared)) for v in votes]
+        picked = shared | votes[costs.index(min(costs))]
+        held.update(picked)
+        answer.append([q["question_id"], q["question"], sorted(row[t] for t in picked)])
+    return answer
+
+def decode(raw):
+    if len(raw) == 2:
+        return raw[1]
+    _, table, rows = raw
+    return [[qid, prompt, [table[i] for i in refs]] for qid, prompt, refs in rows]
+
+counts = Counter()
+for pid, paper in papers.items():
+    original = select(paper, False)
+    assert original == decode(json.loads(export(pid, paper)))
+    reversed_rows = select(paper, True)
+    reordered = {**paper, "qas": [{**q, "answers": q["answers"][::-1]} for q in paper["qas"]]}
+    assert reversed_rows == decode(json.loads(export(pid, reordered)))
+    changes = sum(a != b for a, b in zip(original, reversed_rows, strict=True))
+    counts.update(papers=1, assigned=len(original), changed=changes, affectedPapers=int(changes > 0))
+print(counts)
+assert counts == dict(papers=416, assigned=1002, changed=18, affectedPapers=16)
+```
