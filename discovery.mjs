@@ -526,6 +526,10 @@ export function compareProviders(ids) {
       id:provider.id, name:provider.label, terms:provider.freeTier,
       namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
       signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
+      ...(provider.setupGuide && provider.accountEnv ? {manualSetup:{
+        guide:provider.setupGuide, privateEntry:enableStep(provider),
+        probeRoutes:routes.filter(route => route.platform === provider.id).map(route => route.id)
+      }} : {}),
       ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
       ...(provider.freeTierCheck || ['opencode','openrouter'].includes(provider.id) ? {
         guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',

@@ -78,7 +78,9 @@
     "keyEnv": "SIDEKICK_CLOUDFLARE_FREE_KEY",
     "accountEnv": "SIDEKICK_CLOUDFLARE_ACCOUNT_ID",
     "signup": "https://dash.cloudflare.com/profile/api-tokens",
-    "freeTier": "10,000 Neurons/day on the free plan, shared by all Workers AI models, reset 00:00 UTC.",
+    "termsSource": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "setupGuide": "https://developers.cloudflare.com/workers-ai/get-started/rest-api/",
+    "freeTier": "Workers Free includes 10,000 Neurons per day across models. Requests beyond the allowance fail until the 00:00 UTC reset. Workers Paid can incur overage charges.",
     "trainsOnData": null,
     "aliasEnv": [
       "CLOUDFLARE_API_TOKEN"

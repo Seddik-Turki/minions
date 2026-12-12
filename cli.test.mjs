@@ -3598,6 +3598,13 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(github.publicResearch.status,'retired');
   assert.deepEqual(github.namedWorkerModels,[]);
   assert.equal(github.guidedSetup,undefined);
+  const cf = compare('cloudflare-workers-ai');
+  assert.equal(cf.status,0,cf.stderr);
+  const [cloudflare] = JSON.parse(cf.stdout).providers;
+  assert.equal(cloudflare.manualSetup.privateEntry,'free-sidekick keys set cloudflare --account <id>');
+  assert.equal(cloudflare.manualSetup.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
+  assert.deepEqual(cloudflare.manualSetup.probeRoutes,['cf-gptoss','cf-glm']);
+  assert.equal(cloudflare.guidedSetup,undefined);
   const hf = compare('huggingface');
   assert.equal(hf.status,0,hf.stderr);
   const [hfRow] = JSON.parse(hf.stdout).providers;
