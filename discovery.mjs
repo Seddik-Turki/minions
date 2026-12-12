@@ -455,6 +455,19 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  ai21:{
+    name:'AI21 Labs', aliases:['AI21 Studio','AI21 Gateway'], checkedAt:'2026-12-12',
+    findings:[
+      {claim:'AI21 advertises $10 in Studio trial credits valid for seven days. Signup requires no credit card. Its paid foundation-model APIs use usage-based pricing.',
+        source:'https://www.ai21.com/pricing/'},
+      {claim:'AI21 limits evaluation products to internal evaluation and can end an evaluation early.',
+        source:'https://www.ai21.com/terms-policies/terms-of-use/'},
+      {claim:'AI21 advertises free use of the Gateway during its beta preview. The Gateway sits between the agent and its models. The offer does not establish a free balance for model inference.',
+        source:'https://www.ai21.com/gateway/'}
+    ],
+    unknown:['Whether this account has a Studio API trial, which models it covers, and when it ends','Whether model calls stop or incur charges after the trial','Tool-backed Minions worker verification'],
+    caution:'Check the account offer for model inference credit, its expiry and billing after exhaustion before using an AI21 evaluation for a worker.'
+  },
   alibaba:{
     name:'Alibaba Cloud Model Studio', checkedAt:'2026-12-12',
     findings:[
