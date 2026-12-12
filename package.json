@@ -33,6 +33,7 @@
     "BENCHMARK.md",
     "build-log-pilot.json",
     "demo/asset-build.log",
+    "demo/screenshot-check/table.png",
     "demo/kubernetes-upgrade/pdb.yaml",
     "retry-delay-pilot.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",

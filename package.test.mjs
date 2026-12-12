@@ -35,6 +35,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
     await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')};\n");
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
     assert.equal(execFileSync(process.execPath,[cli,'--version'],{env:isolated,cwd:dir,encoding:'utf8'}).trim(),manifest.version);
+    const screenshotArgs=[cli,'demo','--screenshot'];
+    const screenshot=JSON.parse(execFileSync(process.execPath,screenshotArgs,{env:isolated,cwd:dir,encoding:'utf8'}));
+    const imagePath=path.join(dir,screenshot.file);
+    assert.deepEqual(await readFile(imagePath),await readFile(path.join(root,'demo/screenshot-check/table.png')));
+    await writeFile(imagePath,'existing user file');
+    const collision=spawnSync(process.execPath,screenshotArgs,{env:isolated,cwd:dir,encoding:'utf8'});
+    assert.equal(collision.status,1);
+    assert.equal(collision.stdout,'');
+    assert.equal(await readFile(imagePath,'utf8'),'existing user file');
     const replay=JSON.parse(execFileSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],
       {env:isolated,cwd:dir,encoding:'utf8'}));
     assert.equal(replay.combinedTokensSaved,119718);

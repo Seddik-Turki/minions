@@ -1008,6 +1008,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log or TAP report and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
+  free-sidekick demo --screenshot                     Write a synthetic PNG in the current project for a vision check
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok] Print client-specific stdio settings
@@ -1447,6 +1448,17 @@ else switch (command) {
     break;
   }
   case 'demo': {
+    if (rest.length === 1 && rest[0] === '--screenshot') {
+      const file = 'minions-screenshot-check.png';
+      try {
+        const image = readFileSync(path.join(packageRoot,'demo/screenshot-check/table.png'));
+        writeFileSync(file,image,{flag:'wx'});
+      } catch (error) {
+        fail(error.code === 'EEXIST' ? file+' already exists. Choose an empty project directory or move the existing file before retrying.' : 'Could not prepare the screenshot fixture.');
+      }
+      console.log(JSON.stringify({file,task:'Read the Bravo row under the After column group. Report Read and Write. Say blank for an empty cell.'}));
+      break;
+    }
     if (!rest.includes('--build-log-pilot') || rest.some(arg => !['--build-log-pilot','--json'].includes(arg)) ||
         new Set(rest).size !== rest.length) fail('Usage: free-sidekick demo --build-log-pilot [--json]');
     const receiptFile = 'build-log-pilot.json';
