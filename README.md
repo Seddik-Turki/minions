@@ -106,6 +106,8 @@ To list actionable failing assertions and their physical line numbers before inv
 
 ### Diagnose an empty pytest selection
 
+For CI reports that label an expected failure as skipped or show an unexpected pass as an ordinary pass, see the [six-case pytest and JUnit replay](https://github.com/Seddik-Turki/minions/tree/master/demo/pytest-outcomes).
+
 Keep the pytest command, its summary and its own process exit code together in the CI log. In a pytest 9.2.0 fixture, two jobs returned exit 5 for different reasons:
 
 | Captured result | What the evidence establishes | First check |
