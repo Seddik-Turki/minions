@@ -793,7 +793,7 @@ async function install(options) {
 function modelsMarkdown() {
   const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
   const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.existingKeyNotice?'account-specific API key':p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
-  const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
+  const training = p => p.trainingNote ?? (p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown');
   const rows = routes.map(r => {
     const p = providerById[r.platform] ?? {label: r.platform};
     const c = r.card ?? {};

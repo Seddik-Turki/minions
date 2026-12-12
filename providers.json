@@ -203,6 +203,7 @@
   },
   {
     "id": "opencode",
+    "trainingNote": "Model-specific (see route cautions)",
     "accessBasis": "Limited-time free model offers through the OpenCode CLI",
     "label": "OpenCode Zen (via OpenCode CLI)",
     "cli": true,

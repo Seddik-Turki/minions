@@ -384,7 +384,7 @@
     "card": {
       "name": "DeepSeek V4.1 Flash (OpenCode)",
       "summary": "Strong code reading and cross-file reasoning; no key needed.",
-      "cautions": "Runs the OpenCode CLI locked down in a temp folder. Free model may log or train on inputs. In paired log trials (2026-11-28) every completed run read the file and found the right record; one strict-format run was unavailable. Check the answer format and cited lines.",
+      "cautions": "Runs the OpenCode CLI locked down in a temp folder. OpenCode lists zero retention and no model training for DeepSeek V4.1 Flash Free. In paired log trials (2026-11-28) every completed run read the file and found the right record; one strict-format run was unavailable. Check the answer format and cited lines.",
       "speed": "medium"
     }
   },
@@ -407,7 +407,7 @@
     "card": {
       "name": "Nemotron 3.5 Lightning (OpenCode)",
       "summary": "Fast general worker through OpenCode; no key needed.",
-      "cautions": "Runs the OpenCode CLI locked down in a temp folder. Free model may log or train on inputs. In paired log trials (2026-11-28) every completed run read the file and found the right record, but under a strict single-answer format it put the citation first or merged it with the answer; one run was unavailable. Check the answer format and cited lines.",
+      "cautions": "Runs the OpenCode CLI locked down in a temp folder. NVIDIA logs trial use on this endpoint. Keep personal and confidential data out of its inputs. In paired log trials (2026-11-28) every completed run read the file and found the right record, but under a strict single-answer format it put the citation first or merged it with the answer; one run was unavailable. Check the answer format and cited lines.",
       "speed": "medium"
     }
   },
