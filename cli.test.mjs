@@ -2560,7 +2560,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       {command:process.execPath,cwd:home,args:[bin,'connect','opencode','--workspace',home]});
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
-    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cohere-direct']);
+    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cerebras','cohere-direct']);
     const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
     const opencodeTerms=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='opencode');
     assert.equal(onboarding.opencode.terms,opencodeTerms.freeTier);
@@ -2574,7 +2574,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       assert.ok(provider.accessBasis);
       assert.deepEqual(provider.models,routes.filter(route=>route.platform===provider.id).map(route=>route.model));
       assert.ok(provider.signup.startsWith('https://'));
-      assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,cloudflare:/Workers Free.*account ID/,zai:/exact Flash model/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
+      assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,cloudflare:/Workers Free.*account ID/,zai:/exact Flash model/,cerebras:/trial.*payment method.*PayGo/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
       assert.equal(provider.freeTierCheck.limitsPage,{groq:'https://console.groq.com/settings/limits',
         gemini:'https://aistudio.google.com/rate-limit','cohere-direct':'https://docs.cohere.com/v2/docs/rate-limits'}[provider.id]);
       if (provider.id === 'nvidia') assert.equal(provider.freeTierCheck.accessPage,'https://build.nvidia.com/explore/discover');
@@ -3676,7 +3676,7 @@ test('connect explains catalog-only, research and manual providers before setup'
   for (const [id,expected] of [
     ['kilo',/no Minions worker route.*discover kilo.*probe kilo.*compare --guided/],
     ['openai',/no Minions worker route.*providers compare openai/],
-    ['cerebras',/manual setup.*providers compare cerebras/],
+    ['unorouter',/manual setup.*providers compare unorouter/],
     ['unlisted-example',/Usage: free-sidekick connect/]
   ]) {
     const result = spawnSync(process.execPath,[bin,'connect',id,'--workspace',dir],{cwd:dir,encoding:'utf8',
@@ -3727,9 +3727,12 @@ test('providers compare describes new-user access before consulting a profile', 
   const {providers,accountEligibility} = JSON.parse(selected.stdout);
   assert.equal(accountEligibility,'unchecked');
   assert.deepEqual(providers.map(p=>p.id),['gemini','cerebras','arena','openai']);
-  assert.deepEqual(providers.map(p=>p.workerSetup),['guided','manual','no_worker_route','no_worker_route']);
-  assert.equal(providers[1].manualSetup.enableStep,'free-sidekick keys set cerebras');
-  assert.ok(providers[1].manualSetup.probeRoutes.includes('cerebras-gptoss'));
+  assert.deepEqual(providers.map(p=>p.workerSetup),['guided','guided','no_worker_route','no_worker_route']);
+  assert.deepEqual(providers[1].guidedSetup.connectArgs,['connect','cerebras']);
+  const [manual] = JSON.parse(compare('unorouter').stdout).providers;
+  assert.equal(manual.workerSetup,'manual');
+  assert.equal(manual.manualSetup.enableStep,'free-sidekick keys set unorouter');
+  assert.ok(manual.manualSetup.probeRoutes.length);
   assert.match(providers[0].freeTierCheck.instruction,/Free Tier project/);
   assert.match(providers[0].freeTierCheck.dataUse,/human review.*EEA, Switzerland or UK/);
   assert.equal(providers[0].freeTierCheck.dataUseSource,'https://aistudio.google.com/docs/terms');
@@ -3814,7 +3817,7 @@ test('providers compare describes new-user access before consulting a profile', 
   const shortlist = JSON.parse(guided.stdout);
   assert.equal(shortlist.accountEligibility,'unchecked');
   assert.deepEqual(Object.fromEntries(shortlist.providers.map(p=>[p.id,p.guidedSetup.method])),{
-    nvidia:'private_key_entry',groq:'private_key_entry',gemini:'private_key_entry',zai:'private_key_entry',cloudflare:'private_key_entry','cohere-direct':'private_key_entry',
+    nvidia:'private_key_entry',groq:'private_key_entry',gemini:'private_key_entry',zai:'private_key_entry',cloudflare:'private_key_entry',cerebras:'private_key_entry','cohere-direct':'private_key_entry',
     openrouter:'browser_consent',opencode:'keyless_cli'
   });
   for (const p of shortlist.providers) assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id]);
@@ -3822,7 +3825,7 @@ test('providers compare describes new-user access before consulting a profile', 
     assert.ok(p.accessBasis, p.id);
     assert.match(p.termsSource,/^https:/,p.id);
   }
-  for (const p of providers.slice(1)) assert.equal(p.guidedSetup,undefined);
+  for (const p of providers.slice(2)) assert.equal(p.guidedSetup,undefined);
   for (const unknown of ['--guided','--paid','toString','missing']) {
     const bad = compare('groq',unknown);
     assert.equal(bad.status,1);
@@ -3927,13 +3930,13 @@ test('guided key-provider connect reads the marker only through the chosen provi
       return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}]});
     };`);
   const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
-  for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['zai',false,'glm-4.5-flash'],['zai',true,'glm-4.5-flash'],['cloudflare',false,'@cf/openai/gpt-oss-120b'],['cloudflare',true],['cohere-direct',false],['cohere-direct',true]]) {
+  for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['zai',false,'glm-4.5-flash'],['zai',true,'glm-4.5-flash'],['cloudflare',false,'@cf/openai/gpt-oss-120b'],['cloudflare',true],['cerebras',false,'gpt-oss-120b'],['cerebras',true],['cohere-direct',false],['cohere-direct',true]]) {
     const project=await mkdtemp(path.join(root,'project-'));
     await writeFile(log,'');
     const run=spawnSync(process.execPath,[bin,'connect',provider,...(model?['--model',model]:[]),'--workspace',project,'--host','claude','--fallback','FreeOnly'],{
       cwd:project,encoding:'utf8',timeout:20000,env:{...env,HOME:project,USERPROFILE:project,
         APPDATA:project,LOCALAPPDATA:project,XDG_CONFIG_HOME:project,SIDEKICK_MEMORY:path.join(project,'history'),
-        SIDEKICK_ZAI_FREE_KEY:'synthetic-zai',SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'test-account',SIDEKICK_COHERE_FREE_KEY:'synthetic-cohere',SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
+        SIDEKICK_CEREBRAS_FREE_KEY:'synthetic-cerebras',SIDEKICK_ZAI_FREE_KEY:'synthetic-zai',SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'test-account',SIDEKICK_COHERE_FREE_KEY:'synthetic-cohere',SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
         NODE_OPTIONS:'--import='+pathToFileURL(stub).href}});
     assert.equal(run.status,reject?1:0,run.stderr);
     const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>JSON.parse(s));

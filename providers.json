@@ -165,6 +165,10 @@
   {
     "id": "cerebras",
     "accessBasis": "Expiring trial credits",
+    "freeTierCheck": {
+      "instruction": "Confirm in Cerebras Cloud that the one-time $5 trial is active, has credit remaining and includes the selected model. Activation requires a valid payment method. Keep the account on trial without purchased PayGo credits. Trial access pauses after 30 days or when exhausted.",
+      "billingGuide": "https://www.cerebras.ai/pricing"
+    },
     "label": "Cerebras",
     "access": "free_trial_key",
     "url": "https://api.cerebras.ai/v1/chat/completions",

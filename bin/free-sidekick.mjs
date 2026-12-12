@@ -1016,7 +1016,7 @@ First run:
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cerebras|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1738,7 +1738,7 @@ else switch (command) {
         const check = catalog ? ' Run free-sidekick '+catalog.args.join(' ')+' for its model list. '+research.caution : '';
         fail(research.name+' has no Minions worker route.'+check+' Run free-sidekick providers compare '+provider.id+' for published terms, or free-sidekick providers compare --guided to choose a supported setup.');
       }
-      fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--model TAG] [--workspace DIR]');
+      fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cerebras|cohere-direct] [--model TAG] [--workspace DIR]');
     }
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
