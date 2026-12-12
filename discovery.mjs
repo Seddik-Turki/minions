@@ -523,6 +523,17 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  digitalocean:{
+    name:'DigitalOcean Serverless Inference', aliases:['DigitalOcean Gradient AI'], checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Creating a first team grants $5 automatically. The credit expires 90 days after signup and stays with that team. DigitalOcean requires a valid payment method before users can create resources.',
+        source:'https://docs.digitalocean.com/platform/billing/signup-credit/'},
+      {claim:'Serverless Inference draws from promotional credit first, then the Inference and Agents balance, then general prepay. Inference stops once all three are empty. The form for adding inference funds defaults to auto-reload.',
+        source:'https://docs.digitalocean.com/products/inference/how-to/manage-serverless-inference-prepayment/'}
+    ],
+    unknown:['Remaining signup credit and expiry for the current team','Paid balances and auto-reload settings on the team','Tool-backed Minions worker verification'],
+    caution:'For promotional use, check the team balance in Billing. A positive paid balance can keep requests running after signup credit is gone.'
+  },
   replicate:{
     name:'Replicate', checkedAt:'2026-12-12',
     findings:[
