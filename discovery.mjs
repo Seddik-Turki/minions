@@ -577,6 +577,7 @@ export function compareProviders(ids) {
       id:provider.id, name:provider.label, terms:provider.freeTier,
       namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
       signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
+      ...(provider.existingKeyNotice ? {existingKeyNotice:provider.existingKeyNotice} : {}),
       ...(provider.setupGuide && provider.accountEnv ? {manualSetup:{
         guide:provider.setupGuide, privateEntry:enableStep(provider),
         probeRoutes:routes.filter(route => route.platform === provider.id).map(route => route.id)

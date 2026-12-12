@@ -142,7 +142,7 @@
     ],
     "signup": "https://console.mistral.ai/api-keys",
     "termsSource": "https://docs.mistral.ai/admin/billing-usage/usage-limits",
-    "existingKeyNotice": "Use this route only if your organization confirms free Codestral API quota. New Free mode accounts can create keys, but model requests may require payment.",
+    "existingKeyNotice": "Use this route only if your organization confirms free Codestral API quota. A new Free mode organization can issue a key, but chat requests return HTTP 402 (2314). A new key inherits the same organization billing settings.",
     "freeTier": "Mistral's admin guide says new Free mode organizations have no API usage. One earlier Experiment account had Codestral quota on 2026-11-21. Current eligibility requires an account-specific check. Inputs may be used for training.",
     "trainsOnData": true
   },

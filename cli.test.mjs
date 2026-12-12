@@ -2590,7 +2590,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.doesNotMatch(keyLine('openrouter'),/key found/);
     assert.match(keyLine('groq'),/free-sidekick keys set groq/);
     assert.doesNotMatch(keyLine('groq'),/keys login/);
-    assert.match(keyLine('mistral'),/confirms free Codestral API quota.*may require payment/);
+    assert.match(keyLine('mistral'),/confirms free Codestral API quota.*402/);
 
     const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
     const doctorOff=cli(disabled,'doctor');
@@ -3611,6 +3611,11 @@ test('providers compare describes new-user access before consulting a profile', 
   const byId = compare('arena','togetherai','gemini','gemini','nvidia');
   assert.equal(byName.status,0,byName.stderr);
   assert.equal(byName.stdout,byId.stdout);
+  const mistral = compare('Mistral La Plateforme');
+  assert.equal(mistral.status,0,mistral.stderr);
+  const [codestral] = JSON.parse(mistral.stdout).providers;
+  assert.match(codestral.existingKeyNotice,/402 \(2314\).*organization billing/);
+  assert.equal(codestral.guidedSetup,undefined);
   const trial = compare('Alibaba Cloud Model Studio');
   assert.equal(trial.status,0,trial.stderr);
   const [alibaba] = JSON.parse(trial.stdout).providers;
