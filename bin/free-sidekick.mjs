@@ -1724,7 +1724,7 @@ else switch (command) {
     installOptions(options);
     const mode=options._[0]??'auto';
     if (mode === 'arena') {
-      fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference.');
+      fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference. For a worker you can set up now, run free-sidekick providers compare --guided.');
     }
     const keyed = guidedKeyIds.includes(mode);
     if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) {
@@ -1735,8 +1735,10 @@ else switch (command) {
       if (provider?.workerSetup === 'no_worker_route') {
         const research = provider.publicResearch;
         const catalog = research.catalogCheck;
-        const check = catalog ? ' Run free-sidekick '+catalog.args.join(' ')+' for its model list. '+research.caution : '';
-        fail(research.name+' has no Minions worker route.'+check+' Run free-sidekick providers compare '+provider.id+' for published terms, or free-sidekick providers compare --guided to choose a supported setup.');
+        const check = catalog ? ' Run free-sidekick '+catalog.args.join(' ')+' for its model list.' : '';
+        const finding = research.findings[0];
+        fail(research.name+' has no Minions worker route. '+finding.claim+' '+finding.source+' '+
+          research.caution+check+' Run free-sidekick providers compare '+provider.id+' for published terms, or free-sidekick providers compare --guided to choose a supported setup.');
       }
       fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cerebras|cohere-direct] [--model TAG] [--workspace DIR]');
     }

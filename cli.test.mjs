@@ -3676,6 +3676,8 @@ test('connect explains catalog-only, research and manual providers before setup'
   for (const [id,expected] of [
     ['kilo',/no Minions worker route.*discover kilo.*probe kilo.*compare --guided/],
     ['openai',/no Minions worker route.*providers compare openai/],
+    ['scaleway',/one million free tokens.*scaleway\.com.*organization.*providers compare --guided/i],
+    ['perplexity',/without complimentary API credits.*perplexity\.ai.*providers compare --guided/],
     ['unorouter',/manual setup.*providers compare unorouter/],
     ['unlisted-example',/Usage: free-sidekick connect/]
   ]) {
@@ -3700,7 +3702,7 @@ test('Arena guides new users and accepts a private one-time catalog key', async 
       NODE_OPTIONS:'--import='+pathToFileURL(stub).href}});
   const guidance = cli(['connect','arena','--workspace',dir]);
   assert.equal(guidance.status,1);
-  assert.match(guidance.stderr,/waitlist.*discover arena --prompt-key/);
+  assert.match(guidance.stderr,/waitlist.*discover arena --prompt-key.*providers compare --guided/);
   for (const flags of [['--prompt-key'],['--json','--prompt-key'],['--prompt-key','--json']]) {
     const lookup = cli(['discover','arena',...flags],'synthetic-one-use\n');
     assert.equal(lookup.status,0,lookup.stderr);
