@@ -3841,12 +3841,21 @@ test('providers compare describes new-user access before consulting a profile', 
     openrouter:'browser_consent',opencode:'keyless_cli'
   });
   for (const p of shortlist.providers) assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id]);
+  const imageSetup = JSON.parse(compare('--guided','--vision').stdout);
+  assert.equal(imageSetup.accountEligibility,'unchecked');
+  assert.equal(imageSetup.capability,'vision');
+  assert.deepEqual(imageSetup.providers.map(p=>p.id),['groq','gemini','zai']);
+  for (const p of imageSetup.providers) {
+    assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id,'--model',p.namedWorkerModels[0]]);
+    assert.ok(p.namedWorkerModels.length);
+  }
+  assert.deepEqual(JSON.parse(compare('--vision','--guided').stdout),imageSetup);
   for (const p of shortlist.providers) {
     assert.ok(p.accessBasis, p.id);
     assert.match(p.termsSource,/^https:/,p.id);
   }
   for (const p of providers.slice(2)) assert.equal(p.guidedSetup,undefined);
-  for (const unknown of ['--guided','--paid','toString','missing']) {
+  for (const unknown of ['--guided','--vision','--paid','toString','missing']) {
     const bad = compare('groq',unknown);
     assert.equal(bad.status,1);
     assert.equal(bad.stdout,'');

@@ -724,13 +724,15 @@ export function inspectionId(input) {
 
 export function compareProviders(ids) {
   const guidedOnly = ids.includes('--guided');
-  if (guidedOnly && ids.length !== 1) throw Error('Usage: free-sidekick providers compare --guided');
+  const vision = ids.includes('--vision');
+  if ((guidedOnly || vision) && (!guidedOnly || ids.length !== (vision ? 2 : 1)))
+    throw Error('Usage: free-sidekick providers compare --guided [--vision]');
   const choices = guidedOnly || !ids.length ? [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)] : ids;
   const providers = choices.map(choice => {
     const term = choice.trim().toLowerCase();
     const provider = namedCuratedProvider(term);
     if (provider) {
-      const workerRoutes = routes.filter(route => route.platform === provider.id);
+      const workerRoutes = routes.filter(route => route.platform === provider.id && (!vision || route.capabilities.includes('vision')));
       const hasAccountGuide = provider.setupGuide && provider.accountEnv;
       const guided = Boolean(provider.freeTierCheck) || ['opencode','openrouter'].includes(provider.id);
       return {
@@ -749,7 +751,7 @@ export function compareProviders(ids) {
         ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
         ...(guided ? {
           guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',
-            connectArgs:['connect', provider.id]}
+            connectArgs:vision && workerRoutes.length ? ['connect',provider.id,'--model',workerRoutes[0].model] : ['connect',provider.id]}
         } : {})
       };
     }
@@ -757,7 +759,9 @@ export function compareProviders(ids) {
     if (researchId) return {id:researchId, workerSetup:'no_worker_route', namedWorkerModels:[], publicResearch:savedResearch[researchId]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });
-  return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers:guidedOnly ? providers.filter(p => p.guidedSetup) : providers};
+  return {source:'bundled-provider-guidance', accountEligibility:'unchecked',
+    ...(vision ? {capability:'vision', basis:'named routes with bundled image-input support'} : {}),
+    providers:guidedOnly ? providers.filter(p => p.guidedSetup && (!vision || p.namedWorkerModels.length)) : providers};
 }
 
 // ---------- Local provider research notes ----------
