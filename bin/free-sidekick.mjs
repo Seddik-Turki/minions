@@ -1727,7 +1727,19 @@ else switch (command) {
       fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference.');
     }
     const keyed = guidedKeyIds.includes(mode);
-    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--model TAG] [--workspace DIR]');
+    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) {
+      const {compareProviders} = await import('../discovery.mjs');
+      const provider = compareProviders([]).providers.find(p => p.id === mode);
+      if (provider?.workerSetup === 'manual')
+        fail('This provider uses manual setup. Run free-sidekick providers compare '+provider.id+' for account requirements, the setup step and route IDs to probe.');
+      if (provider?.workerSetup === 'no_worker_route') {
+        const research = provider.publicResearch;
+        const catalog = research.catalogCheck;
+        const check = catalog ? ' Run free-sidekick '+catalog.args.join(' ')+' for its model list. '+research.caution : '';
+        fail(research.name+' has no Minions worker route.'+check+' Run free-sidekick providers compare '+provider.id+' for published terms, or free-sidekick providers compare --guided to choose a supported setup.');
+      }
+      fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--model TAG] [--workspace DIR]');
+    }
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');

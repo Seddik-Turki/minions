@@ -3669,6 +3669,25 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
 
+test('connect explains catalog-only, research and manual providers before setup', async t => {
+  const {dir} = await ownedTempDir(t,'minions-connect-guidance-');
+  const guard = path.join(dir,'offline.mjs');
+  await writeFile(guard,'globalThis.fetch=()=>process.exit(92);');
+  for (const [id,expected] of [
+    ['kilo',/no Minions worker route.*discover kilo.*probe kilo.*compare --guided/],
+    ['openai',/no Minions worker route.*providers compare openai/],
+    ['cerebras',/manual setup.*providers compare cerebras/],
+    ['unlisted-example',/Usage: free-sidekick connect/]
+  ]) {
+    const result = spawnSync(process.execPath,[bin,'connect',id,'--workspace',dir],{cwd:dir,encoding:'utf8',
+      env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,NODE_OPTIONS:'--import='+pathToFileURL(guard).href}});
+    assert.equal(result.status,1,id);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,expected);
+  }
+  assert.deepEqual(await readdir(dir),['offline.mjs']);
+});
+
 test('Arena guides new users and accepts a private one-time catalog key', async t => {
   const {dir} = await ownedTempDir(t,'minions-arena-key-');
   const stub = path.join(dir,'catalog.mjs');
