@@ -194,7 +194,7 @@ function loadSavedKeys(ids = Object.keys(providers), timeout = 20000) {
   return problems;
 }
 
-async function readHidden(prompt) {
+async function readHidden(prompt, output = process.stdout) {
   if (!process.stdin.isTTY) {
     let data = '';
     for await (const chunk of process.stdin) data += chunk;
@@ -210,7 +210,7 @@ async function readHidden(prompt) {
       input.off('data', onData);
       input.pause();
       input.setRawMode(wasRaw);
-      process.stdout.write('\n');
+      output.write('\n');
     }
     function onData(chunk) {
       // A paste can deliver the text and its editing or submit keys together.
@@ -229,7 +229,7 @@ async function readHidden(prompt) {
       }
     }
     input.on('data', onData);
-    process.stdout.write(prompt);
+    output.write(prompt);
   });
 }
 
@@ -994,7 +994,7 @@ Commands:
   --version                                    Print the installed Minions package version
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   probe kilo <publisher/model:free>                       Verify a Kilo model with a synthetic tool round trip
-  discover arena [--json]                                 List model IDs accessible to your Arena API key
+  discover arena [--prompt-key] [--json]                  List Arena model IDs with an environment key or private one-time entry
   discover kilo [--vision]                                List advertised free tool-capable Kilo models
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
@@ -1016,7 +1016,8 @@ const isHelpFlag = arg => arg === '--help' || arg === '-h';
 const literalLocaleArgs = ['locale-entries','locale-entries-in','po-entry'].includes(command) && rest.length >= 2;
 const helpRequested = command === 'help' || isHelpFlag(command) || (!literalLocaleArgs && rest.some(isHelpFlag));
 const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
-const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
+const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover'
+  ? (rest[0] === 'arena' ? [...discoveryFlags,'prompt-key'] : discoveryFlags) : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case '--version': {
@@ -1681,6 +1682,9 @@ else switch (command) {
   case 'connect': {
     installOptions(options);
     const mode=options._[0]??'auto';
+    if (mode === 'arena') {
+      fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference.');
+    }
     const keyed = guidedKeyIds.includes(mode);
     if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
@@ -1917,9 +1921,14 @@ else switch (command) {
   }
   case 'discover': {
     if (rest[0] === 'arena') {
-      if (rest.length > 2 || (rest.length === 2 && rest[1] !== '--json')) fail('Usage: free-sidekick discover arena [--json]');
+      const flags = rest.slice(1);
+      if (flags.some(flag => !['--json','--prompt-key'].includes(flag)) || new Set(flags).size !== flags.length)
+        fail('Usage: free-sidekick discover arena [--prompt-key] [--json]');
       const {discoverArena}=await import('../discovery.mjs');
-      try { console.log(JSON.stringify(await discoverArena(process.env.ARENA_API_KEY),null,2)); }
+      try {
+        const key = flags.includes('--prompt-key') ? await readHidden('Enter your Arena preview API key for this lookup: ', process.stderr) : process.env.ARENA_API_KEY;
+        console.log(JSON.stringify(await discoverArena(key),null,2));
+      }
       catch(error) { console.error('Arena discovery failed: '+error.message); process.exitCode=1; }
       break;
     }

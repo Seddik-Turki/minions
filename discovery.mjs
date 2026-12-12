@@ -56,7 +56,7 @@ export function searchProviderCatalog(query,snapshot) {
 }
 
 export async function discoverArena(key) {
-  if (!key?.trim()) throw Error('Set ARENA_API_KEY privately in the process environment, then retry.');
+  if (!key?.trim()) throw Error('Supply an Arena preview key with --prompt-key in your terminal or set ARENA_API_KEY privately.');
   const source='https://api.arena.ai/v1/models';
   const response=await fetch(source,{headers:{Authorization:'Bearer '+key},redirect:'error',credentials:'omit',
     signal:AbortSignal.timeout(15000)}).catch(()=>{throw Error('Could not reach the Arena model catalog.');});

@@ -3531,6 +3531,32 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
 
+test('Arena guides new users and accepts a private one-time catalog key', async t => {
+  const {dir} = await ownedTempDir(t,'minions-arena-key-');
+  const stub = path.join(dir,'catalog.mjs');
+  await writeFile(stub,`globalThis.fetch = async (url,opts) => {
+    if (url !== 'https://api.arena.ai/v1/models' || opts.headers.Authorization !== 'Bearer synthetic-one-use') process.exit(90);
+    return Response.json({data:[{id:'fixture-model'}]});
+  };`);
+  const cli = (args,input='') => spawnSync(process.execPath,[bin,...args],{cwd:dir,input,encoding:'utf8',
+    env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,ARENA_API_KEY:'environment-sentinel',
+      NODE_OPTIONS:'--import='+pathToFileURL(stub).href}});
+  const guidance = cli(['connect','arena','--workspace',dir]);
+  assert.equal(guidance.status,1);
+  assert.match(guidance.stderr,/waitlist.*discover arena --prompt-key/);
+  for (const flags of [['--prompt-key'],['--json','--prompt-key'],['--prompt-key','--json']]) {
+    const lookup = cli(['discover','arena',...flags],'synthetic-one-use\n');
+    assert.equal(lookup.status,0,lookup.stderr);
+    assert.deepEqual(JSON.parse(lookup.stdout).models,['fixture-model']);
+    assert.doesNotMatch(lookup.stdout+lookup.stderr,/synthetic-one-use|environment-sentinel/);
+  }
+  for (const flags of [['--prompt-key'],['--prompt-key','--prompt-key'],['--prompt-key=invalid']]) {
+    const invalid = cli(['discover','arena',...flags]);
+    assert.equal(invalid.status,1);
+    assert.equal(invalid.stdout,'');
+  }
+  assert.deepEqual(await readdir(dir),['catalog.mjs']);
+});
 test('providers compare describes new-user access before consulting a profile', async t => {
   const {dir} = await ownedTempDir(t,'minions-compare-');
   const guard = path.join(dir,'offline.mjs');
