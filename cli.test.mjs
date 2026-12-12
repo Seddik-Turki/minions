@@ -3708,6 +3708,9 @@ test('providers compare describes new-user access before consulting a profile', 
   const {providers,accountEligibility} = JSON.parse(selected.stdout);
   assert.equal(accountEligibility,'unchecked');
   assert.deepEqual(providers.map(p=>p.id),['gemini','cerebras','arena','openai']);
+  assert.deepEqual(providers.map(p=>p.workerSetup),['guided','manual','no_worker_route','no_worker_route']);
+  assert.equal(providers[1].manualSetup.enableStep,'free-sidekick keys set cerebras');
+  assert.ok(providers[1].manualSetup.probeRoutes.includes('cerebras-gptoss'));
   assert.match(providers[0].freeTierCheck.instruction,/Free Tier project/);
   assert.match(providers[0].freeTierCheck.dataUse,/human review.*EEA, Switzerland or UK/);
   assert.equal(providers[0].freeTierCheck.dataUseSource,'https://aistudio.google.com/docs/terms');

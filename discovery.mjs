@@ -676,25 +676,32 @@ export function compareProviders(ids) {
   const providers = choices.map(choice => {
     const term = choice.trim().toLowerCase();
     const provider = namedCuratedProvider(term);
-    if (provider) return {
-      id:provider.id, name:provider.label, terms:provider.freeTier,
-      ...(provider.accessBasis ? {accessBasis:provider.accessBasis} : {}),
-      namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
-      signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
-      ...(provider.existingKeyNotice ? {existingKeyNotice:provider.existingKeyNotice} : {}),
-      ...(provider.setupGuide && provider.accountEnv ? {manualSetup:{
-        guide:provider.setupGuide, privateEntry:enableStep(provider),
-        interactiveEntry:'free-sidekick keys set '+provider.id,
-        probeRoutes:routes.filter(route => route.platform === provider.id).map(route => route.id)
-      }} : {}),
-      ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
-      ...(provider.freeTierCheck || ['opencode','openrouter'].includes(provider.id) ? {
-        guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',
-          connectArgs:['connect', provider.id]}
-      } : {})
-    };
+    if (provider) {
+      const workerRoutes = routes.filter(route => route.platform === provider.id);
+      const hasAccountGuide = provider.setupGuide && provider.accountEnv;
+      const guided = Boolean(provider.freeTierCheck) || ['opencode','openrouter'].includes(provider.id);
+      return {
+        id:provider.id, name:provider.label, terms:provider.freeTier,
+        ...(provider.accessBasis ? {accessBasis:provider.accessBasis} : {}),
+        workerSetup:guided ? 'guided' : 'manual',
+        namedWorkerModels:workerRoutes.map(route => route.model),
+        signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
+        ...(provider.existingKeyNotice ? {existingKeyNotice:provider.existingKeyNotice} : {}),
+        ...(!guided || hasAccountGuide ? {manualSetup:{
+          ...(!guided ? {enableStep:enableStep(provider)} : {}),
+          ...(hasAccountGuide ? {guide:provider.setupGuide, privateEntry:enableStep(provider),
+            interactiveEntry:'free-sidekick keys set '+provider.id} : {}),
+          probeRoutes:workerRoutes.map(route => route.id)
+        }} : {}),
+        ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
+        ...(guided ? {
+          guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',
+            connectArgs:['connect', provider.id]}
+        } : {})
+      };
+    }
     const researchId = researchProviderId(term);
-    if (researchId) return {id:researchId, namedWorkerModels:[], publicResearch:savedResearch[researchId]};
+    if (researchId) return {id:researchId, workerSetup:'no_worker_route', namedWorkerModels:[], publicResearch:savedResearch[researchId]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });
   return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers:guidedOnly ? providers.filter(p => p.guidedSetup) : providers};
