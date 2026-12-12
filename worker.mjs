@@ -1188,6 +1188,13 @@ async function delegateRequest({task,files=[],images=[],publicDocs=[],terminalOu
   images=[...new Set([...images,...files.filter(f=>typeof f==='string' && /\.(png|jpe?g)$/i.test(f))])];
   if(images.length>3) throw Error('Maximum three images');
   files=files.filter(f=>!images.includes(f));
+  // A task that names a project file but supplies no inputs would reach a worker that cannot see the file.
+  if(!files.length && !images.length && !terminalOutput && !publicDocs.length && process.env.SIDEKICK_ROOT) {
+    const named=[...new Set(task.match(/[\w./\\-]+\.[A-Za-z0-9]{1,8}\b/g) ?? [])].filter(name=>!/^https?:/i.test(name) && !path.isAbsolute(name) && !name.split(/[\\/]/).includes('..'));
+    const present=[];
+    for(const name of named.slice(0,20)) { try { if((await stat(path.join(process.env.SIDEKICK_ROOT,name))).isFile()) present.push(name); } catch {} }
+    if(present.length) throw Error('The task names '+present.slice(0,3).join(', ')+' but files is empty, so the worker cannot read it. Add the path to files and retry.');
+  }
   if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
   if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {
     throw Error('Use editFile with proposeEdit and a local source path listed in files');
