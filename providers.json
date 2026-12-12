@@ -114,8 +114,8 @@
     "url": "https://openrouter.ai/api/v1/chat/completions",
     "keyEnv": "SIDEKICK_OPENROUTER_FREE_KEY",
     "signup": "https://openrouter.ai/settings/keys",
-    "termsSource": "https://openrouter.ai/docs/api_reference/limits",
-    "freeTier": "For a new account with no purchased credits, OpenRouter lists 20 requests/min and 50 per UTC day across :free models. Minions checks the key's reported daily allowance before guided setup. A tool-use check needs two requests.",
+    "termsSource": "https://openrouter.ai/collections/free-models",
+    "freeTier": "For a new account with no purchased credits, OpenRouter lists 20 requests/min and 50 per UTC day across :free models. Failed attempts count toward the daily cap. Minions checks the key's allowance after authorization. A tool-use check needs two requests.",
     "freeModelSuffix": ":free",
     "trainsOnData": null,
     "aliasEnv": [

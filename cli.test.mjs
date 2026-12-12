@@ -2549,6 +2549,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     const commands = result => JSON.parse(result.stderr.split('use the matching command: ').at(-1)).setupCommands;
     const {onboarding} = JSON.parse(missing.stderr.split('use the matching command: ').at(-1));
     assert.match(onboarding.question,/Would you like me to guide you through keyless OpenCode setup/);
+    assert.match(onboarding.openrouter.terms,/no purchased credits.*50 per UTC day.*Failed attempts count/);
+    assert.equal(onboarding.openrouter.termsSource,'https://openrouter.ai/collections/free-models');
     const installGuide = 'https://opencode.ai/docs/';
     assert.ok(missing.stderr.includes(installGuide));
     const explicit = cli(base,'connect','opencode');

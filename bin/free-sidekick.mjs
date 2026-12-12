@@ -1964,6 +1964,7 @@ else switch (command) {
       const keyProviders = guidedKeyIds.map(id => keySetup(id, catalogRoutes, options, workspace));
       const onboarding = {
         question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, private key setup for '+keyProviders.map(p=>p.name).join(', ')+', or setting up a local worker?',
+        openrouter:{terms:providerById.openrouter.freeTier, termsSource:providerById.openrouter.termsSource},
         keyProviders, resume:connectCommand([], options, workspace)
       };
       if (openCode !== 'disabled') {
