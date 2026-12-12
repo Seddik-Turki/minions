@@ -519,6 +519,17 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  replicate:{
+    name:'Replicate', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'After signup, the Try for Free collection offers a limited number of runs on selected models, including image restoration. Continuing after the free limit requires billing and purchased credit.',
+        source:'https://replicate.com/collections/try-for-free'},
+      {claim:'On prepaid billing, auto reload can purchase more credit. A prediction that overruns the prepaid balance can trigger a charge to the default payment method.',
+        source:'https://replicate.com/docs/topics/billing/prepaid-credit'}
+    ],
+    unknown:['Free runs remaining for this account and model','Whether the selected model accepts free API predictions','A tool-backed Minions worker on this provider'],
+    caution:'Use the collection to check a particular model. Its trial does not establish a general-purpose API credit balance.'
+  },
   sambanova:{
     name:'SambaNova Cloud', aliases:['SambaCloud'], checkedAt:'2026-12-12',
     findings:[
