@@ -461,6 +461,10 @@ const savedResearch={
       {claim:'Completing signup and first activating Model Studio in Singapore grants promotional quota for eligible real-time inference. Each model and snapshot has its own balance. For new activations the 90-day window starts at the latest of activation, model release or model approval.',
         source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'},
       {claim:'Continued use can incur pay-as-you-go charges. Free Quota Only defaults to off. Enable it in the console for the intended model before making requests to stop inference when its allowance runs out.',
+        source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'},
+      {claim:'The Singapore console can take up to two hours to show a new grant. On the Free quota page, find the exact model, check its remaining tokens and expiry, and enable Free Quota Only in Actions. Not Supported means the model has no free quota.',
+        source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'},
+      {claim:'HTTP 403 with AllocationQuota.FreeTierOnly means the spending guard stopped inference after quota exhaustion. Leave it enabled for free-only use. The account and its RAM users share that model balance. Switching to another model requires an explicit selection and a separate quota check.',
         source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'}
     ],
     unknown:['Quota balance and expiry for the selected Singapore model','Whether Free Quota Only is enabled for that model in this account','Tool-backed Minions worker verification'],
