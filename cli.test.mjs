@@ -3592,6 +3592,12 @@ test('providers compare describes new-user access before consulting a profile', 
   const all = compare();
   assert.equal(all.status,0,all.stderr);
   assert.ok(JSON.parse(all.stdout).providers.length > providers.length);
+  const hf = compare('huggingface');
+  assert.equal(hf.status,0,hf.stderr);
+  const [hfRow] = JSON.parse(hf.stdout).providers;
+  assert.deepEqual(hfRow.namedWorkerModels,[]);
+  assert.equal(hfRow.guidedSetup,undefined);
+  assert.match(hfRow.publicResearch.findings[0].claim,/zero included monthly/);
   const guided = compare('--guided');
   assert.equal(guided.status,0,guided.stderr);
   const shortlist = JSON.parse(guided.stdout);

@@ -451,6 +451,17 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  huggingface:{
+    checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Hugging Face lists zero included monthly Inference Providers credits for Free users. Using the routed API on the Free plan requires purchased credits.',
+        source:'https://huggingface.co/docs/inference-providers/pricing'},
+      {claim:'PRO includes $2 in monthly compute credits. Team and Enterprise include $2 per seat. These credits are shared across eligible compute services and further usage can consume purchased credits.',
+        source:'https://huggingface.co/docs/inference-providers/pricing'}
+    ],
+    unknown:['Available credit balance and billing account for a particular request','Tool-backed Minions worker verification'],
+    caution:'A new Free account alone does not fund a hosted inference worker.'
+  },
   arena:{
     checkedAt:'2026-12-12',
     model:'coding-router-preview',
