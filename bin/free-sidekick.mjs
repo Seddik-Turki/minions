@@ -1618,12 +1618,13 @@ else switch (command) {
         else if(p.anonymous && process.env[p.optInEnv]!=='1') state='opt_in_required';
         else if(p.keyEnv && !process.env[p.keyEnv]) {
           state='key_missing';
-          setup=p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv && !process.env[p.accountEnv]?' --account <id>':''));
+          setup=p.existingKeyNotice ?? p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv && !process.env[p.accountEnv]?' --account <id>':''));
         } else if(p.accountEnv && !process.env[p.accountEnv]) {
           state='account_id_missing';
           setup='free-sidekick keys set-account '+p.id+' --account <id>';
         }
-        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup};
+        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup,
+          ...(p.termsSource?{termsSource:p.termsSource}:{}), ...(p.freeTierCheck?{freeTierCheck:p.freeTierCheck}:{})};
       });
       console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',providers:rows},null,2));
       break;

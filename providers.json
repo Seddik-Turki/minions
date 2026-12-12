@@ -119,6 +119,7 @@
   },
   {
     "id": "mistral",
+    "access": "account_specific_key",
     "label": "Mistral La Plateforme",
     "url": "https://api.mistral.ai/v1/chat/completions",
     "keyEnv": "SIDEKICK_MISTRAL_FREE_KEY",

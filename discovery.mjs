@@ -618,7 +618,8 @@ export async function providerDossier(id,{offline=false}={}) {
   return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,trainsOnData:curated.trainsOnData??null,
       access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
-      officialSources:[...new Set([curated.termsSource,...selectable.map(r=>r.source)].filter(Boolean))]}:null,
+      ...(curated.freeTierCheck?{freeTierCheck:curated.freeTierCheck}:{}),
+      officialSources:[...new Set([curated.termsSource,curated.freeTierCheck?.billingGuide,curated.freeTierCheck?.limitsPage,...selectable.map(r=>r.source)].filter(Boolean))]}:null,
     routes:selectable,catalog,
     verification:{
       catalogListing:!inventory?'unknown':rows.length?'listed':'not_listed',
@@ -655,7 +656,8 @@ export async function providerDossier(id,{offline=false}={}) {
     researchNeeded:research,
     ...(notes?{localResearch:notes}:{}),
     activation:'none',
-    userActionToEnable:curated?enableStep(curated):null,
+    userActionToEnable:curated?(curated.existingKeyNotice ?? enableStep(curated)):null,
+    ...(curated?.existingKeyNotice?{afterEligibilityConfirmed:enableStep(curated)}:{}),
     ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
       whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
       whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'

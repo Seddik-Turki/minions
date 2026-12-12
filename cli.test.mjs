@@ -89,6 +89,9 @@ test('provider coverage separates local credentials, trials and catalog routes w
   assert.equal(row('cloudflare').state,'account_id_missing');
   assert.match(row('cerebras').terms,/trial/i);
   assert.match(row('cerebras').setup,/keys set cerebras/);
+  assert.equal(row('groq').freeTierCheck.limitsPage,'https://console.groq.com/settings/limits');
+  assert.match(row('mistral').setup,/confirms free Codestral API quota/);
+  assert.match(row('mistral').termsSource,/docs\.mistral\.ai/);
 });
 
 test('the rpc test helper rejects promptly when the server exits before replying, and cleans up', async t => {
@@ -2014,6 +2017,12 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.equal(groq.status,'supported');
   assert.equal(groq.curated.signup,'https://console.groq.com/keys');
   assert.equal(groq.curated.access,'free_key');
+  assert.equal(groq.curated.freeTierCheck.limitsPage,'https://console.groq.com/settings/limits');
+  const mistral=inspect('mistral');
+  assert.equal(mistral.curated.access,'account_specific_key');
+  assert.match(mistral.userActionToEnable,/confirms free Codestral API quota/);
+  assert.equal(mistral.afterEligibilityConfirmed,'free-sidekick keys set mistral');
+  assert.equal(mistral.verification.runnable,'not_checked');
   assert.ok(groq.routes.some(r=>r.id==='groq' && r.model==='openai/gpt-oss-120b'));
   assert.ok(groq.routes.every(r=>Object.keys(r).join()==='id,model,transport,tier,capabilities,source'));
   assert.deepEqual(groq.catalog.models.find(m=>m.model==='openai/gpt-oss-120b'),
