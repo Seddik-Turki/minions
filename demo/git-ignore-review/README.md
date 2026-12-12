@@ -16,3 +16,30 @@ The packet contains synthetic rules and real Git output. For a project investiga
 | `notes.tmp` | The index already contains the file. `AM` means its addition was staged and its working copy was subsequently modified. The `--no-index` check shows the rule that would apply to an untracked copy. |
 
 In this fixture, replacing `cache/` with `/cache/*` excludes the root cache’s children and lets the existing exception select the golden file. Before adapting that edit, check for other directories named `cache`: the original directory pattern also covers those. Confirm the intended paths with `git status` after the proposed edit. [Git ignore rules](https://git-scm.com/docs/gitignore) · [Git check-ignore](https://git-scm.com/docs/git-check-ignore)
+
+### Keep nested caches ignored
+
+Suppose the repository also contains `service/cache/golden.csv`. The reviewer wants exactly one new path available for staging. Replace the first two rules in the root `.gitignore` with these four, keeping their order:
+
+```gitignore
+cache/
+!/cache/
+/cache/*
+!/cache/golden.csv
+```
+
+The first rule still excludes directories named `cache` at any depth. The second reopens the root cache so Git can inspect its children. The third excludes those children, including subdirectories, and the last makes the single file visible.
+
+To check the scope in a working tree containing these untracked paths, run:
+
+```sh
+git status --porcelain=v1 --ignored --untracked-files=all -- cache/golden.csv cache/tmp.csv cache/sub/golden.csv service/cache/golden.csv service/config.csv
+```
+
+| Untracked path | Original rules | One-line root-only edit | Four ordered rules |
+| --- | --- | --- | --- |
+| `cache/golden.csv` | `!!` | `??` | `??` |
+| `cache/tmp.csv` | `!!` | `!!` | `!!` |
+| `cache/sub/golden.csv` | `!!` | `!!` | `!!` |
+| `service/cache/golden.csv` | `!!` | `??` | `!!` |
+| `service/config.csv` | `??` | `??` | `??` |
