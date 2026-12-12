@@ -100,6 +100,8 @@ For a recent run with retained logs, substitute its failed job ID in `gh run vie
 
 For a Python requirements change, [compare two pip dry-run reports](https://github.com/Seddik-Turki/minions/tree/master/demo/pip-plan-review) to see which packages changed version or became explicitly requested.
 
+For a CI workflow change, [review an Actions matrix](https://github.com/Seddik-Turki/minions/tree/master/demo/actions-matrix-review) where the planned job count stays at four while Windows loses its last blocking check.
+
 For a Go CI job where several packages fail to build, the [Go test report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/go-test-failures) connects each package failure to the build ID and compiler output lines in the original JSONL report.
 
 To list actionable failing assertions and their physical line numbers before involving a model, use the [local TAP report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/tap-failures).
