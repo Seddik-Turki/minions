@@ -519,6 +519,19 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  sambanova:{
+    name:'SambaNova Cloud', aliases:['SambaCloud'], checkedAt:'2026-12-12',
+    findings:[
+      {claim:'The Free plan page directs new users to add a payment method and buy credits before their first requests. It also lists an opportunity to earn developer community credits.',
+        source:'https://cloud.sambanova.ai/plans'},
+      {claim:'The rate-limit page describes a Free Tier for accounts without a payment method. For each of gpt-oss-120b and gemma-4-31B-it it lists 20 requests per minute, 20 requests per day and 200,000 tokens per day.',
+        source:'https://docs.sambanova.ai/docs/en/models/rate-limits'},
+      {claim:'The $5 Developer Tier grant announced in February 2025 was a launch offer with a three-month expiry.',
+        source:'https://sambanova.ai/blog/sambanova-cloud-developer-tier-is-live'}
+    ],
+    unknown:['Whether a new account can invoke either model without buying credits','Any promotional grant actually issued to the account, its expiry and what funds subsequent requests','Tool-backed Minions worker verification'],
+    caution:'The signup and rate-limit pages give different expectations. Confirm the account can make a funded request before relying on the published limits.'
+  },
   'ibm-watsonx':{
     name:'IBM watsonx.ai Runtime', aliases:['watsonx.ai','watsonx.ai Runtime'], checkedAt:'2026-12-12',
     findings:[
