@@ -214,6 +214,14 @@ free-sidekick npm-lock @rollup/rollup-linux-x64-gnu
 
 The command reads `package-lock.json` locally. Pass another v2 or v3 lockfile as the second argument to inspect a different build. `optionalDeclarations` counts package records that declare the exact name as optional. `recordedLocations` counts matching top-level and nested installation paths, including the `linkedLocations` subset. A declaration with zero locations gives you a concrete difference to check against the working build’s lockfile. When a location exists, check the failing runner’s install flags, platform and installed files. These counts describe the lockfile snapshot. [npm lockfile format](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/)
 
+If both lockfiles record the package, check resolution on the failing runner immediately after installation. For this Rollup error, run the check from the same project that starts Rollup:
+
+```sh
+node -p "require('node:module').createRequire(require.resolve('rollup')).resolve('@rollup/rollup-linux-x64-gnu')"
+```
+
+A path confirms Node can locate the package from Rollup. If resolution fails, inspect the actual CI install command for `--omit=optional` and check the runner's npm omit configuration. In an offline npm 11.17.0 fixture, including and omitting the same optional tarball both gave one declaration and one recorded location with identical lockfile bytes. Only the install that included it resolved the module. A subsequent native loading error needs its own diagnostic. [npm install omission rules](https://docs.npmjs.com/cli/v11/commands/npm-ci/#omit)
+
 ### Check a Compose variable without sharing its value
 
 When an app cannot find a variable from your `.env` file, run this in the Compose project:
