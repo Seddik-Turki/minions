@@ -2640,7 +2640,10 @@ test('invalid guided selections list alternatives before reading credentials or 
   for(const [args,expected] of [
     [['zai','--model','glm-4.7-flashx'],/Available models: .*glm-4\.5-flash/],
     [['opencode','--model','unlisted'],/Available models: .*opencode/],
-    [['openrouter','--runtime','lmstudio'],/connect local --runtime/]
+    [['openrouter','--runtime','lmstudio'],/connect local --runtime/],
+    [['openrouter','--model','example/paid-model'],/publisher\/model:free.*discover openrouter --offline/],
+    [['openrouter','--model','model:free'],/publisher\/model:free/],
+    [['openrouter','--model'],/publisher\/model:free/]
   ]) {
     const result=spawnSync(process.execPath,['--import',pathToFileURL(guard).href,bin,'connect',...args],{cwd:dir,encoding:'utf8',
       env:{...env,SIDEKICK_ENV_FILE:envFile,HOME:dir,USERPROFILE:dir}});

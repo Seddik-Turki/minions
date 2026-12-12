@@ -1692,6 +1692,11 @@ else switch (command) {
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
+    if(mode==='openrouter' && options.model!==undefined) {
+      const {openRouterFreeModelId}=await import('../discovery.mjs');
+      if(typeof options.model!=='string' || !openRouterFreeModelId.test(options.model))
+        fail('OpenRouter setup needs an exact publisher/model:free ID. Run free-sidekick discover openrouter --offline for bundled candidates, or omit --model for live discovery during setup.');
+    }
     let namedRoutes=[];
     if(opencode || keyed) {
       const available=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
