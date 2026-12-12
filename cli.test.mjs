@@ -3592,6 +3592,12 @@ test('providers compare describes new-user access before consulting a profile', 
   const all = compare();
   assert.equal(all.status,0,all.stderr);
   assert.ok(JSON.parse(all.stdout).providers.length > providers.length);
+  const retired = compare('github-models');
+  assert.equal(retired.status,0,retired.stderr);
+  const [github] = JSON.parse(retired.stdout).providers;
+  assert.equal(github.publicResearch.status,'retired');
+  assert.deepEqual(github.namedWorkerModels,[]);
+  assert.equal(github.guidedSetup,undefined);
   const hf = compare('huggingface');
   assert.equal(hf.status,0,hf.stderr);
   const [hfRow] = JSON.parse(hf.stdout).providers;

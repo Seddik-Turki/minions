@@ -37,7 +37,7 @@ Almost every video sells the same idea: run a **local gateway** that pools free 
 | **Vercel AI Gateway** | "$5 monthly credits" | 🆕 possible: real credits, many models; must never spend beyond the credit |
 | **Kilocode / Kilo Gateway** | Free models (Grok Code Fast 1, Nemotron) | 🆕 keyless 200 req/hour per IP; tool support undocumented |
 | **Cerebras** | "Generous limits" (May 2026 video) | ❌ now a card-required trial |
-| **GitHub Models** | GPT-4o/GPT-5 mini via a GitHub token | ❌ retired July 2026 |
+| **GitHub Models** | GPT-4o/GPT-5 mini via a GitHub token | [Retired July 30, 2026](https://docs.github.com/en/github-models). Check the offline dossier with `free-sidekick providers inspect github-models --offline`. |
 | **Cohere** | Trial key | ❌ 1,000 calls/month, no commercial use |
 | **UnoRouter** (not in videos; from your .env) | 142 `:free` models incl. DeepSeek V4 Flash | ✅ GPT-OSS verified; DeepSeek/GLM need your consent |
 | Crown LLM, XKiro, Backboard, Godmode | Affiliate links or "free for 1 day" | ❌ skip |

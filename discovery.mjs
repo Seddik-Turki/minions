@@ -451,6 +451,15 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  'github-models':{
+    checkedAt:'2026-12-12',
+    status:'retired',
+    findings:[
+      {claim:'GitHub retired GitHub Models on July 30, 2026. Access to the inference API, catalog, playground and bring-your-own-key service ended for all customers.',
+        source:'https://docs.github.com/en/github-models'}
+    ],
+    caution:'GitHub Copilot is a separate service. Use providers compare --guided to find a hosted worker with Minions setup support.'
+  },
   huggingface:{
     checkedAt:'2026-12-12',
     findings:[
