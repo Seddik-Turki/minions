@@ -988,8 +988,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       }
       if(r.status===429 || r.status===503) {
         const now=Date.now();
-        const data=r.status===429 && !direct ? await r.json().catch(()=>null) : null;
-        const aggregate=data?.error?.code==='rate_limit_exceeded';
+        const data=r.status===429 && (!direct || route.platform==='zai') ? await r.json().catch(()=>null) : null;
+        const code=data?.error?.code;
+        if(direct && route.platform==='zai' && (code==='1305' || code===1305)) receipt.providerCode='1305';
+        const aggregate=!direct && code==='rate_limit_exceeded';
         // The gateway's aggregate reset covers multiple keys, not this route.
         const retry=aggregate?null:retryDeadline(r.headers.get('retry-after'),now);
         error.cooldown=retry?.at ?? now+(r.status===429?60000:30000);

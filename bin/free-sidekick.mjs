@@ -1839,8 +1839,9 @@ else switch (command) {
         : expected ? result.served.model===expected.model && result.served.provider===mode
         : true;
       if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider && servedMatches) {receipt=result;break;}
-      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
-        result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
+      const lastAttempt=result?.attempts?.at(-1);
+      tried.push({route,...(mode==='zai' && lastAttempt?.providerCode==='1305' ? {providerCode:'1305'} : {}),reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
+        lastAttempt?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
     }
     if(!receipt && keyed) {
       const report = {tried};
@@ -1860,7 +1861,9 @@ else switch (command) {
       if (tried.some(({reason}) => reason === 'quota_exhausted' || reason === 'rate_limited')) {
         report.quotaRecovery = {
           provider:mode, ...providerById[mode].freeTierCheck,
-          nextStep:'Check the free quota for the selected model. If it becomes available, retry the same provider. Otherwise ask the user which other free option they want.',
+          nextStep:tried.every(attempt=>attempt.providerCode==='1305')
+            ? 'Z.AI reports temporary overload. Wait before retrying this model with the same key.'
+            : 'Check the free quota for the selected model. If it becomes available, retry the same provider. Otherwise ask the user which other free option they want.',
           resume:connectCommand(options.model ? [mode,'--model',options.model] : [mode], options, workspace)
         };
       }

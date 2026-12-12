@@ -2627,6 +2627,25 @@ test('a named provider quota failure guides the user back to the same model and 
     assert.equal(existsSync(path.join(project,'.mcp.json')), false);
   }
 });
+test('Z.AI Flash overload keeps the chosen model and key for a later retry', async t=>{
+  const {dir}=await ownedTempDir(t,'minions-zai-overload-');
+  const mock=path.join(dir,'overload.mjs');
+  await writeFile(mock,"globalThis.fetch=async()=>Response.json({error:{code:'1305',message:'private-sentinel'}},{status:429});");
+  const args=['connect','zai','--model','glm-4.5-flash','--workspace',dir,'--host','claude','--fallback','FreeOnly'];
+  const run=spawnSync(process.execPath,[bin,...args],{cwd:dir,encoding:'utf8',env:{
+    ...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_MEMORY:path.join(dir,'history'),
+    SIDEKICK_ZAI_FREE_KEY:'synthetic',NODE_OPTIONS:'--import='+pathToFileURL(mock).href
+  }});
+  assert.equal(run.status,1);
+  assert.equal(run.stdout,'');
+  assert.doesNotMatch(run.stderr,/private-sentinel/);
+  const report=JSON.parse(run.stderr.slice(run.stderr.indexOf('{"tried":')));
+  assert.deepEqual(report.tried,[{route:'glm-45-flash',reason:'rate_limited',providerCode:'1305'}]);
+  assert.match(report.quotaRecovery.nextStep,/temporary overload/);
+  assert.deepEqual(report.quotaRecovery.resume,{command:process.execPath,args:[bin,...args],cwd:dir});
+  assert.equal(report.credentialRecovery,undefined);
+  assert.equal(existsSync(path.join(dir,'.mcp.json')),false);
+});
 test('rejected keys identify the active source and preserve private retry and registration options', async t => {
   const {dir} = await ownedTempDir(t, 'minions-key-rejection-');
   const secret = 'synthetic-secret-rejection-check';
