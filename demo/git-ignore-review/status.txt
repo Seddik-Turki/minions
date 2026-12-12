@@ -1,0 +1,18 @@
+Fixture .gitignore (lines 1–5 follow)
+cache/
+!cache/golden.csv
+reports/*.csv
+!reports/published.csv
+*.tmp
+$ git ls-files -- cache/golden.csv reports/preview.csv reports/published.csv notes.tmp
+notes.tmp
+$ git check-ignore -v --no-index -- cache/golden.csv reports/preview.csv reports/published.csv notes.tmp
+.gitignore:1:cache/	cache/golden.csv
+.gitignore:3:reports/*.csv	reports/preview.csv
+.gitignore:4:!reports/published.csv	reports/published.csv
+.gitignore:5:*.tmp	notes.tmp
+$ git status --porcelain=v1 --ignored --untracked-files=all -- cache/golden.csv reports/preview.csv reports/published.csv notes.tmp
+AM notes.tmp
+?? reports/published.csv
+!! cache/golden.csv
+!! reports/preview.csv

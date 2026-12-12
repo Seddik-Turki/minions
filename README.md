@@ -200,6 +200,8 @@ Before merging a PR with several closing references, ask Minions to compare each
 
 When a regression bisect ends with several candidates, give Minions the test observations and `git bisect log`. Ask which revisions could have introduced the failure and what check would distinguish them. [Try the skipped-commit exercise](https://github.com/Seddik-Turki/minions/tree/master/demo/bisect-review)
 
+If an ignore rule seems ineffective, give Minions the matching rule, index membership and status for the affected paths. The [Git ignore exercise](https://github.com/Seddik-Turki/minions/tree/master/demo/git-ignore-review) covers an excluded parent directory, a working exception and a tracked file.
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:
