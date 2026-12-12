@@ -523,6 +523,19 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  scaleway:{
+    name:'Scaleway Generative APIs', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Scaleway advertises one million free tokens for new customers using its serverless Generative APIs.',
+        source:'https://www.scaleway.com/en/generative-apis/'},
+      {claim:'Usage above the allowance incurs charges. Projects share the free tier in proportion to usage, so creating a project does not give it a fresh million tokens.',
+        source:'https://www.scaleway.com/en/docs/generative-apis/faq/'},
+      {claim:'API access requires a Scaleway account, owner or appropriate IAM permissions in the organization, and a valid API key created in the console.',
+        source:'https://www.scaleway.com/en/docs/generative-apis/quickstart/'}
+    ],
+    unknown:['Remaining allowance for the organization and its reset date, if any','Whether the account can enforce a hard stop before paid usage','Tool-backed Minions worker verification'],
+    caution:'Check organization usage and spending controls before trying the API. A fresh API key can belong to an organization that has already used its free tokens.'
+  },
   perplexity:{
     name:'Perplexity', checkedAt:'2026-12-12',
     findings:[
