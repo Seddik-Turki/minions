@@ -33,3 +33,5 @@ When a reviewer needs to explain the result, give the worker the three JSON rows
 | Service | Failed | Yes, passed | Passed |
 
 In one trial using only the three rows, Groq GPT-OSS-120B read the capture, cited all three rows correctly and recommended holding the release. Its phrase “configuration test still fails” misstated the sequence: configuration passed initially and first failed on the full run. The tool receipt recorded two requests, 871 input tokens and 568 output tokens. The table above comes directly from the local trace.
+
+One follow-up trial used the per-test question above with the same three input rows and the same Groq model. It got all six table cells right and identified configuration as the new failure. The answer referred to rows 1, 2 and 3, but the receipt had no structured `sourceLines`. We checked each claim against the local replay. This trial used two requests, 831 input tokens and 915 output tokens. Each prompt was tried once on this fixture.
