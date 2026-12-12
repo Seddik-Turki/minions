@@ -2590,6 +2590,30 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('a named provider quota failure guides the user back to the same model and project', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-key-quota-');
+  const mock = path.join(dir, 'offline.mjs');
+  await writeFile(mock, "globalThis.fetch = async () => new Response('synthetic provider response', {status:Number(process.env.TEST_STATUS)});");
+  for (const [status, reason] of [[402,'quota_exhausted'], [429,'rate_limited'], [401,'credentials_rejected']]) {
+    const project = path.join(dir, String(status));
+    await mkdir(project);
+    const args = ['connect','groq','--model','groq','--workspace',project,'--host','claude','--fallback','FreeOnly'];
+    const run = spawnSync(process.execPath, [bin,...args], {cwd:dir,encoding:'utf8',env:{
+      ...env, HOME:project, USERPROFILE:project, LOCALAPPDATA:project, SIDEKICK_MEMORY:path.join(project,'memory'),
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href, TEST_STATUS:String(status)
+    }});
+    assert.equal(run.status, 1, run.stderr);
+    assert.equal(run.stdout, '');
+    const report = JSON.parse(run.stderr.slice(run.stderr.indexOf('{"tried":')));
+    assert.deepEqual(report.tried, [{route:'groq',reason}]);
+    if (status === 401) assert.equal(report.quotaRecovery, undefined);
+    else {
+      assert.equal(report.quotaRecovery.limitsPage, 'https://console.groq.com/settings/limits');
+      assert.deepEqual(report.quotaRecovery.resume, {command:process.execPath,args:[bin,...args],cwd:dir});
+    }
+    assert.equal(existsSync(path.join(project,'.mcp.json')), false);
+  }
+});
 test('doctor reports each registration as verified, stale, unknown or absent, per host and scope', async t => {
   const {dir} = await ownedTempDir(t, 'minions-doctor-stale-');
   const project = path.join(dir, 'project'), home = path.join(dir, 'home'), codexHome = path.join(home, '.codex');

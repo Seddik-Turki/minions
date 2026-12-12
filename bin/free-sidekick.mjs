@@ -1818,7 +1818,17 @@ else switch (command) {
       tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
         result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
     }
-    if(!receipt && keyed) fail('No '+mode+' route passed the read test. '+JSON.stringify({tried}));
+    if(!receipt && keyed) {
+      const report = {tried};
+      if (tried.some(({reason}) => reason === 'quota_exhausted' || reason === 'rate_limited')) {
+        report.quotaRecovery = {
+          provider:mode, ...providerById[mode].freeTierCheck,
+          nextStep:'Check the free quota for the selected model. If it becomes available, retry the same provider. Otherwise ask the user which other free option they want.',
+          resume:connectCommand(options.model ? [mode,'--model',options.model] : [mode], options, workspace)
+        };
+      }
+      fail('No '+mode+' route passed the read test. '+JSON.stringify(report));
+    }
     if(!receipt && opencode) fail('No OpenCode route passed the read test. '+JSON.stringify({tried})+
       ' Run doctor for details, or use connect without opencode to try other configured workers.');
     if(!receipt && hosted) {
