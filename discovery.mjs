@@ -53,7 +53,7 @@ export function searchProviderCatalog(query,snapshot) {
     if(models.length) unverifiedProviders.push({provider,models,docs:entry.docs});
   }
   const research = Object.entries(savedResearch)
-    .filter(([id, entry]) => [id, entry.name, entry.model].some(value => value && matches(value)))
+    .filter(([id, entry]) => [id, entry.name, entry.model, ...(entry.aliases ?? [])].some(value => value && matches(value)))
     .map(([provider, entry]) => ({provider, name:entry.name, checkedAt:entry.checkedAt,
       inspectArgs:['providers','inspect',provider,'--offline']}));
   return {namedRoutes,openRouterEndpoints,unverifiedProviders,research};
@@ -507,6 +507,18 @@ const savedResearch={
     ],
     caution:'GitHub points former users to Microsoft Foundry for model access. Run providers compare azure for its subscription requirements, or providers compare --guided for supported worker setup. GitHub Copilot is a separate service.'
   },
+  'google-vertex':{
+    name:'Google Cloud Gemini platform (formerly Vertex AI)', checkedAt:'2026-12-12',
+    aliases:['Vertex AI','Gemini Enterprise Agent Platform','Google Cloud Gemini platform'],
+    findings:[
+      {claim:'Express mode offers new Google Cloud users with a personal Gmail account up to 90 days of limited model API access without billing information. Existing Cloud users and users who enable billing use a paid tier.',
+        source:'https://docs.cloud.google.com/gemini/platform/models/start/express-mode/overview'},
+      {claim:'Google excludes Gemini platform services from the $300 Welcome credit for users who start a Cloud trial or upgrade to a paid account on or after November 16, 2026.',
+        source:'https://docs.cloud.google.com/free/docs/free-cloud-features'}
+    ],
+    unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
+    caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
+  },
   'aws-bedrock':{
     name:'Amazon Bedrock', checkedAt:'2026-12-12',
     findings:[
@@ -614,7 +626,8 @@ export function compareProviders(ids) {
       } : {})
     };
     const researchId = Object.hasOwn(savedResearch,term) ? term :
-      Object.keys(savedResearch).find(id => savedResearch[id].name.toLowerCase() === term);
+      Object.keys(savedResearch).find(id => [savedResearch[id].name, ...(savedResearch[id].aliases ?? [])]
+        .some(name => name.toLowerCase() === term));
     if (researchId) return {id:researchId, namedWorkerModels:[], publicResearch:savedResearch[researchId]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });

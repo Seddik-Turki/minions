@@ -3697,6 +3697,14 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(github.publicResearch.status,'retired');
   assert.deepEqual(github.namedWorkerModels,[]);
   assert.equal(github.guidedSetup,undefined);
+  const google = compare('Google AI Studio','Vertex AI','Gemini Enterprise Agent Platform');
+  assert.equal(google.status,0,google.stderr);
+  const [studio,vertex,previousName] = JSON.parse(google.stdout).providers;
+  assert.deepEqual(studio.guidedSetup.connectArgs,['connect','gemini']);
+  assert.deepEqual(vertex,previousName);
+  assert.equal(vertex.id,'google-vertex');
+  assert.equal(vertex.guidedSetup,undefined);
+  assert.deepEqual(vertex.namedWorkerModels,[]);
   const cf = compare('cloudflare-workers-ai');
   assert.equal(cf.status,0,cf.stderr);
   const [cloudflare] = JSON.parse(cf.stdout).providers;
