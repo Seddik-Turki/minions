@@ -151,6 +151,8 @@ In a two-workspace replay on npm 11.17.0, the inventory listed both `api` and `u
 
 **Did the named Node test run?** On Node 24.19.0, a misspelled test-name filter produced exit 0 and a TAP summary of one pass. The passing row named only the file, `ok 1 - billing.test.mjs`. Correcting the filter selected the failing assertion and produced `not ok 1 - refund total` with exit 1. When reviewing a targeted CI run, ask Minions to cite the row for the intended test and check its directives. If the report only names the file, check the filter against the declared test name before signing off. [Node test-name filtering](https://nodejs.org/docs/latest-v24.x/api/test.html#filtering-tests-by-name) · [Run the three-case replay](https://github.com/Seddik-Turki/minions/blob/master/demo/tap-failures/replay-name-filter.mjs)
 
+For a green retry, also check whether CI used `--test-rerun-failures`. A named pass can come from a previous attempt. The [retry replay](https://github.com/Seddik-Turki/minions/blob/master/demo/tap-failures/README.md#review-a-green-retry) shows a retry reporting two passes while only one test body ran.
+
 For a saved [Test Anything Protocol](https://testanything.org/) report, run `free-sidekick triage results.tap --local`. It asks a local worker for one actionable finding with the original line number. Check whether a cited `not ok` line has a `TODO` or `SKIP` directive before treating it as the cause of the failed job. The CLI verifies the quote; the worker interprets its meaning.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
