@@ -455,6 +455,17 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  alibaba:{
+    name:'Alibaba Cloud Model Studio', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Completing signup and first activating Model Studio in Singapore grants promotional quota for eligible real-time inference. Each model and snapshot has its own balance. For new activations the 90-day window starts at the latest of activation, model release or model approval.',
+        source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'},
+      {claim:'Continued use can incur pay-as-you-go charges. Free Quota Only defaults to off. Enable it in the console for the intended model before making requests to stop inference when its allowance runs out.',
+        source:'https://www.alibabacloud.com/help/en/model-studio/new-free-quota'}
+    ],
+    unknown:['Quota balance and expiry for the selected Singapore model','Whether Free Quota Only is enabled for that model in this account','Tool-backed Minions worker verification'],
+    caution:'Check the exact model in the Singapore console. The real-time inference grant excludes batch jobs, training and deployments.'
+  },
   anthropic:{
     name:'Anthropic', checkedAt:'2026-12-12',
     findings:[

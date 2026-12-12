@@ -3609,6 +3609,13 @@ test('providers compare describes new-user access before consulting a profile', 
   const byId = compare('arena','togetherai','gemini','gemini','nvidia');
   assert.equal(byName.status,0,byName.stderr);
   assert.equal(byName.stdout,byId.stdout);
+  const trial = compare('Alibaba Cloud Model Studio');
+  assert.equal(trial.status,0,trial.stderr);
+  const [alibaba] = JSON.parse(trial.stdout).providers;
+  assert.equal(alibaba.id,'alibaba');
+  assert.match(alibaba.publicResearch.findings[1].claim,/Free Quota Only defaults to off/);
+  assert.deepEqual(alibaba.namedWorkerModels,[]);
+  assert.equal(alibaba.guidedSetup,undefined);
   const claudeCredits = compare('Anthropic','OpenAI');
   assert.equal(claudeCredits.status,0,claudeCredits.stderr);
   const [anthropic] = JSON.parse(claudeCredits.stdout).providers;
