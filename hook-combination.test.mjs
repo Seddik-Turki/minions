@@ -480,7 +480,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'delegations', 'failed', 'models',
-      'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'nativeSubagents', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'setupChecks', 'unknownOutcome', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 

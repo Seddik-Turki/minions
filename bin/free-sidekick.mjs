@@ -13,6 +13,7 @@
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
 import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
+import {takePluginKeys, applyPluginKeys} from './plugin-keys.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -37,7 +38,17 @@ const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEn
   'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_CODEX_FREE_MODEL', 'SIDEKICK_OPENROUTER_DISCOVERY', ...localEnvNames, 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
 // Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
 // it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
+// Provider IDs whose key came from the Claude Code plugin dialog, for accurate recovery advice.
+// Plugin keys are read (and their variables removed) with the env file, but applied only after the settings file and
+// saved keys, so a key saved with private entry is never shadowed by an older one in the plugin dialog.
+const pluginKeyIds = new Set(), pluginKeys = {};
 function loadEnvFile() {
+  try { loadEnvFileOnly(); } finally { Object.assign(pluginKeys, takePluginKeys(providerCatalog)); }
+}
+function usePluginKeys() {
+  for (const id of applyPluginKeys(pluginKeys, providerCatalog)) pluginKeyIds.add(id);
+}
+function loadEnvFileOnly() {
   const file = process.env.SIDEKICK_ENV_FILE || path.join(packageRoot, '.env');
   if (!existsSync(file)) return;
   let values;
@@ -145,7 +156,10 @@ function windowsKeyEnvironment(extra) {
 }
 
 // Fills missing SIDEKICK_*_FREE_KEY variables from the per-user store. Never prints key values.
-function loadSavedKeys(ids = Object.keys(providers), timeout = 20000) {
+function loadSavedKeys(ids, timeout) {
+  try { return loadSavedKeysOnly(ids, timeout); } finally { usePluginKeys(); }
+}
+function loadSavedKeysOnly(ids = Object.keys(providers), timeout = 20000) {
   const problems = {};
   const missing = ids.filter(id => !process.env[keyVariable(id)]);
   if (!missing.length) return problems;
@@ -1010,6 +1024,7 @@ First run:
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
   free-sidekick demo --screenshot                     Write a synthetic PNG in the current project for a vision check
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
+  free-sidekick statusline preview|install|uninstall [--settings FILE]  Opt in to a Claude Code status line showing this chat's delegations
   free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
@@ -1023,7 +1038,7 @@ Commands:
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp|docker-model-runner]  Select a local tool-capable worker (default runtime: ollama)
-  hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  hooks claude capture|remind|combined|compact|explore|baseline|mcp|rewake [--preview|--install|--uninstall] Print or apply Claude Code hook settings
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -1568,18 +1583,86 @@ else switch (command) {
     } catch (error) { fail(error.message); }
     break;
   }
-  case 'hooks': {
-    const [host, mode] = rest;
-    if (rest.length !== 2 || host !== 'claude' || !['capture', 'remind', 'combined'].includes(mode)) {
-      fail('Usage: free-sidekick hooks claude capture|remind|combined');
+  case 'statusline': {
+    const sl = await import('./statusline.mjs');
+    const [action] = options._;
+    const known = ['_', 'wrap', 'settings'];
+    if (Object.keys(options).some(key => !known.includes(key)) || options._.length > 1 ||
+        (action && !['preview', 'install', 'uninstall'].includes(action)) || options.settings === true)
+      fail('Usage: free-sidekick statusline [--wrap [KEY]] | statusline preview|install|uninstall [--settings FILE]');
+    if (!action) {
+      // Called by Claude Code on every refresh with the status line JSON on stdin.
+      let stdin = '';
+      try { if (!process.stdin.isTTY) stdin = readFileSync(0, 'utf8'); } catch {}
+      console.log(await sl.renderStatusLine(stdin, {wrap: options.wrap === true || (typeof options.wrap === 'string' ? options.wrap : false)}));
+      break;
     }
-    const matcher = mode === 'capture' ? '^(Bash|PowerShell)$'
-      : '^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn|wait|wait_many|follow_up))$';
-    const script = mode === 'remind' ? 'delegation-reminder.mjs' : 'capture-output.mjs';
-    const args = [path.join(packageRoot, 'bin', script)];
-    if (mode === 'combined') args.push('--remind');
-    const handler = {type: 'command', command: process.execPath, args};
-    console.log(JSON.stringify({hooks: {PostToolUse: [{matcher, hooks: [handler]}]}}, null, 2));
+    const settingsFile = path.resolve(options.settings || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'));
+    try {
+      const result = action === 'preview' ? sl.planInstall(settingsFile) : action === 'install' ? sl.install(settingsFile) : sl.uninstall(settingsFile);
+      console.log(JSON.stringify(result, null, 2));
+    } catch (error) { fail(`Could not ${action} the status line in ${settingsFile}: ${error.message}. Nothing was changed.`); }
+    break;
+  }
+  case 'hooks': {
+    const [host, mode] = options._;
+    const modes = ['capture', 'remind', 'combined', 'compact', 'explore', 'baseline', 'mcp', 'rewake'];
+    const actions = ['preview', 'install', 'uninstall'].filter(flag => options[flag] === true);
+    const usage = 'Usage: free-sidekick hooks claude capture|remind|combined|compact|explore|baseline|mcp|rewake [--preview | --install | --uninstall] [--settings FILE] [--servers A,B (mcp only)]';
+    if (options._.length !== 2 || host !== 'claude' || !modes.includes(mode) || actions.length > 1 ||
+        Object.keys(options).some(key => !['_', 'preview', 'install', 'uninstall', 'settings', 'servers'].includes(key)) ||
+        options.settings === true || (options.settings && !actions.length) ||
+        (options.servers !== undefined && (mode !== 'mcp' || typeof options.servers !== 'string' || !/^[\w.-]+(,[\w.-]+)*$/.test(options.servers)))) fail(usage);
+    const handlerFor = (script, extra = []) => ({type: 'command', command: process.execPath, args: [path.join(packageRoot, 'bin', script), ...extra]});
+    let fragment, replaces = [];
+    if (mode === 'compact') {
+      // Keep delegation IDs, cited lines and capture names through compaction. Local transcript only.
+      const handler = handlerFor('compaction-ledger.mjs');
+      fragment = {PreCompact: [{hooks: [handler]}], SessionStart: [{matcher: 'compact', hooks: [handler]}]};
+    } else if (mode === 'rewake') {
+      // Wakes Claude when a background delegation finishes. asyncRewake runs it in the background; exit 2 wakes the session.
+      const memory = process.env.SIDEKICK_MEMORY ? ['--memory', path.resolve(process.env.SIDEKICK_MEMORY)] : [];
+      fragment = {PostToolUse: [{matcher: '^mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__delegate$',
+        hooks: [{...handlerFor('delegation-rewake.mjs', memory), asyncRewake: true, timeout: 600}]}]};
+    } else if (mode === 'mcp') {
+      // Saves mid-size text results from other MCP servers and shows Claude a receipt. Minions' own tools are skipped.
+      // Servers must be named: results from connectors such as mail or documents are never copied into the project unasked.
+      const servers = typeof options.servers === 'string' ? options.servers.split(',').map(s => s.trim()).filter(Boolean) : [];
+      if (!servers.length || servers.some(s => !/^[A-Za-z0-9_.-]+$/.test(s)))
+        fail('Name the MCP servers whose large text results Minions should save, for example: hooks claude mcp --preview --servers ide,chrome. Leave out servers that return private content you do not want stored in the project, and servers whose exact output Claude needs on the next call.');
+      const names = servers.map(s => s.replace(/[.]/g, '\\.')).join('|');
+      fragment = {PostToolUse: [{matcher: `^mcp__(plugin_[A-Za-z0-9_.-]+_)?(${names})__.*`, hooks: [handlerFor('capture-mcp.mjs', ['--servers', servers.join(',')])]}]};
+    } else if (mode === 'baseline') {
+      // Records each native subagent's Claude token use next to the Minions receipts. Counts only, no prompts.
+      const memory = process.env.SIDEKICK_MEMORY ? ['--memory', path.resolve(process.env.SIDEKICK_MEMORY)] : [];
+      fragment = {SubagentStop: [{hooks: [handlerFor('subagent-baseline.mjs', memory)]}]};
+    } else if (mode === 'explore') {
+      // Advisory only: suggests a free worker when a read-only Explore subagent starts. No permission decision.
+      fragment = {PreToolUse: [{matcher: '^(Agent|Task)$', hooks: [handlerFor('explore-hint.mjs')]}]};
+    } else {
+      const matcher = mode === 'capture' ? '^(Bash|PowerShell)$'
+        : '^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn|wait|wait_many|follow_up))$';
+      const handler = handlerFor(mode === 'remind' ? 'delegation-reminder.mjs' : 'capture-output.mjs', mode === 'combined' ? ['--remind'] : []);
+      fragment = {PostToolUse: [{matcher, hooks: [handler]}]};
+      // Capture, remind and combined overlap, so installing one replaces the others.
+      replaces = ['capture-output.mjs', 'delegation-reminder.mjs'];
+    }
+    if (!actions.length) { console.log(JSON.stringify({hooks: fragment}, null, 2)); break; }
+    // Consent-first settings edit: --preview shows the change, --install/--uninstall apply it with a backup.
+    const {planHooks, writeSettings} = await import('./claude-settings.mjs');
+    const settingsFile = path.resolve(options.settings || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'));
+    try {
+      const plan = planHooks(settingsFile, fragment, actions[0] === 'uninstall' ? 'uninstall' : 'install', replaces);
+      const {next, source, ...summary} = plan;
+      if (actions[0] !== 'preview' && plan.action !== 'none') {
+        writeSettings(settingsFile, next, {source});
+        summary.action = plan.action === 'install' ? 'installed' : 'uninstalled';
+        summary.backup = existsSync(settingsFile + '.minions-backup') ? settingsFile + '.minions-backup' : null;
+        summary.original = existsSync(settingsFile + '.minions-original') ? settingsFile + '.minions-original' : null;
+        summary.note = 'Claude Code reads hook settings at session start. Start a new chat or run /hooks to load the change.';
+      }
+      console.log(JSON.stringify(summary, null, 2));
+    } catch (error) { fail(`Could not update hooks in ${settingsFile}: ${error.message}. Nothing was changed.`); }
     break;
   }
   case 'captures': {
@@ -1783,6 +1866,7 @@ else switch (command) {
     if(mode==='openrouter' && keyProblems.openrouter)
       fail('Saved OpenRouter key could not be read ('+keyProblems.openrouter+'). Check the credential store and retry.');
     if (keyed && keyProblems[mode]) fail('The saved '+mode+' key could not be read. Check the credential store and retry.');
+    if (keyed && process.env[keyEnv]) keySource ??= pluginKeyIds.has(mode) ? 'plugin' : 'saved_key';
     let openCodeBin;
     if((opencode || mode==='auto') && process.env.SIDEKICK_OPENCODE_CLI!=='0') {
       const {findOpenCode}=await import('../cli-worker.mjs');
@@ -1948,12 +2032,13 @@ else switch (command) {
         const fixes = {
           environment:'Update the key privately in the environment that launches Minions, or remove the override to use the saved key.',
           env_file:'Update the key privately in the Minions env file, or remove that entry to use the saved key.',
+          plugin:'This key came from the Claude Code plugin settings. Replace it there, or save a replacement with private key entry, which takes precedence.',
           settings:'Remove the key override from Minions profile settings before using private key entry.'
         };
         report.credentialRecovery = {
           provider:mode, source:keySource ?? 'saved_key', signup, resume,
           nextStep:fixes[keySource] ?? 'Open the provider dashboard and enter the replacement free-tier key in your own terminal.',
-          ...(keySource && keySource !== 'settings' ? {} : {privateEntry})
+          ...(!keySource || ['settings','saved_key','plugin'].includes(keySource) ? {privateEntry} : {})
         };
       }
       if (tried.some(({reason}) => reason === 'quota_exhausted' || reason === 'rate_limited')) {

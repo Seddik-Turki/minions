@@ -5,7 +5,14 @@
   "author": {
     "name": "Minions (Side-Kicks)"
   },
-  "keywords": ["subagents", "free", "delegation", "mcp", "logs", "cost"],
+  "keywords": [
+    "subagents",
+    "free",
+    "delegation",
+    "mcp",
+    "logs",
+    "cost"
+  ],
   "network": {
     "hosts": [
       "oai.endpoints.kepler.ai.cloud.ovh.net",
@@ -21,7 +28,54 @@
     "free-sidekick": {
       "type": "stdio",
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/free-sidekick.mjs", "serve"]
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/free-sidekick.mjs",
+        "serve"
+      ],
+      "env": {
+        "MINIONS_PLUGIN_KEY_GROQ": "${user_config.groq_key}",
+        "MINIONS_PLUGIN_KEY_GEMINI": "${user_config.gemini_key}",
+        "MINIONS_PLUGIN_KEY_OPENROUTER": "${user_config.openrouter_key}",
+        "MINIONS_PLUGIN_KEY_CEREBRAS": "${user_config.cerebras_key}",
+        "MINIONS_PLUGIN_KEY_NVIDIA": "${user_config.nvidia_key}"
+      }
+    }
+  },
+  "userConfig": {
+    "groq_key": {
+      "type": "string",
+      "title": "Groq API key (optional)",
+      "description": "Free-tier key from https://console.groq.com/keys. Stored in Claude Code's credential store and never written to project files. Leave blank to use keyless routes or a key you already set elsewhere.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_key": {
+      "type": "string",
+      "title": "Google AI Studio (Gemini) API key (optional)",
+      "description": "Free-tier key from https://aistudio.google.com/apikey. Stored in Claude Code's credential store and never written to project files. Leave blank to use keyless routes or a key you already set elsewhere.",
+      "sensitive": true,
+      "required": false
+    },
+    "openrouter_key": {
+      "type": "string",
+      "title": "OpenRouter API key (optional)",
+      "description": "Free-tier key from https://openrouter.ai/settings/keys. Stored in Claude Code's credential store and never written to project files. Leave blank to use keyless routes or a key you already set elsewhere.",
+      "sensitive": true,
+      "required": false
+    },
+    "cerebras_key": {
+      "type": "string",
+      "title": "Cerebras API key (optional)",
+      "description": "Free-tier key from https://cloud.cerebras.ai. Stored in Claude Code's credential store and never written to project files. Leave blank to use keyless routes or a key you already set elsewhere.",
+      "sensitive": true,
+      "required": false
+    },
+    "nvidia_key": {
+      "type": "string",
+      "title": "NVIDIA API key (optional)",
+      "description": "Free-tier key from https://build.nvidia.com/settings/api-keys. Stored in Claude Code's credential store and never written to project files. Leave blank to use keyless routes or a key you already set elsewhere.",
+      "sensitive": true,
+      "required": false
     }
   }
 }

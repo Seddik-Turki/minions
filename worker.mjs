@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter,openRouterFreeModelId as freeModelId} from './discovery.mjs';
 import {runCodexWorker} from './bin/codex-account.mjs';
@@ -464,9 +465,15 @@ export async function remember({model,capability,supported,source}) {
   await record(route,{kind:'capability',capability,supported,source:url.href});
   return {recorded:true,model,capability,supported};
 }
+// Setup checks (workspace challenges, connect probes) reuse the delegation path. Receipts written
+// inside this scope carry purpose:'setup' so usage views never count them as work the user delegated.
+const receiptPurpose = new AsyncLocalStorage();
+export const asSetupCheck = fn => receiptPurpose.run('setup', fn);
+const setupChallengeFile = /^minions-session-(?:[a-z][a-z-]*-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/;
 async function record(route, details) {
   await mkdir(path.dirname(memory),{recursive:true});
-  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),route:route.profile,model:route.model,...details})+'\n');
+  const purpose = receiptPurpose.getStore();
+  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),route:route.profile,model:route.model,...details,...(purpose?{purpose}:{})})+'\n');
 }
 // Routing history is advisory. A locked, full or read-only history file must never
 // turn a finished worker answer into a failed delegation.
@@ -1154,7 +1161,12 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
+export function delegate(request={}, options={}) {
+  const files = Array.isArray(request?.files) ? request.files : [];
+  const challenge = files.length > 0 && files.every(file => typeof file === 'string' && setupChallengeFile.test(path.basename(file)));
+  return challenge && !receiptPurpose.getStore() ? asSetupCheck(() => delegateRequest(request, options)) : delegateRequest(request, options);
+}
+async function delegateRequest({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1426,6 +1438,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       onRoute?.(null);
     }
     receipt.elapsedMs=Date.now()-start;
+    // An attempt that returned no answer without raising an error still failed: label it, so the receipt never reads
+    // as a finished delegation while the next route is working.
+    if(!answer && !receipt.reason) receipt.reason='empty_answer';
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
     const {targetedFiles,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
@@ -1473,7 +1488,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
-  if(attempts.length) await recordQuietly({},{kind:'turn_failed',delegationId,turn});
+  // Also when no route could be tried, so anything watching the receipts (the background wake-up hook) sees the end.
+  await recordQuietly({},{kind:'turn_failed',delegationId,turn,...(attempts.length?{}:{reasonCode})});
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
 

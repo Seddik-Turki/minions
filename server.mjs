@@ -3,7 +3,7 @@ import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile,realpath,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
-import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
+import {delegate,asSetupCheck,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
@@ -262,8 +262,8 @@ async function respond(msg){
 }
 async function runProbe(onlyRoute) {
   const code=randomUUID();
-  const result=await delegate({task:'Read the terminal capture and return the verification code exactly.',
-    terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute});
+  const result=await asSetupCheck(()=>delegate({task:'Read the terminal capture and return the verification code exactly.',
+    terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute}));
   const verified=verifiedProbe(result,code);
   const review=result.status==='completed'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})

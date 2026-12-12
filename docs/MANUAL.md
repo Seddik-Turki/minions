@@ -55,6 +55,14 @@ OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key 
 
 On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
 
+### Keys from the Claude Code plugin dialog
+
+When Minions is installed as a Claude Code plugin, enabling it can show a configuration dialog with optional fields for Groq, Gemini, OpenRouter, Cerebras and NVIDIA keys. Claude Code keeps these sensitive values in its own credential store, not in settings or project files, and passes them only to the Minions MCP server. Leave every field blank to use keyless routes or keys you already set.
+
+A plugin key never replaces another key. The order is: the environment, Free Sidekick's `.env`, saved user settings, keys saved with `keys set` or `keys login`, then the plugin dialog. An option you never filled in reaches the server as an empty value and is ignored. The server removes the plugin variables at startup, so worker and tool processes never see them. Claude Code's documentation does not list sensitive options in `/config` or describe another way to change them. To replace a plugin key, change it in the plugin settings or save a new key with `keys set`, which takes precedence.
+
+Verified with Claude Code 2.1.332 and `--plugin-dir`: with no options set, the server started and all five tools loaded. A configured option reached the server with its full length. Entering a value through the dialog itself, and storing it in the credential store, have not been tested end to end.
+
 ## Finding new free providers
 
 Ask the host agent directly, for example: “Find a free vision worker outside my current providers. Check the provider’s own quota and overage terms, and ask me before connecting an account or sending a test file.” The parent uses its web search alongside the catalog. For a named provider, read `sidekick://providers/inspect/<id>` over MCP or run `free-sidekick providers inspect <id>` in a terminal. Both show what Minions already knows and which integration questions remain. For an unsupported ID, the dossier includes a `researchBrief` with search queries and the evidence to collect. Use it with the host search tool, record provider sources and observation dates, and flag unresolved questions before proposing a connection. A search can surface providers absent from the catalog.
@@ -172,7 +180,22 @@ Add an entry to `providers.json` (endpoint, key variable, data policy) and route
 
 ### Generate Claude Code hook settings
 
-Run `free-sidekick hooks claude combined` to print the capture and reminder settings for your installation. Use `capture` or `remind` for a single feature. From a checkout, run `node bin/free-sidekick.mjs hooks claude combined`. Merge the generated entry into `hooks.PostToolUse` in your Claude Code settings, replacing any earlier Minions entry and keeping entries for other tools. The command prints JSON and leaves your settings untouched. Generate a fresh fragment if you move Node or the Minions installation.
+Run `/sidekick-hooks` in Claude Code, or in a terminal run `free-sidekick hooks claude combined --preview` and then `--install`. Use `capture` or `remind` for a single feature. From a checkout, run `node bin/free-sidekick.mjs hooks claude combined --install`. Install edits `~/.claude/settings.json` (or `--settings FILE`) after saving `settings.json.minions-backup`. It replaces any earlier Minions hook entry, including one from a moved or updated install, and keeps hooks for other tools and all other settings. Capture, remind and combined replace each other, so the reminder never runs twice. `--uninstall` removes only Minions entries. A settings file that is not valid JSON, or whose `hooks` value is not an object, is never changed. Without a flag the command prints the JSON fragment and changes nothing. The same flags work for the `compact` and `explore` modes below. Start a new chat after installing, because Claude Code reads hooks at session start. Install again after moving Node or the Minions installation.
+
+### Optional Claude Code status line
+
+Run `/sidekick-statusline` in Claude Code, or `free-sidekick statusline preview` and then `free-sidekick statusline install` in a terminal. The status line shows Minions activity for the current chat only:
+
+```text
+Minions · this chat: 2 delegations · 15.9k worker tokens · 48 KB kept out · 1 setup check
+```
+
+- **Delegations** count tool-backed delegation turns started in this chat. Workspace challenges and `connect` probes appear separately as setup checks and are never counted as delegations.
+- **Worker tokens** are the input plus output tokens the free workers reported. They are not Claude tokens.
+- **Kept out** is capture payload replaced by receipts in this chat, when the output-capture hook is enabled.
+- A new chat in the same project starts at `no delegations yet`. Without a session ID the line reads `chat not identified`.
+
+Rendering reads the local receipt history and capture records. It makes no network or model calls and writes nothing. Install edits the `statusLine` key in `~/.claude/settings.json` (or `--settings FILE`) after saving `settings.json.minions-backup`. Other settings are kept. If you already have a status line, Minions saves it to `~/.free-sidekick/statusline-previous.json`, runs it with the same input, and prints its output unchanged above the Minions line. `free-sidekick statusline uninstall` restores it. A settings file that is not valid JSON is never changed. The command uses the absolute path of the current install, so run install again after moving or updating Minions.
 
 ### Optional Claude Code reminder
 
@@ -210,7 +233,64 @@ To recover a lost receipt, read the MCP resource `sidekick://workspace/captures`
 
 Use the same workspace root for the hook and the Minions server. The hook takes `MINIONS_CAPTURE_ROOT`, then `CLAUDE_PROJECT_DIR`, then the hook event's working directory. When Claude supplies its own saved-output path, Minions preserves Claude’s native reference. The hook may have received only a preview. For an existing workspace log, give the worker the original workspace-relative path. For a new command whose entire output must reach a worker, redirect to a fresh workspace file on the first invocation. The original tool result passes through for small outputs, images, streams over the worker's 16 MiB per-file limit, or failed writes. Captures are unredacted, Git-ignored, and retained locally until you remove them. Keep needed captures through outstanding worker calls.
 
-**Commands that may fail.** Claude Code can emit `PostToolUseFailure` for a nonzero Bash exit. In that case the capture hook produces no receipt. When the complete log matters, redirect stdout and stderr to fresh workspace files on the first run, for example `npm test > test-run.stdout 2> test-run.stderr`. Use filenames that are free to create and keep the command’s exit status. Claude may ask for permission to write the files. If a failure already happened, check the tool result and existing logs before deciding whether another run is safe. Pass the relevant log path to `delegate.files` when sharing is authorized.
+**Commands that may fail.** Claude Code can emit `PostToolUseFailure` for a nonzero Bash exit. In that case the capture hook produces no receipt. Measured in Claude Code 2.1.332: for a failed command with 30 KB of output, Claude Code kept about 5 KB from each end, replaced the middle with `... [20011 characters truncated] ...`, and saved no copy. The hook event receives the same shortened text, so no hook can recover the middle. The failing test line was in the dropped part. In our trials Sonnet and Haiku usually reran the command with output redirected and found it; an advisory hook pointing at that rerun changed no outcome in three matched pairs, so Minions does not ship one. When the complete log matters, redirect stdout and stderr to fresh workspace files on the first run, for example `npm test > test-run.stdout 2> test-run.stderr`. Use filenames that are free to create and keep the command’s exit status. Claude may ask for permission to write the files. If a failure already happened, check the tool result and existing logs before deciding whether another run is safe. Pass the relevant log path to `delegate.files` when sharing is authorized.
+
+### Optional Claude Code MCP output capture
+
+Other MCP servers can return large text results, such as IDE diagnostics, page text or database rows. Claude Code already saves a result over its own MCP output limit to a file. A smaller result still enters context whole: in one run a 65 KB result was saved by Claude Code, while a 26 KB result went into context. Run `free-sidekick hooks claude mcp --preview --servers ide,chrome`, then the same with `--install` (or `/sidekick-hooks mcp`). Naming the servers is required, so results from connectors such as mail, documents or chat are never copied into the project unless you list them. The hook only runs for the servers you name.
+
+When a text-only MCP result is at least 16 KiB, the hook saves it verbatim under `minions-captures/`. Claude then sees a short receipt with the server and tool name, the saved path, about 1 KiB of the head, the first `ERROR`/`error:` marked line, and about 2 KiB of the tail. `captures list` and `usage` include these captures. Results that contain images or other block types, carry annotations, come from Minions' own tools, come from a subagent, or exceed 16 MiB are left unchanged. Leave out servers whose exact output Claude needs on the next call, such as element references.
+
+**Measured.** In Claude Code 2.1.332 on Sonnet 5.5, two chats called a synthetic diagnostics server that returned 26 KB (480 lines) and asked for its one TS2345 error. Both answered correctly. The hooked chat read the saved file with Grep once. It wrote 19,218 cache tokens against 27,319 and cost USD 0.098 against 0.125. That is one pair, not an average.
+
+### Claude Code log-reader agent
+
+The plugin ships an agent, `free-sidekick:log-reader`, for questions about long logs, test or CI output, large text files and screenshots. It runs on Haiku with read-only tools. It tries one exact Grep when the question names a searchable term. Otherwise it hands whole-file reading to a free worker through `delegate`, verifies each cited line with a small Read, and replies with `path:line` citations and the delegation ID. If the worker fails, it says so and falls back to targeted Grep and Read. Claude can choose it from its description, or you can ask for it by name. Agents load at session start, so restart Claude Code after installing or updating the plugin.
+
+**Measured.** Claude Code 2.1.332, Sonnet 5.5 parent chat, a 190 KB synthetic incident log, question: which change caused the checkout errors, and what was the chain of effects. Three runs per arm, all correct:
+
+| | log-reader (Haiku) | Explore (Sonnet, default) |
+|---|---|---|
+| Total chat cost, USD | 0.142, 0.137, 0.128 | 0.316, 0.204, 0.342 |
+| Subagent input tokens, including cache | 111k, 46k, 108k | 448k, 237k, 593k |
+
+Each log-reader run delegated once. Two delegations were answered by the keyless OpenCode Nemotron route (90k and 55k worker input tokens); the first hit a Groq rate limit, and the agent finished with Grep and Read. Much of the difference comes from Haiku against Sonnet, not only from delegation. Two of the Explore runs had a `SubagentStart` hint that did not change their behaviour (see the Explore hint section).
+
+### Optional Claude Code background wake-up
+
+A background delegation (`delegate` with `background: true`) lets Claude keep working, but if Claude ends its turn, nothing tells it when the worker is done. Run `free-sidekick hooks claude rewake --preview`, then `--install` (or `/sidekick-hooks rewake`). The installed `PostToolUse` hook runs with Claude Code's `asyncRewake` option and a 600-second timeout. It waits in the background for that delegation's final receipt in the local history. When the receipt arrives, it exits with code 2, which wakes Claude, even in an idle session, with one line: the delegation ID, whether it completed, failed or was cancelled, the serving model, and the `wait_many` call that collects it. The note never contains the worker's answer. A failed attempt that falls back to another route does not count as finished. The hook gives up silently after 540 seconds. Claude Code ends async hooks when a `claude -p` run finishes, so the wake-up applies to sessions that stay open.
+
+**Measured.** Claude Code 2.1.332, Haiku 5.5, a session kept open with streaming input. Claude started a background delegation on a 190 KB synthetic log and ended its turn. With the hook, it woke without any new message after the keyless OpenCode worker finished, called `wait_many`, checked the cited line with Read and answered correctly (line 1180). In the control session without the hook, the delegation also finished within the 150-second window, but Claude was never woken.
+
+### Optional Claude Code compaction ledger
+
+Compaction summaries can drop delegation IDs, so Claude can no longer ask a `follow_up` or reopen a capture. Run `free-sidekick hooks claude compact --preview`, then `--install` (or `/sidekick-hooks compact`).
+
+- **Before compaction** the hook rebuilds this chat's Minions references from the local transcript and asks the summary to keep them verbatim. It includes delegation IDs with turn numbers, the serving model, cited `file:line` locations, the first 160 characters of each answer and `minions-captures/...` file names.
+- **After compaction** (`SessionStart` with source `compact`) it adds the same list back as context. Other session starts add nothing.
+- If the transcript is not on disk yet, the hook uses this chat's receipts instead. Those give IDs, turns and models but no citations. A forked chat has no receipts of its own before its first delegation, so it gets nothing.
+
+The hook reads only local files. It makes no network or model calls, writes nothing, and keeps its output under Claude Code's 10,000-character context cap, newest entries first. Any error produces no output, so compaction is never blocked.
+
+**Measured.** We ran two matched Claude Code 2.1.332 chats on Sonnet 5.5. Each made one delegation and then read 69 KB of synthetic files. Each chat then ran `/compact` and was asked, with no tools, for the exact delegation ID, turn and cited line. With the hook, the answer matched the receipt exactly (`498ff63d-…`, turn 1, `build.log:3`). Without it, Claude replied that the ID and turn were unknown and gave only `build.log:3`. This is one pair. It shows the mechanism works, not an average recall rate.
+
+### Optional Claude Code Explore hint
+
+Claude Code's Explore subagent is read-only and billed as Claude usage. Run `free-sidekick hooks claude explore --preview`, then `--install` (or `/sidekick-hooks explore`). When Claude starts an Explore subagent, the hook adds one advisory sentence. It says a free Minions worker can read long logs, test output, large files, screenshots or public docs and return cited lines. It also says to keep the subagent for broad code search or judgment across many files.
+
+The hint is advisory only. It returns no permission decision and never changes the subagent's input, so the subagent always runs as planned. It appears on the first Explore start in a chat and then on every fifth. Other subagent types get nothing. The hook keeps one counter per chat, under a hashed name, in the reminder state directory (`FREE_SIDEKICK_REMINDER_STATE_DIR` or `~/.free-sidekick/reminders`). It stores no prompts and makes no network calls.
+
+**Measured.** In Claude Code 2.1.332 on Sonnet 5.5, two chats each started one Explore subagent on a 3,000-line synthetic log. Asked to quote any hint it had seen, the hooked chat quoted the hint verbatim and the other reported none. In a second pair, each chat then had to find an error in another 3,000-line log by the cheapest available means. Both chats used Grep with the search term `ERROR` instead of a worker or subagent, which is the right choice when a direct search works. These two pairs show the hint is delivered. They do not measure how often it moves work to a free worker.
+
+**A hint inside the subagent was tested and not shipped.** A `SubagentStart` hook can add context to the Explore subagent itself, and Explore can see the Minions tools (deferred, loaded through ToolSearch). In three Sonnet 5.5 runs on a 190 KB incident log, two of them with a hint telling Explore to delegate whole-file reading, Explore never loaded or called `delegate`; it used Grep and partial Reads, and every run found the right cause. Its own input tokens ranged from about 237k to 593k across those runs, so one pair on a task like this cannot show a saving either way.
+
+### Optional Claude Code subagent baseline
+
+Minions should claim savings only against a measured baseline. Run `free-sidekick hooks claude baseline --preview`, then `--install` (or `/sidekick-hooks baseline`). When any built-in subagent finishes, the `SubagentStop` hook reads that subagent's own transcript and appends one line to `native-subagents.ndjson` beside the Minions receipts. The line holds the agent type, model, model calls, token counts (input, cache writes, cache reads, output), tool-call counts by tool name and duration. It stores no prompts, answers, file names or tool inputs, and the agent ID is hashed. Routing never reads this file.
+
+`free-sidekick usage` and `/sidekick-usage` then add a line such as `Native subagents (Claude usage, for comparison): 1 runs · 3 model calls · 73742 input tokens (61300 cache reads) / 387 output · Explore 1`. Those numbers are Claude usage, not Minions usage. Cache reads are usually billed at a lower rate than other input. A subagent run and a delegation are only comparable when they did the same task.
+
+**Measured.** In Claude Code 2.1.332 on Sonnet 5.5, an Explore subagent asked for the first error in a 3,000-line synthetic log made 3 model calls: 6 uncached input tokens, 12,436 cache-write tokens, 61,300 cache-read tokens and 387 output tokens, using one Glob and one Grep. The recorder reproduced those figures from the hook event.
 
 ## Checking free endpoint fallback coverage
 

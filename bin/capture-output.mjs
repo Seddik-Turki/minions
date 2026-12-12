@@ -293,6 +293,72 @@ async function capture(event) {
   return updated;
 }
 
+// MCP tool output (opt-in through bin/capture-mcp.mjs). Claude Code already saves results over its own MCP limit to a
+// file, so this handles the mid-size range: text-only results of at least 16 KiB that would otherwise enter context whole.
+// Minions' own tools and subagent calls are never captured. servers, when given, limits capture to those MCP servers.
+const HEAD_BYTES = 1 * KIB;
+const MCP_TOOL = /^mcp__(.+?)__(.+)$/;
+export function planMcp(event, {servers} = {}) {
+  if (event?.hook_event_name !== 'PostToolUse' || event.agent_id || event.agent_type) return null;
+  const match = typeof event.tool_name === 'string' && MCP_TOOL.exec(event.tool_name);
+  if (!match || /free-sidekick$/.test(match[1])) return null;
+  const server = typeof event.mcp_server?.name === 'string' ? event.mcp_server.name : match[1];
+  if (servers?.length && !servers.includes(server)) return null;
+  const blocks = event.tool_response;
+  if (!Array.isArray(blocks) || !blocks.length || !blocks.every(b => b && b.type === 'text' && typeof b.text === 'string' && Object.keys(b).length === 2)) return null;
+  const text = blocks.map(b => b.text).join('\n');
+  const size = bytesOf(text);
+  if (!isText(text) || size < CAPTURE_MIN_BYTES || size > STREAM_MAX_BYTES) return null;
+  return {text, size, server, tool: match[2]};
+}
+
+function head(text, limit = HEAD_BYTES) {
+  const buffer = Buffer.from(text, 'utf8');
+  if (buffer.length <= limit) return text;
+  const cut = buffer.subarray(0, limit).toString('utf8').replace(/\uFFFD$/, '');
+  const newline = cut.lastIndexOf('\n');
+  return newline > 0 ? cut.slice(0, newline) : cut;
+}
+
+export function mcpReceipt({text, size, server, tool, savedPath}) {
+  const first = head(text), ending = tail(text);
+  const severe = firstSevereLine(text, text.length - ending.length);
+  const lines = [`[minions capture] ${size} bytes of MCP output from ${server} ${tool} in local capture.`, 'saved: ' + savedPath,
+    '--- head ---', first];
+  if (severe && severe.line && !first.includes(severe.line)) lines.push(`--- earlier line ${severe.number} ---`, severe.line);
+  lines.push('--- tail ---', ending,
+    'This file is a copy of the tool result. Known identifier or error? Search the file locally. For broader questions, pass it in ' +
+    'mcp__free-sidekick__delegate files and ask for file and line citations.');
+  return lines.join('\n');
+}
+
+export async function captureMcpOutput(event, options = {}) {
+  const decided = planMcp(event, options);
+  if (!decided) return;
+  const root = process.env.MINIONS_CAPTURE_ROOT || process.env.CLAUDE_PROJECT_DIR || event.cwd;
+  if (typeof root !== 'string' || !root) return;
+  const safe = await capturesDirectory(root);
+  if (!safe) return;
+  const base = new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomBytes(6).toString('hex');
+  const file = path.join(safe.dir, base + '.stdout'), created = [];
+  try { await saveExclusive(file, decided.text, created); }
+  catch { for (const f of created) await rm(f, {force: true}).catch(() => {}); return; }
+  const savedPath = path.relative(safe.realRoot, file).split(path.sep).join('/');
+  const updated = [{type: 'text', text: mcpReceipt({...decided, savedPath})}];
+  const metadata = {version: 1, time: new Date().toISOString(), source: 'mcp', originalBytes: decided.size, replacementBytes: bytesOf(updated[0].text)};
+  if (typeof event.session_id === 'string' && event.session_id.length <= 128) metadata.sessionId = event.session_id;
+  const sidecars = [];
+  try { await saveExclusive(path.join(safe.dir, base + '.usage.json'), JSON.stringify(metadata), sidecars); }
+  catch { for (const f of sidecars) await rm(f, {force: true}).catch(() => {}); }
+  return updated;
+}
+
+export async function readHookEvent() {
+  const raw = await readStdin();
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
 async function main() {
   const raw = await readStdin();
   if (!raw) return;

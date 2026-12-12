@@ -17,6 +17,7 @@
     "usage.mjs",
     "feedback.mjs",
     "commands/",
+    "agents/",
     "codex/prompts/",
     "codex/skills/",
     "cli-worker.mjs",
@@ -45,7 +46,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs hook-combination.test.mjs local-runtimes.test.mjs feedback.test.mjs",
+    "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs hook-combination.test.mjs local-runtimes.test.mjs feedback.test.mjs statusline.test.mjs compaction-ledger.test.mjs explore-hint.test.mjs claude-settings.test.mjs subagent-baseline.test.mjs plugin-keys.test.mjs capture-mcp.test.mjs log-reader-agent.test.mjs delegation-rewake.test.mjs",
     "doctor": "node bin/free-sidekick.mjs doctor",
     "test:package": "node --test package.test.mjs"
   },
