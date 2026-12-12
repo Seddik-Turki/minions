@@ -270,7 +270,7 @@ async function setKey(id, options = {}, issuedKey) {
   if (!issuedKey && providerById[id].signup) {
     const provider=providerById[id];
     if(provider.access==='free_trial_key') console.log(provider.freeTier);
-    if(provider.freeTierCheck) {
+    if(provider.freeTierCheck && !accountEnv) {
       const {instruction,billingGuide,limitsPage,accessPage,dataUse,dataUseSource}=provider.freeTierCheck;
       console.log(instruction+' Billing guide: '+billingGuide+(limitsPage ? ' Limits: '+limitsPage : ' Model access: '+accessPage));
       if(dataUse) console.log(dataUse+' '+dataUseSource);
@@ -992,7 +992,7 @@ First run:
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1699,7 +1699,7 @@ else switch (command) {
       fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference.');
     }
     const keyed = guidedKeyIds.includes(mode);
-    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cohere-direct] [--model TAG] [--workspace DIR]');
+    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cloudflare|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
@@ -1753,6 +1753,18 @@ else switch (command) {
       fail('No '+setup.name+' free key is configured. '+setup.freeTierCheck.instruction+
         ' Visit '+setup.signup+' and enter the key privately with keys set '+mode+
         '. Then resume verification. '+JSON.stringify({reason:'key_missing',setup}));
+    }
+    if (keyed && providerById[mode].accountEnv) {
+      const provider = providerById[mode];
+      const account = process.env[provider.accountEnv];
+      if (!account) {
+        const resume = connectCommand(options.model ? [mode,'--model',options.model] : [mode], options, workspace);
+        fail('The '+provider.label+' token is configured. Enter the matching account ID in your terminal, then resume verification. '+JSON.stringify({
+          reason:'account_id_missing', guide:provider.setupGuide,
+          privateEntry:{command:process.execPath,args:[binPath,'keys','set-account',mode],cwd:process.cwd()}, resume
+        }));
+      }
+      checkAccount(provider, account);
     }
     // Preserve existing model selections; on a fresh profile, auto can discover all three runtimes.
     let local;
@@ -2164,7 +2176,9 @@ else switch (command) {
   case 'keys':
     if (options._[0] === 'set-account') {
       const provider = providerById[options._[1]?.toLowerCase()];
-      const account = checkAccount(provider, options.account);
+      const supplied = options.account === undefined && provider?.accountEnv && process.stdin.isTTY
+        ? await readHidden('Enter your '+provider.label+' account ID: ') : options.account;
+      const account = checkAccount(provider, supplied);
       saveSetting(provider.accountEnv, account);
       console.log(`Saved ${provider.label} account ID.`);
       break;

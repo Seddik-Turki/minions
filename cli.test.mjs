@@ -2540,12 +2540,12 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       {command:process.execPath,cwd:home,args:[bin,'connect','opencode','--workspace',home]});
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
-    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cohere-direct']);
+    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cohere-direct']);
     const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
     for (const provider of onboarding.keyProviders) {
       assert.deepEqual(provider.models,routes.filter(route=>route.platform===provider.id).map(route=>route.model));
       assert.ok(provider.signup.startsWith('https://'));
-      assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,zai:/exact Flash model/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
+      assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,cloudflare:/Workers Free.*account ID/,zai:/exact Flash model/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
       assert.equal(provider.freeTierCheck.limitsPage,{groq:'https://console.groq.com/settings/limits',
         gemini:'https://aistudio.google.com/rate-limit','cohere-direct':'https://docs.cohere.com/v2/docs/rate-limits'}[provider.id]);
       if (provider.id === 'nvidia') assert.equal(provider.freeTierCheck.accessPage,'https://build.nvidia.com/explore/discover');
@@ -2944,6 +2944,15 @@ test('keys set-account saves only the Cloudflare account ID, and doctor names th
   }
 
   // Key only.
+  const connect=cli(['connect','cloudflare','--model','cf-glm','--workspace',home,'--host','claude'],{[cloudflare.keyEnv]:token});
+  assert.equal(connect.status,1);
+  assert.equal(connect.stdout,'');
+  quiet(connect,'connect key only');
+  const recovery=JSON.parse(connect.stderr.slice(connect.stderr.indexOf('{"reason":')));
+  assert.equal(recovery.reason,'account_id_missing');
+  assert.deepEqual(recovery.privateEntry.args,[bin,'keys','set-account','cloudflare']);
+  assert.deepEqual(recovery.resume.args,[bin,'connect','cloudflare','--model','cf-glm','--workspace',home,'--host','claude']);
+  assert.equal(existsSync(path.join(home,'.mcp.json')),false);
   const keyOnly=cli(['doctor','--workspace',home],{[cloudflare.keyEnv]:token});
   assert.match(keyOnly.stdout,/Cloudflare Workers AI: key found, account ID missing.*free-sidekick keys set-account cloudflare --account <id>/);
   quiet(keyOnly,'doctor key only');
@@ -3672,7 +3681,7 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(cloudflare.manualSetup.interactiveEntry,'free-sidekick keys set cloudflare');
   assert.equal(cloudflare.manualSetup.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
   assert.deepEqual(cloudflare.manualSetup.probeRoutes,['cf-gptoss','cf-glm']);
-  assert.equal(cloudflare.guidedSetup,undefined);
+  assert.deepEqual(cloudflare.guidedSetup.connectArgs,['connect','cloudflare']);
   const byName = compare('  ARENA.AI ', 'tOgEtHeR aI', 'Google AI Studio', 'Google AI Studio (Gemini API)', 'NVIDIA Build');
   const byId = compare('arena','togetherai','gemini','gemini','nvidia');
   assert.equal(byName.status,0,byName.stderr);
@@ -3715,7 +3724,7 @@ test('providers compare describes new-user access before consulting a profile', 
   const shortlist = JSON.parse(guided.stdout);
   assert.equal(shortlist.accountEligibility,'unchecked');
   assert.deepEqual(Object.fromEntries(shortlist.providers.map(p=>[p.id,p.guidedSetup.method])),{
-    nvidia:'private_key_entry',groq:'private_key_entry',gemini:'private_key_entry',zai:'private_key_entry','cohere-direct':'private_key_entry',
+    nvidia:'private_key_entry',groq:'private_key_entry',gemini:'private_key_entry',zai:'private_key_entry',cloudflare:'private_key_entry','cohere-direct':'private_key_entry',
     openrouter:'browser_consent',opencode:'keyless_cli'
   });
   for (const p of shortlist.providers) assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id]);
@@ -3824,18 +3833,18 @@ test('guided key-provider connect reads the marker only through the chosen provi
       return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}]});
     };`);
   const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
-  for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['zai',false,'glm-4.5-flash'],['zai',true,'glm-4.5-flash'],['cohere-direct',false],['cohere-direct',true]]) {
+  for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['zai',false,'glm-4.5-flash'],['zai',true,'glm-4.5-flash'],['cloudflare',false,'@cf/openai/gpt-oss-120b'],['cloudflare',true],['cohere-direct',false],['cohere-direct',true]]) {
     const project=await mkdtemp(path.join(root,'project-'));
     await writeFile(log,'');
     const run=spawnSync(process.execPath,[bin,'connect',provider,...(model?['--model',model]:[]),'--workspace',project,'--host','claude','--fallback','FreeOnly'],{
       cwd:project,encoding:'utf8',timeout:20000,env:{...env,HOME:project,USERPROFILE:project,
         APPDATA:project,LOCALAPPDATA:project,XDG_CONFIG_HOME:project,SIDEKICK_MEMORY:path.join(project,'history'),
-        SIDEKICK_ZAI_FREE_KEY:'synthetic-zai',SIDEKICK_COHERE_FREE_KEY:'synthetic-cohere',SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
+        SIDEKICK_ZAI_FREE_KEY:'synthetic-zai',SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'test-account',SIDEKICK_COHERE_FREE_KEY:'synthetic-cohere',SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
         NODE_OPTIONS:'--import='+pathToFileURL(stub).href}});
     assert.equal(run.status,reject?1:0,run.stderr);
     const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>JSON.parse(s));
     assert.ok(urls.length >= (reject ? 1 : 2));
-    assert.deepEqual([...new Set(urls)],[providers.find(p=>p.id===provider).url]);
+    assert.deepEqual([...new Set(urls)],[providers.find(p=>p.id===provider).url.replace('{account}','test-account')]);
     assert.equal(existsSync(path.join(project,'.mcp.json')),!reject);
     if(!reject){
       const receipt=JSON.parse(run.stdout.slice(run.stdout.indexOf('{\n  "verified"')));

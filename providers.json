@@ -87,6 +87,11 @@
     "signup": "https://dash.cloudflare.com/profile/api-tokens",
     "termsSource": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
     "setupGuide": "https://developers.cloudflare.com/workers-ai/get-started/rest-api/",
+    "freeTierCheck": {
+      "instruction": "Confirm the account uses Workers Free and has Neurons available today. Open Workers AI in that account and choose Use REST API to obtain the account ID and token.",
+      "billingGuide": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+      "accessPage": "https://developers.cloudflare.com/workers-ai/get-started/rest-api/"
+    },
     "freeTier": "Workers Free includes 10,000 Neurons per day across models. Requests beyond the allowance fail until the 00:00 UTC reset. Workers Paid can incur overage charges.",
     "trainsOnData": null,
     "aliasEnv": [
