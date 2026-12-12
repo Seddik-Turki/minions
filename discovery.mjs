@@ -519,6 +519,19 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  'ibm-watsonx':{
+    name:'IBM watsonx.ai Runtime', aliases:['watsonx.ai','watsonx.ai Runtime'], checkedAt:'2026-12-12',
+    findings:[
+      {claim:'IBM lists a free Runtime Lite evaluation plan with 300,000 foundation-model inference tokens per month and two inference requests per second. Essentials is a paid usage-based plan.',
+        source:'https://www.ibm.com/docs/en/watsonx/saas?topic=cloud-watsonxai-runtime-plans'},
+      {claim:'The general watsonx FAQ quotes 50,000 monthly tokens for the free trial and counts both input and output. Check the plan and allowance shown for the actual service instance.',
+        source:'https://www.ibm.com/docs/en/watsonx/saas?topic=watsonx-faq'},
+      {claim:'A Lite instance that reaches a monthly resource limit must wait until the next billing month to use that resource again. Account owners and administrators can inspect instance usage.',
+        source:'https://www.ibm.com/docs/en/watsonx/saas?topic=platform-monitoring-account-resource-usage'}
+    ],
+    unknown:['Runtime plan, actual token allowance and remaining usage for this account','Availability of the chosen tool-capable model through the project API','Tool-backed Minions worker verification'],
+    caution:'Use the Runtime instance quota when estimating available inference. Studio compute hours measure a separate resource.'
+  },
   'aws-bedrock':{
     name:'Amazon Bedrock', checkedAt:'2026-12-12',
     findings:[
