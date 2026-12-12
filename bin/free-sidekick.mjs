@@ -1803,7 +1803,11 @@ else switch (command) {
         fail('OpenRouter rejected the configured key. '+recovery+' Then repeat the original connect openrouter command.');
       }
       if(quota.utcDayRequests) cap=Math.min(cap,Math.floor(quota.utcDayRequests.remaining/2));
-      if(!cap) fail('OpenRouter has fewer than two free requests left today. One tool-use probe needs two.');
+      if(!cap) {
+        const retry = connectCommand(options.model ? ['openrouter','--model',options.model] : ['openrouter'], options, workspace);
+        fail('OpenRouter has fewer than two free requests left today. Retry after the UTC day rolls over. Minions will check the allowance again before testing a worker. '+
+          JSON.stringify({reason:'insufficient_daily_requests',required:2,utcDayRequests:quota.utcDayRequests,retry}));
+      }
       const {discoverOpenRouter}=await import('../discovery.mjs');
       const inventory=await discoverOpenRouter(options.model,AbortSignal.timeout(20000));
       const priority=m=>m.model===env.SIDEKICK_OPENROUTER_LAST_MODEL?2:m.route?1:0;

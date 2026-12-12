@@ -3016,7 +3016,8 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
       import {appendFileSync} from 'node:fs';
       const base={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
       globalThis.fetch=async url=>{
-        if(url.endsWith('/key')) return Response.json({data:{free_model_daily_requests:{used:0,remaining:Number(process.env.TEST_LEFT),limit:50}}});
+        if(url.endsWith('/key')) return Response.json({data:{free_model_daily_requests:{used:50-Number(process.env.TEST_LEFT),remaining:Number(process.env.TEST_LEFT),limit:50}}});
+        if(Number(process.env.TEST_LEFT)<2) throw Error('catalog request before enough free requests were available');
         if(url.endsWith('/models')) return Response.json({data:['aaa/a:free','bbb/b:free','ccc/c:free','ddd/d:free','recursive/flint-v1.0:free'].map(id=>({...base,id}))});
         return Response.json({data:{endpoints:[base]}});
       };
@@ -3035,8 +3036,28 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
       SIDEKICK_OPENROUTER_LAST_MODEL:'ddd/d:free',TEST_LOG:log,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
     const {spawnSync}=await import('node:child_process');
     const run=(remaining,pass='',...args)=>spawnSync(process.execPath,[bin,'connect','openrouter',...args],{env:{...childEnv,TEST_LEFT:String(remaining),TEST_PASS:pass},encoding:'utf8'});
-    assert.equal(run(1).status,1);
+    let lowBudgetRetry;
+    for (const remaining of [0,1]) {
+      const low=run(remaining,'','--workspace',home,'--host','claude','--fallback','FreeOnly','--model','bbb/b:free');
+      assert.equal(low.status,1);
+      assert.equal(low.stdout,'');
+      const report=JSON.parse(low.stderr.slice(low.stderr.indexOf('{"reason":')));
+      assert.equal(report.reason,'insufficient_daily_requests');
+      assert.equal(report.required,2);
+      assert.equal(report.utcDayRequests.remaining,remaining);
+      lowBudgetRetry=report.retry;
+      assert.deepEqual(report.retry,{command:process.execPath,cwd:process.cwd(),args:[
+        bin,'connect','openrouter','--model','bbb/b:free','--workspace',home,'--host','claude','--fallback','FreeOnly'
+      ]});
+      assert.equal(existsSync(path.join(home,'.mcp.json')),false);
+    }
     await assert.rejects(readFile(log),{code:'ENOENT'});
+    const atThreshold=spawnSync(lowBudgetRetry.command,lowBudgetRetry.args,{cwd:lowBudgetRetry.cwd,
+      env:{...childEnv,TEST_LEFT:'2',TEST_PASS:'bbb/b:free'},encoding:'utf8'});
+    assert.equal(atThreshold.status,0,atThreshold.stderr);
+    assert.deepEqual(JSON.parse(atThreshold.stdout.slice(atThreshold.stdout.indexOf('{'))).registeredHosts,['claude']);
+    assert.deepEqual((await readFile(log,'utf8')).trim().split('\n'),['bbb/b:free']);
+    await writeFile(log,'');
     const limited=run(4);
     assert.match(limited.stderr,/"untried":3/);
     assert.deepEqual((await readFile(log,'utf8')).trim().split('\n'),['ddd/d:free','recursive/flint-v1.0:free']);

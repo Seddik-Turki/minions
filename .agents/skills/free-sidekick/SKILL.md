@@ -51,7 +51,7 @@ After the first verified worker, or when asked to expand coverage, run `free-sid
 
 - No preference: `connect --workspace <project>` tries any configured worker.
 - Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
-- OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
+- OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser. If setup returns `insufficient_daily_requests`, tell the user how many requests remain and that verification takes two. When they resume on a later UTC day, replay the returned `retry` command. Ask before changing providers.
 - Local runtimes (Ollama, LM Studio, llama.cpp, Docker Model Runner): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp|docker-model-runner` and `--model <id>` for an explicitly requested runtime or model. For a runtime Minions does not list, or before loading models, follow **Local runtimes** in REFERENCE.md. If the local check fails, honor the named runtime or ask which returned `runtimeSetup` entry the user wants. Walk them through its `setupGuide` to start the server and load a tool-capable model. Use `toolCallingGuide` for model requirements. Once ready, replay `resume` with its original arguments and working directory.
 
 If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
