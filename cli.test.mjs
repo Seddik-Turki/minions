@@ -3583,6 +3583,8 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(accountEligibility,'unchecked');
   assert.deepEqual(providers.map(p=>p.id),['gemini','cerebras','arena','openai']);
   assert.match(providers[0].freeTierCheck.instruction,/Free Tier project/);
+  assert.match(providers[0].freeTierCheck.dataUse,/human review.*EEA, Switzerland or UK/);
+  assert.equal(providers[0].freeTierCheck.dataUseSource,'https://aistudio.google.com/docs/terms');
   assert.match(providers[1].terms,/payment method is required/);
   assert.ok(providers[1].namedWorkerModels.length);
   for (const p of providers.slice(2)) {

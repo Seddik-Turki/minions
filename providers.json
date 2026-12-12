@@ -45,6 +45,8 @@
     "signup": "https://aistudio.google.com/apikey",
     "freeTierCheck": {
       "instruction": "In Google AI Studio, check regional availability and select a Free Tier project with active limits for your model. Leave billing setup untouched for free-tier use. Linking a billing account changes the project's tier.",
+      "dataUse": "Under the general unpaid terms, Google can use inputs and responses for product improvement and human review. Keep sensitive project content out of that workflow. For users in the EEA, Switzerland or UK, Google applies its paid-service data-use terms even to unpaid quota.",
+      "dataUseSource": "https://aistudio.google.com/docs/terms",
       "regionsPage": "https://ai.google.dev/gemini-api/docs/available-regions",
       "billingGuide": "https://ai.google.dev/gemini-api/docs/billing",
       "limitsPage": "https://aistudio.google.com/rate-limit"

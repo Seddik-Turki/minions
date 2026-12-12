@@ -265,8 +265,9 @@ async function setKey(id, options = {}, issuedKey) {
     const provider=providerById[id];
     if(provider.access==='free_trial_key') console.log(provider.freeTier);
     if(provider.freeTierCheck) {
-      const {instruction,billingGuide,limitsPage,accessPage}=provider.freeTierCheck;
+      const {instruction,billingGuide,limitsPage,accessPage,dataUse,dataUseSource}=provider.freeTierCheck;
       console.log(instruction+' Billing guide: '+billingGuide+(limitsPage ? ' Limits: '+limitsPage : ' Model access: '+accessPage));
+      if(dataUse) console.log(dataUse+' '+dataUseSource);
     }
     if (provider.existingKeyNotice) console.log(provider.existingKeyNotice+' '+provider.termsSource);
     else console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
