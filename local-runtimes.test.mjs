@@ -468,5 +468,11 @@ test('connect local --runtime --model keeps that exact model and does not try an
   const missing = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio', '--model', 'gamma'], {SIDEKICK_LMSTUDIO_URL: lm.url});
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /does not list model gamma/);
+  const {runtimeSetup} = JSON.parse(missing.stderr.trim().split('\n').at(-1));
+  assert.deepEqual(runtimeSetup.map(choice => choice.id), ['lmstudio']);
+  assert.equal(runtimeSetup[0].setupGuide, 'https://lmstudio.ai/docs/developer/core/server');
+  assert.deepEqual(runtimeSetup[0].resume, {
+    command: process.execPath, args: [bin, 'connect', 'local', '--runtime', 'lmstudio', '--model', 'gamma', '--workspace', home], cwd: process.cwd()
+  });
   assert.ok(!lm.seen.some(r => r.body?.model === 'alpha'));
 });

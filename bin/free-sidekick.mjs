@@ -1759,7 +1759,14 @@ else switch (command) {
         } catch(error) { localReasons[id]=error.message; }
       }
       if(!local && mode==='local') {
-        console.error('free-sidekick: No local runtime passed. '+JSON.stringify(localReasons)+' Rerun connect local with --runtime and --model to try a specific loaded model, or start a runtime with a tool-capable model.');
+        console.error('free-sidekick: No local runtime passed. '+JSON.stringify(localReasons));
+        const runtimeSetup = order.map(id => {
+          const {label, setupGuide, docs} = localRuntimes[id];
+          const args = ['local', '--runtime', id];
+          if (options.model) args.push('--model', options.model);
+          return {id, label, setupGuide, toolCallingGuide:docs, resume:connectCommand(args, options, workspace)};
+        });
+        console.error(JSON.stringify({runtimeSetup}));
         process.exitCode=1;
         break;
       }

@@ -5,13 +5,13 @@ import {randomUUID} from 'node:crypto';
 import {inspectLocalModel as inspectOllamaModel, ollamaBase, readOllamaInventory} from './ollama.mjs';
 
 export const localRuntimes = {
-  ollama: {id:'ollama', label:'Ollama', modelEnv:'SIDEKICK_OLLAMA_MODEL', urlEnv:null, defaultBase:ollamaBase,
+  ollama: {id:'ollama', label:'Ollama', setupGuide:'https://docs.ollama.com/quickstart', modelEnv:'SIDEKICK_OLLAMA_MODEL', urlEnv:null, defaultBase:ollamaBase,
     docs:'https://docs.ollama.com/capabilities/tool-calling'},
-  lmstudio: {id:'lmstudio', label:'LM Studio', modelEnv:'SIDEKICK_LMSTUDIO_MODEL', urlEnv:'SIDEKICK_LMSTUDIO_URL',
+  lmstudio: {id:'lmstudio', label:'LM Studio', setupGuide:'https://lmstudio.ai/docs/developer/core/server', modelEnv:'SIDEKICK_LMSTUDIO_MODEL', urlEnv:'SIDEKICK_LMSTUDIO_URL',
     defaultBase:'http://127.0.0.1:1234', docs:'https://lmstudio.ai/docs/developer/openai-compat/tools'},
-  llamacpp: {id:'llamacpp', label:'llama.cpp', modelEnv:'SIDEKICK_LLAMACPP_MODEL', urlEnv:'SIDEKICK_LLAMACPP_URL',
+  llamacpp: {id:'llamacpp', label:'llama.cpp', setupGuide:'https://github.com/ggml-org/llama.cpp/tree/master/tools/server', modelEnv:'SIDEKICK_LLAMACPP_MODEL', urlEnv:'SIDEKICK_LLAMACPP_URL',
     defaultBase:'http://127.0.0.1:8080', docs:'https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md'},
-  'docker-model-runner': {id:'docker-model-runner', label:'Docker Model Runner', modelEnv:'SIDEKICK_DMR_MODEL', urlEnv:'SIDEKICK_DMR_URL',
+  'docker-model-runner': {id:'docker-model-runner', label:'Docker Model Runner', setupGuide:'https://docs.docker.com/ai/model-runner/get-started/', modelEnv:'SIDEKICK_DMR_MODEL', urlEnv:'SIDEKICK_DMR_URL',
     defaultBase:'http://127.0.0.1:12434', apiPath:'/engines/v1', docs:'https://docs.docker.com/ai/model-runner/api-reference/'}
 };
 export const localRuntimeIds = Object.keys(localRuntimes);
