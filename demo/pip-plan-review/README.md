@@ -28,7 +28,7 @@ python -m pip download --index-url https://pypi.org/simple --only-binary=:all: -
 python -m pip download --index-url https://pypi.org/simple --only-binary=:all: --no-deps --dest wheels requests==2.32.5
 python -m pip install --dry-run --ignore-installed --only-binary=:all: --no-deps --no-index --find-links wheels --python-version 3.8 --report py38.json "requests>=2.32.4,<=2.32.5"
 python -m pip install --dry-run --ignore-installed --only-binary=:all: --no-deps --no-index --find-links wheels --python-version 3.9 --report py39.json "requests>=2.32.4,<=2.32.5"
-python "/path/to/minions/demo/pip-plan-review/compare.py" py38.json py39.json
+python "/path/to/minions/demo/pip-plan-review/compare.py" --requires-python py38.json py39.json
 ```
 
-The comparison shows one changed distribution. The Python 3.8 target selects 2.32.4 and the 3.9 target selects 2.32.5. Check `install[0].metadata.requires_python` in each report for the constraint. The dry runs isolate selection of Requests itself and skip its dependencies. To investigate a real CI failure, give Minions the comparison, the declared requirement and the CI matrix excerpt. Ask which jobs cross the observed version boundary and which still need an actual install and test run.
+The comparison shows one changed distribution. The Python 3.8 target selects 2.32.4 and the 3.9 target selects 2.32.5. The `requiresPython` field shows the constraint from each selected distribution. The option compares the recorded text literally, including compound constraints. A missing declaration appears as `null`. The dry runs isolate selection of Requests itself and skip its dependencies. To investigate a real CI failure, give Minions the comparison, the declared requirement and the CI matrix excerpt. Ask which jobs cross the observed version boundary and which still need an actual install and test run.

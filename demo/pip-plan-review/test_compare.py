@@ -64,6 +64,27 @@ class PipPlansTest(unittest.TestCase):
             self.assertNotEqual(change["before"]["archiveSHA256"], change["after"]["archiveSHA256"])
             self.assertNotIn(str(root), json.dumps(change))
 
+    def test_requires_python_is_opt_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "plan.json"
+            metadata = {"name": "example", "version": "1"}
+            item = {"metadata": metadata, "requested": True, "is_direct": False, "is_yanked": False}
+
+            def snapshot(**options):
+                report.write_text(json.dumps({"version": "1", "install": [item]}), encoding="utf-8")
+                return selections(report, **options)
+
+            default = snapshot()
+            missing = snapshot(with_requires_python=True)
+            metadata["requires_python"] = ">=3.9,!=3.10.*"
+            self.assertEqual(compare(default, snapshot()), [])
+            change, = compare(missing, snapshot(with_requires_python=True))
+            self.assertIsNone(change["before"]["requiresPython"])
+            self.assertEqual(change["after"]["requiresPython"], ">=3.9,!=3.10.*")
+            metadata["requires_python"] = ["invalid"]
+            with self.assertRaisesRegex(ValueError, "Invalid Requires-Python"):
+                snapshot(with_requires_python=True)
+
     def test_archive_hash_formats(self):
         def extract(archive):
             return archive_sha256({"download_info": {"archive_info": archive}}, 0)

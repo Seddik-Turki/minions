@@ -29,7 +29,7 @@ def archive_sha256(item, index):
     return digest.lower()
 
 
-def selections(path, *, with_sha256=False):
+def selections(path, *, with_sha256=False, with_requires_python=False):
     with path.open(encoding="utf-8-sig") as stream:
         report = json.load(stream)
     if not isinstance(report, dict) or report.get("version") != "1" or not isinstance(report.get("install"), list):
@@ -49,6 +49,11 @@ def selections(path, *, with_sha256=False):
             raise ValueError(f"Duplicate or malformed selection in install[{index}]")
         packages[key] = {"version": version, "requested": item["requested"], "directURL": item["is_direct"],
                          "yanked": item["is_yanked"], "requestedExtras": sorted(set(extras))}
+        if with_requires_python:
+            requirement = metadata.get("requires_python")
+            if requirement is not None and not isinstance(requirement, str):
+                raise ValueError(f"Invalid Requires-Python metadata in install[{index}]")
+            packages[key]["requiresPython"] = requirement
         if with_sha256:
             packages[key]["archiveSHA256"] = archive_sha256(item, index)
     return packages
@@ -64,9 +69,10 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--sha256", action="store_true", help="also compare the recorded archive SHA-256")
+    parser.add_argument("--requires-python", action="store_true", help="also compare the recorded Requires-Python text")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(selections(args.before, with_sha256=args.sha256),
-                                 selections(args.after, with_sha256=args.sha256)), indent=2))
+        options = {"with_sha256": args.sha256, "with_requires_python": args.requires_python}
+        print(json.dumps(compare(selections(args.before, **options), selections(args.after, **options)), indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
