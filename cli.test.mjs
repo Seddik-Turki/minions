@@ -3605,6 +3605,15 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(cloudflare.manualSetup.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
   assert.deepEqual(cloudflare.manualSetup.probeRoutes,['cf-gptoss','cf-glm']);
   assert.equal(cloudflare.guidedSetup,undefined);
+  const creditOffers = compare('fireworks-ai','togetherai');
+  assert.equal(creditOffers.status,0,creditOffers.stderr);
+  const [fireworks,together] = JSON.parse(creditOffers.stdout).providers;
+  assert.ok(fireworks.publicResearch.unknown.includes('Whether a new account receives a signup credit today'));
+  assert.match(together.publicResearch.findings[0].claim,/purchase of at least \$5/);
+  for (const row of [fireworks,together]) {
+    assert.deepEqual(row.namedWorkerModels,[]);
+    assert.equal(row.guidedSetup,undefined);
+  }
   const hf = compare('huggingface');
   assert.equal(hf.status,0,hf.stderr);
   const [hfRow] = JSON.parse(hf.stdout).providers;

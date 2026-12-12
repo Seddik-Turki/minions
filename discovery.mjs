@@ -451,6 +451,27 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  'fireworks-ai':{
+    checkedAt:'2026-12-12',
+    findings:[
+      {claim:'An earlier Fireworks comparison article describes a $1 signup credit.',
+        source:'https://fireworks.ai/blog/best-llm-api-providers'},
+      {claim:'The pricing page describes serverless usage drawing down prepaid credits. Auto Reload can purchase more credits when the balance is low.',
+        source:'https://fireworks.ai/pricing'}
+    ],
+    unknown:['Whether a new account receives a signup credit today','Grant expiry and remaining promotional balance','An enforced promotional-only spending limit'],
+    caution:'Check the actual grant and billing settings before relying on the older signup offer.'
+  },
+  togetherai:{
+    checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Together says its signup-credit promotions ended. Access requires a purchase of at least $5 in credits and a payment card.',
+        source:'https://support.together.ai/articles/7378830629-how-many-free-credits-do-i-get-when-i-sign-up'},
+      {claim:'Inference uses prepaid credits. Optional auto-recharge can buy more credits when the balance falls below a threshold.',
+        source:'https://support.together.ai/articles/1862638756-changes-to-free-tier-and-billing-july-2025'}
+    ],
+    caution:'The standard signup requires a purchase.'
+  },
   'github-models':{
     checkedAt:'2026-12-12',
     status:'retired',
