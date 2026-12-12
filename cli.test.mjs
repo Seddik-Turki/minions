@@ -3605,6 +3605,10 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(cloudflare.manualSetup.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
   assert.deepEqual(cloudflare.manualSetup.probeRoutes,['cf-gptoss','cf-glm']);
   assert.equal(cloudflare.guidedSetup,undefined);
+  const byName = compare('  ARENA.AI ', 'tOgEtHeR aI', 'Google AI Studio', 'Google AI Studio (Gemini API)', 'NVIDIA Build');
+  const byId = compare('arena','togetherai','gemini','gemini','nvidia');
+  assert.equal(byName.status,0,byName.stderr);
+  assert.equal(byName.stdout,byId.stdout);
   const creditOffers = compare('fireworks-ai','togetherai');
   assert.equal(creditOffers.status,0,creditOffers.stderr);
   const [fireworks,together] = JSON.parse(creditOffers.stdout).providers;

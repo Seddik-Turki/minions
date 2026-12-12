@@ -1004,7 +1004,7 @@ Commands:
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
-  providers compare [ID ... | --guided]         Compare published access or list providers with guided setup
+  providers compare [NAME_OR_ID ... | --guided]         Compare published access or list providers with guided setup
   providers search QUERY                       Find named routes, OpenRouter hosts and unverified leads offline
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed

@@ -545,8 +545,12 @@ export function compareProviders(ids) {
   const guidedOnly = ids.includes('--guided');
   if (guidedOnly && ids.length !== 1) throw Error('Usage: free-sidekick providers compare --guided');
   const choices = guidedOnly || !ids.length ? [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)] : ids;
-  const providers = choices.map(id => {
-    const provider = curatedProvider(id);
+  const providers = choices.map(choice => {
+    const term = choice.trim().toLowerCase();
+    const provider = curatedProvider(term) ?? curatedProviders.find(p => {
+      const label = p.label.toLowerCase();
+      return term === label || term === label.split(' (')[0];
+    });
     if (provider) return {
       id:provider.id, name:provider.label, terms:provider.freeTier,
       namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
@@ -561,7 +565,9 @@ export function compareProviders(ids) {
           connectArgs:['connect', provider.id]}
       } : {})
     };
-    if (Object.hasOwn(savedResearch,id)) return {id, namedWorkerModels:[], publicResearch:savedResearch[id]};
+    const researchId = Object.hasOwn(savedResearch,term) ? term :
+      Object.keys(savedResearch).find(id => savedResearch[id].name.toLowerCase() === term);
+    if (researchId) return {id:researchId, namedWorkerModels:[], publicResearch:savedResearch[researchId]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });
   return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers:guidedOnly ? providers.filter(p => p.guidedSetup) : providers};
