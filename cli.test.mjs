@@ -2529,6 +2529,20 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       assert.deepEqual(commands(missing)[mode], {command:process.execPath, cwd:home,
         args:[bin,'connect',mode,'--workspace',home,'--host','codex','--fallback','FreeOnly']});
     }
+    for (const provider of onboarding.keyProviders) {
+      const model = provider.models.at(-1);
+      const args = ['connect',provider.id,'--model',model,'--host','claude','--fallback','FreeOnly'];
+      const missingKey = cli(base,...args);
+      assert.equal(missingKey.status,1);
+      assert.equal(missingKey.stdout,'');
+      const {reason,setup} = JSON.parse(missingKey.stderr.slice(missingKey.stderr.indexOf('{"reason":')));
+      assert.equal(reason,'key_missing');
+      assert.deepEqual(setup.models,[model]);
+      assert.equal(setup.signup,provider.signup);
+      assert.deepEqual(setup.privateEntry,provider.privateEntry);
+      assert.deepEqual(setup.resume,{command:process.execPath,cwd:home,
+        args:[bin,'connect',provider.id,'--model',model,'--workspace',home,'--host','claude','--fallback','FreeOnly']});
+    }
     const off = cli({...base,SIDEKICK_OPENCODE_CLI:'0'},'connect','--host','claude');
     assert.deepEqual(Object.keys(commands(off)), ['openrouter','local']);
     const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;

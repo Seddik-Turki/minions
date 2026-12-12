@@ -660,6 +660,17 @@ function connectCommand(modeArgs, options, workspace) {
   return {command:process.execPath, args, cwd:process.cwd()};
 }
 
+function keySetup(id, routes, options, workspace, model) {
+  const provider = providerById[id];
+  const modeArgs = model ? [id, '--model', model] : [id];
+  return {
+    id, name:provider.label, signup:provider.signup, freeTierCheck:provider.freeTierCheck,
+    models:routes.filter(route => route.platform === id).map(route => route.model),
+    privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()},
+    resume:connectCommand(modeArgs, options, workspace)
+  };
+}
+
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
@@ -1694,6 +1705,12 @@ else switch (command) {
     }
     const usesLocal=mode==='auto' || mode==='local';
     if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
+    if(keyed && !process.env[keyVariable(mode)]?.trim()) {
+      const setup = keySetup(mode, namedRoutes, options, workspace, options.model);
+      fail('No '+setup.name+' free key is configured. '+setup.freeTierCheck.instruction+
+        ' Visit '+setup.signup+' and enter the key privately with keys set '+mode+
+        '. Then resume verification. '+JSON.stringify({reason:'key_missing',setup}));
+    }
     // Preserve existing model selections; on a fresh profile, auto can discover all three runtimes.
     let local;
     const localReasons={};
@@ -1811,12 +1828,7 @@ else switch (command) {
       setupCommands.openrouter = connectCommand(['openrouter'], options, workspace);
       setupCommands.local = connectCommand(['local'], options, workspace);
       const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
-      const keyProviders = guidedKeyIds.map(id => ({
-        id, name:providerById[id].label, signup:providerById[id].signup, freeTierCheck:providerById[id].freeTierCheck,
-        models:catalogRoutes.filter(route => route.platform === id).map(route => route.model),
-        resume:connectCommand([id], options, workspace),
-        privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()}
-      }));
+      const keyProviders = guidedKeyIds.map(id => keySetup(id, catalogRoutes, options, workspace));
       const onboarding = {
         question:'Would you like me to guide you through OpenRouter browser signup, a Groq or Gemini free-tier API key, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
