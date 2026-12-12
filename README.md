@@ -72,6 +72,8 @@ Use `--workspace` to register a project. For user-wide Codex registration, use `
 
 After the first verified delegation, check provider coverage on this machine and tell the user which additional providers they can connect. Offer private setup for the providers they choose.
 
+A Mistral account can create a Studio API key even when its organization has no free model requests. If you already have Codestral access, confirm the API quota and billing tier in your organization before using it with Minions. [Mistral API usage and limits](https://docs.mistral.ai/admin/billing-usage/usage-limits)
+
 ## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
 
 > The build failed after the timer change. Send one sidekick to find the first error in the build log and another to trace the timer units. While they work, check the caller. Bring back the lines that explain the failure.

@@ -267,7 +267,8 @@ async function setKey(id, options = {}, issuedKey) {
       const {instruction,billingGuide,limitsPage}=provider.freeTierCheck;
       console.log(instruction+' Billing guide: '+billingGuide+' Limits: '+limitsPage);
     }
-    console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
+    if (provider.existingKeyNotice) console.log(provider.existingKeyNotice+' '+provider.termsSource);
+    else console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
   }
   if (isWindows) {
     const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
@@ -777,7 +778,7 @@ async function install(options) {
 // Generated from routes.json + providers.json so the parent's guide never drifts from the router.
 function modelsMarkdown() {
   const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
-  const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
+  const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.existingKeyNotice?'account-specific API key':p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
   const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
   const rows = routes.map(r => {
     const p = providerById[r.platform] ?? {label: r.platform};
@@ -856,7 +857,7 @@ async function doctor(options) {
       else {
         const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
         const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
-        setup = `${state}, ${command}  (${p.signup})`;
+        setup = p.existingKeyNotice ? p.existingKeyNotice+' '+p.termsSource : `${state}, ${command}  (${p.signup})`;
       }
     }
     line(ready || null, `${p.label}: ${setup}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);

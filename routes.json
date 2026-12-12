@@ -430,7 +430,7 @@
     "card": {
       "name": "Codestral (Mistral)",
       "summary": "Dedicated coding model; fast (~0.3 s) code reading and one-line fixes.",
-      "cautions": "Free plan trains on inputs; tight per-minute limit.",
+      "cautions": "Confirm free API quota for this organization. Free mode may return HTTP 402. Inputs may be used for training.",
       "speed": "fast"
     }
   },

@@ -2559,6 +2559,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.doesNotMatch(keyLine('openrouter'),/key found/);
     assert.match(keyLine('groq'),/free-sidekick keys set groq/);
     assert.doesNotMatch(keyLine('groq'),/keys login/);
+    assert.match(keyLine('mistral'),/confirms free Codestral API quota.*may require payment/);
 
     const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
     const doctorOff=cli(disabled,'doctor');
