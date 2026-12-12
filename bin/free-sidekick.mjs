@@ -1678,7 +1678,12 @@ else switch (command) {
     if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|groq|gemini|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
-    loadEnvFile();loadSettings();
+    const keyEnv = keyed ? keyVariable(mode) : undefined;
+    let keySource = keyed && process.env[keyEnv] ? 'environment' : undefined;
+    loadEnvFile();
+    if (keyed && process.env[keyEnv]) keySource ??= 'env_file';
+    loadSettings();
+    if (keyed && process.env[keyEnv]) keySource ??= 'settings';
     const openRouterKeyFromConfig=Boolean(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
     // OpenCode's free routes need no saved provider keys.
     const keyProblems=opencode ? {} : loadSavedKeys(mode==='openrouter' || keyed ? [mode] : undefined,foregroundKeyReadMs);
@@ -1820,6 +1825,19 @@ else switch (command) {
     }
     if(!receipt && keyed) {
       const report = {tried};
+      if (tried.some(({reason}) => reason === 'credentials_rejected')) {
+        const {signup, privateEntry, resume} = keySetup(mode, namedRoutes, options, workspace, options.model);
+        const fixes = {
+          environment:'Update the key privately in the environment that launches Minions, or remove the override to use the saved key.',
+          env_file:'Update the key privately in the Minions env file, or remove that entry to use the saved key.',
+          settings:'Remove the key override from Minions profile settings before using private key entry.'
+        };
+        report.credentialRecovery = {
+          provider:mode, source:keySource ?? 'saved_key', signup, resume,
+          nextStep:fixes[keySource] ?? 'Open the provider dashboard and enter the replacement free-tier key in your own terminal.',
+          ...(keySource && keySource !== 'settings' ? {} : {privateEntry})
+        };
+      }
       if (tried.some(({reason}) => reason === 'quota_exhausted' || reason === 'rate_limited')) {
         report.quotaRecovery = {
           provider:mode, ...providerById[mode].freeTierCheck,

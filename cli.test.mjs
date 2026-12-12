@@ -2614,6 +2614,51 @@ test('a named provider quota failure guides the user back to the same model and 
     assert.equal(existsSync(path.join(project,'.mcp.json')), false);
   }
 });
+test('rejected keys identify the active source and preserve private retry and registration options', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-key-rejection-');
+  const secret = 'synthetic-secret-rejection-check';
+  const mock = path.join(dir, 'offline.mjs');
+  await writeFile(mock, `import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    const spawn = cp.spawnSync;
+    cp.spawnSync = (cmd,args,options) => options?.env?.SIDEKICK_KEY_FILES
+      ? {status:0,stdout:JSON.stringify({groq:'${secret}'})} : spawn(cmd,args,options);
+    syncBuiltinESMExports();
+    globalThis.fetch = async () => new Response('private-response-sentinel',{status:401});`);
+  for (const source of ['environment','env_file','settings','saved_key']) {
+    const home = path.join(dir,source);
+    const config = path.join(home,'.free-sidekick');
+    await mkdir(config,{recursive:true});
+    const envFile = path.join(home,'minions.env');
+    if (source === 'environment' || source === 'env_file') await writeFile(envFile,'SIDEKICK_GROQ_FREE_KEY='+secret);
+    if (source !== 'saved_key') await writeFile(path.join(config,'settings.json'),JSON.stringify({SIDEKICK_GROQ_FREE_KEY:secret}));
+    if (process.platform === 'win32') {
+      const keys = path.join(home,'FreeSidekick','keys');
+      await mkdir(keys,{recursive:true});
+      await writeFile(path.join(keys,'Groq.dpapi'),'mock helper input');
+    } else {
+      const keys = path.join(home,'free-sidekick');
+      await mkdir(keys,{recursive:true});
+      await writeFile(path.join(keys,'keys.json'),JSON.stringify({groq:secret}),{mode:0o600});
+    }
+    const args = ['connect','groq','--model','groq','--workspace',home,'--host','codex','--fallback','FreeOnly'];
+    const run = spawnSync(process.execPath,[bin,...args],{cwd:dir,encoding:'utf8',env:{
+      ...env, HOME:home, USERPROFILE:home, LOCALAPPDATA:home, XDG_CONFIG_HOME:home,
+      SIDEKICK_GROQ_FREE_KEY:source === 'environment' ? secret : '', SIDEKICK_ENV_FILE:envFile,
+      SIDEKICK_MEMORY:path.join(home,'memory'), NODE_OPTIONS:'--import='+pathToFileURL(mock).href
+    }});
+    assert.equal(run.status,1,run.stderr);
+    assert.equal(run.stdout,'');
+    assert.ok(!run.stderr.includes(secret) && !run.stderr.includes('private-response-sentinel'));
+    const {credentialRecovery:recovery} = JSON.parse(run.stderr.slice(run.stderr.indexOf('{"tried":')));
+    assert.equal(recovery.source,source);
+    assert.deepEqual(recovery.resume,{command:process.execPath,cwd:dir,args:[bin,...args]});
+    if (['settings','saved_key'].includes(source)) {
+      assert.deepEqual(recovery.privateEntry,{command:process.execPath,cwd:dir,args:[bin,'keys','set','groq']});
+    } else assert.equal(recovery.privateEntry,undefined);
+    assert.equal(existsSync(path.join(home,'.codex','config.toml')),false);
+  }
+});
 test('doctor reports each registration as verified, stale, unknown or absent, per host and scope', async t => {
   const {dir} = await ownedTempDir(t, 'minions-doctor-stale-');
   const project = path.join(dir, 'project'), home = path.join(dir, 'home'), codexHome = path.join(home, '.codex');
