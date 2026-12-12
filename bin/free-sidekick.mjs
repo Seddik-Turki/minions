@@ -1667,13 +1667,17 @@ else switch (command) {
       } catch(error) { fail('providers note: '+error.message); }
       break;
     }
-    // parseArgs reads "--offline groq" as a value; treat that value as the ID.
-    if(typeof options.offline==='string') options._.push(options.offline);
-    if(options._[0]==='inspect') {
+    if(rest[0]==='inspect' || options._[0]==='inspect') {
+      const usage='Usage: free-sidekick providers inspect <provider-id-or-name> [--offline]';
+      const args=rest.slice(1);
+      const offline=args.includes('--offline');
+      const operands=args.filter(arg=>arg!=='--offline');
+      if(rest[0]!=='inspect' || operands.length!==1 || operands[0].startsWith('-') ||
+        args.length!==(offline?2:1)) fail(usage);
       const {providerDossier,inspectionId}=await import('../discovery.mjs');
-      const id=inspectionId(String(options._[1]??''));
-      if(options._.length!==2 || !id) fail('Usage: free-sidekick providers inspect <provider-id-or-name> [--offline]');
-      console.log(JSON.stringify(await providerDossier(id,{offline:options.offline!==undefined}),null,2));
+      const id=inspectionId(operands[0]);
+      if(!id) fail(usage);
+      console.log(JSON.stringify(await providerDossier(id,{offline}),null,2));
       break;
     }
     const sub=options._.join(' ');

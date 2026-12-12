@@ -2005,6 +2005,16 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   const inspect=(...args)=>{const r=run('inspect',...args);assert.equal(r.status,0,r.stderr);assert.ok(!r.stdout.includes(secret));return JSON.parse(r.stdout);};
   const requests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
 
+  for(const args of [['groq','--offlien'],['--offlien','groq'],['groq','--offline=false'],
+    ['--offline','groq','--offline'],['groq','extra']]) {
+    const result=run('inspect',...args);
+    assert.equal(result.status,1,args.join(' '));
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/Usage: free-sidekick providers inspect/);
+  }
+  assert.equal(await requests(),0);
+  assert.equal(inspect('--offline','groq').id,'groq');
+
   // Offline with no saved snapshot: curated facts still answer, the catalog is marked unknown, nothing is fetched.
   const offline=inspect('groq','--offline');
   assert.equal(inspect('Google AI Studio','--offline').id,'gemini');
