@@ -3720,6 +3720,14 @@ test('providers compare describes new-user access before consulting a profile', 
     assert.deepEqual(p.namedWorkerModels,[]);
     assert.ok(p.publicResearch.findings.every(item=>item.source.startsWith('https://')));
   }
+  const checks = compare('Arena.ai','Kilo Gateway');
+  assert.equal(checks.status,0,checks.stderr);
+  const entries = JSON.parse(checks.stdout).providers;
+  assert.deepEqual(entries.map(p=>p.publicResearch.catalogCheck),[
+    {args:['discover','arena','--prompt-key'],access:'private_key_entry'},
+    {args:['discover','kilo'],access:'anonymous'}
+  ]);
+  assert.ok(entries.every(p=>p.workerSetup==='no_worker_route' && !p.guidedSetup));
   const all = compare();
   assert.equal(all.status,0,all.stderr);
   assert.ok(JSON.parse(all.stdout).providers.length > providers.length);

@@ -606,9 +606,20 @@ const savedResearch={
     unknown:['Available credit balance and billing account for a particular request','Tool-backed Minions worker verification'],
     caution:'A new Free account alone does not fund a hosted inference worker.'
   },
+  kilo:{
+    name:'Kilo AI Gateway', aliases:['Kilo Gateway'], checkedAt:'2026-12-12',
+    catalogCheck:{args:['discover','kilo'], access:'anonymous'},
+    findings:[
+      {claim:'Kilo allows anonymous requests to free models and publishes a limit of 200 requests per hour per IP address.',
+        source:'https://kilo.ai/docs/gateway/authentication'}
+    ],
+    unknown:['Remaining allowance on this IP address','Current tool-call compatibility for a specific free model'],
+    caution:'Use discover kilo to list candidates. To test one, run free-sidekick probe kilo followed by its exact listed ID. This sends a synthetic tool request and can send a second request to verify the reply.'
+  },
   arena:{
     name:'Arena.ai', checkedAt:'2026-12-12',
     model:'coding-router-preview',
+    catalogCheck:{args:['discover','arena','--prompt-key'], access:'private_key_entry'},
     findings:[
       {claim:'Arena offers an authenticated OpenAI-compatible API and a models endpoint. Its coding router reports arena-router as the model and hides the underlying model identity.',
         source:'https://platform.arena.ai/docs/api'},
