@@ -2927,6 +2927,13 @@ test('keys set-account saves only the Cloudflare account ID, and doctor names th
   };
 
   // Invalid requests save nothing.
+  const missingAccount=cli(['keys','set','cloudflare']);
+  assert.equal(missingAccount.status,1);
+  assert.equal(missingAccount.stdout,'');
+  assert.ok(missingAccount.stderr.includes(cloudflare.setupGuide));
+  assert.ok(missingAccount.stderr.includes(cloudflare.freeTier));
+  assert.match(missingAccount.stderr,/--account <id>/);
+  assert.equal(await savedAccount(),undefined);
   for(const args of [['keys','set-account','cloudflare'],['keys','set-account','cloudflare','--account'],
     ['keys','set-account','cloudflare','--account','bad id!'],['keys','set-account','groq','--account',account],
     ['keys','set-account','no-such-provider','--account',account]]) {
@@ -3662,6 +3669,7 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(cf.status,0,cf.stderr);
   const [cloudflare] = JSON.parse(cf.stdout).providers;
   assert.equal(cloudflare.manualSetup.privateEntry,'free-sidekick keys set cloudflare --account <id>');
+  assert.equal(cloudflare.manualSetup.interactiveEntry,'free-sidekick keys set cloudflare');
   assert.equal(cloudflare.manualSetup.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
   assert.deepEqual(cloudflare.manualSetup.probeRoutes,['cf-gptoss','cf-glm']);
   assert.equal(cloudflare.guidedSetup,undefined);

@@ -580,6 +580,7 @@ export function compareProviders(ids) {
       ...(provider.existingKeyNotice ? {existingKeyNotice:provider.existingKeyNotice} : {}),
       ...(provider.setupGuide && provider.accountEnv ? {manualSetup:{
         guide:provider.setupGuide, privateEntry:enableStep(provider),
+        interactiveEntry:'free-sidekick keys set '+provider.id,
         probeRoutes:routes.filter(route => route.platform === provider.id).map(route => route.id)
       }} : {}),
       ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),

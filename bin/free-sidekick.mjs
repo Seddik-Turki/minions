@@ -237,7 +237,7 @@ async function readHidden(prompt, output = process.stdout) {
 function checkAccount(provider, account) {
   if (!provider?.accountEnv) fail('This provider does not use an account ID.');
   if (typeof account !== 'string' || !/^[\w-]+$/.test(account)) {
-    fail(`Supply the account ID with --account <id> for ${provider.label}.`);
+    fail(`Supply the account ID with --account <id> for ${provider.label}. See ${provider.setupGuide}`);
   }
   return account;
 }
@@ -259,7 +259,13 @@ async function setKey(id, options = {}, issuedKey) {
   if (accountEnv) {
     loadEnvFile();
     loadSettings();
-    account = checkAccount(providerById[id], options.account ?? process.env[accountEnv]);
+    const provider = providerById[id];
+    console.error(provider.freeTier+' '+provider.termsSource);
+    console.error('Open the Workers AI dashboard and select Use REST API to get your account ID and Workers AI token. '+provider.setupGuide);
+    let suppliedAccount = options.account ?? process.env[accountEnv];
+    if (suppliedAccount === undefined && process.stdin.isTTY)
+      suppliedAccount = await readHidden('Enter your Cloudflare account ID: ');
+    account = checkAccount(provider, suppliedAccount);
   }
   if (!issuedKey && providerById[id].signup) {
     const provider=providerById[id];
@@ -270,7 +276,7 @@ async function setKey(id, options = {}, issuedKey) {
       if(dataUse) console.log(dataUse+' '+dataUseSource);
     }
     if (provider.existingKeyNotice) console.log(provider.existingKeyNotice+' '+provider.termsSource);
-    else console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
+    else if (!accountEnv) console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
   }
   if (isWindows) {
     const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
