@@ -2627,6 +2627,19 @@ test('a named provider quota failure guides the user back to the same model and 
     assert.equal(existsSync(path.join(project,'.mcp.json')), false);
   }
 });
+test('probe and connect identify an observations directory before runtime discovery',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-history-directory-');
+  const guard=path.join(dir,'offline.mjs');
+  await writeFile(guard,'globalThis.fetch=()=>process.exit(93);');
+  for(const args of [['probe'],['connect','local','--runtime','lmstudio']]) {
+    const run=spawnSync(process.execPath,['--import',pathToFileURL(guard).href,bin,...args,'--workspace',dir],
+      {cwd:dir,encoding:'utf8',env:{...env,HOME:dir,USERPROFILE:dir,SIDEKICK_MEMORY:dir}});
+    assert.equal(run.status,1);
+    assert.equal(run.stdout,'');
+    assert.match(run.stderr.trim(),/^free-sidekick: Expected a regular observations file\. Set SIDEKICK_MEMORY to a file path[^\r\n]+$/);
+  }
+  assert.deepEqual(await readdir(dir),['offline.mjs']);
+});
 test('invalid guided selections list alternatives before reading credentials or starting consent',async t=>{
   const {dir}=await ownedTempDir(t,'minions-invalid-selection-');
   const envFile=path.join(dir,'private.env');

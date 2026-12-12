@@ -339,9 +339,14 @@ async function verifyGatewayRoutes() {
 }
 
 function historyPath(workspace) {
-  if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
   const local=path.join(workspace,'.sidekick','observations.ndjson');
-  return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
+  const file=process.env.SIDEKICK_MEMORY || (existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson'));
+  let entry;
+  try { entry=statSync(file,{throwIfNoEntry:false}); }
+  catch { fail('Cannot inspect the observations file. Check its path and access permissions.'); }
+  if(entry && !entry.isFile())
+    fail('Expected a regular observations file. Set SIDEKICK_MEMORY to a file path such as history/observations.ndjson.');
+  return file;
 }
 
 function loadWorkspaceEnvironment(options) {
@@ -1704,6 +1709,7 @@ else switch (command) {
       namedRoutes=options.model===undefined ? available : available.filter(r=>options.model===r.id || options.model===r.model);
       if(!namedRoutes.length) fail('No '+(opencode?'OpenCode':mode)+' route matches the selection. Available models: '+available.map(r=>r.model).join(', ')+'.');
     }
+    const memoryFile=historyPath(workspace);
     const keyEnv = keyed ? keyVariable(mode) : undefined;
     let keySource = keyed && process.env[keyEnv] ? 'environment' : undefined;
     loadEnvFile();
@@ -1796,7 +1802,7 @@ else switch (command) {
         break;
       }
     }
-    const env={...process.env};
+    const env={...process.env,SIDEKICK_MEMORY:memoryFile};
     if(local) env[localRuntimes[local.id].modelEnv]=local.model;
     if(openCodeBin) env.SIDEKICK_OPENCODE_BIN=openCodeBin;
     let routes=[null];
