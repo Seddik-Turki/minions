@@ -24,3 +24,12 @@ Run `node demo/tap-failures/retry-scope.mjs` from the checkout with Node 24.19.0
 | Full run on the same inputs, without retry state | Configuration and service | Configuration fails |
 
 The retry on Node 24.19.0 reported two passes and zero skips. Even a named `ok` row can carry a result from a previous attempt. For a CI review, give Minions the command line and the initial and retry summaries. Ask which failure was retested and whether the job ran the full suite after the change. When that evidence is missing, run the suite once without retry state before reporting a full pass. [Node test runner documentation](https://nodejs.org/docs/latest-v24.x/api/test.html)
+
+When a reviewer needs to explain the result, give the worker the three JSON rows printed by the replay. Ask: “For each test, give its initial outcome, whether its body ran on retry, and its outcome on the full run. Cite the rows. Which failure is new?” Check the answer against this table before using it in a release decision.
+
+| Test | Initial | Executed on retry | Full |
+|---|---|---|---|
+| Configuration | Passed | No | Failed |
+| Service | Failed | Yes, passed | Passed |
+
+In one trial using only the three rows, Groq GPT-OSS-120B read the capture, cited all three rows correctly and recommended holding the release. Its phrase “configuration test still fails” misstated the sequence: configuration passed initially and first failed on the full run. The tool receipt recorded two requests, 871 input tokens and 568 output tokens. The table above comes directly from the local trace.
