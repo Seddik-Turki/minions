@@ -1966,6 +1966,14 @@ else switch (command) {
         question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, private key setup for '+keyProviders.map(p=>p.name).join(', ')+', or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
       };
+      if (openCode !== 'disabled') {
+        const provider = providerById.opencode;
+        onboarding.opencode = {
+          terms:provider.freeTier, termsSource:provider.termsSource,
+          models:catalogRoutes.filter(route => route.platform === 'opencode' && route.tier === 'free-model')
+            .map(route => ({model:route.model, resume:connectCommand(['opencode','--model',route.id], options, workspace)}))
+        };
+      }
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
         ' Then use that provider\'s resume command to verify it with the same host and workspace options.'+

@@ -2560,6 +2560,13 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cohere-direct']);
     const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
+    const opencodeTerms=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='opencode');
+    assert.equal(onboarding.opencode.terms,opencodeTerms.freeTier);
+    assert.equal(onboarding.opencode.termsSource,opencodeTerms.termsSource);
+    const ocRoutes=routes.filter(r=>r.platform==='opencode' && r.tier==='free-model');
+    assert.ok(ocRoutes.length);
+    assert.deepEqual(onboarding.opencode.models,ocRoutes.map(r=>({model:r.model,resume:{command:process.execPath,cwd:home,
+      args:[bin,'connect','opencode','--model',r.id,'--workspace',home,'--host','codex','--fallback','FreeOnly']}})));
     for (const provider of onboarding.keyProviders) {
       assert.ok(onboarding.question.includes(provider.name));
       assert.ok(provider.accessBasis);
@@ -2594,6 +2601,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     }
     const off = cli({...base,SIDEKICK_OPENCODE_CLI:'0'},'connect','--host','claude');
     assert.deepEqual(Object.keys(commands(off)), ['openrouter','local']);
+    assert.equal(JSON.parse(off.stderr.split('use the matching command: ').at(-1)).onboarding.opencode,undefined);
     assert.doesNotMatch(off.stderr,/keyless OpenCode setup/i);
     const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
     assert.ok(missing.stderr.includes(groqSignup));
