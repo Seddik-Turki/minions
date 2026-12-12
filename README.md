@@ -141,6 +141,8 @@ exit "${status[1]}"
 
 Keep your CI job's original pytest arguments on the `python -m pytest` line. Use the step output to check both codes before handing `pytest.log` to Minions. For example, `pytest=5 tee=0` preserves the collection result and gives you a log to inspect. With `pytest=0 tee=1`, investigate the log destination first. [GitHub Actions shell behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell)
 
+**Did the named Node test run?** On Node 24.19.0, a misspelled test-name filter produced exit 0 and a TAP summary of one pass. The passing row named only the file, `ok 1 - billing.test.mjs`. Correcting the filter selected the failing assertion and produced `not ok 1 - refund total` with exit 1. When reviewing a targeted CI run, ask Minions to cite the row for the intended test and check its directives. If the report only names the file, check the filter against the declared test name before signing off. [Node test-name filtering](https://nodejs.org/docs/latest-v24.x/api/test.html#filtering-tests-by-name) · [Run the three-case replay](https://github.com/Seddik-Turki/minions/blob/master/demo/tap-failures/replay-name-filter.mjs)
+
 For a saved [Test Anything Protocol](https://testanything.org/) report, run `free-sidekick triage results.tap --local`. It asks a local worker for one actionable finding with the original line number. Check whether a cited `not ok` line has a `TODO` or `SKIP` directive before treating it as the cause of the failed job. The CLI verifies the quote; the worker interprets its meaning.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
