@@ -2685,6 +2685,28 @@ test('Z.AI Flash overload keeps the chosen model and key for a later retry', asy
   assert.equal(report.credentialRecovery,undefined);
   assert.equal(existsSync(path.join(dir,'.mcp.json')),false);
 });
+test('Cloudflare access denial points to account and token scope before retrying the selected model', async t => {
+  const {dir} = await ownedTempDir(t,'minions-cloudflare-denial-');
+  const guard = path.join(dir,'denied.mjs');
+  await writeFile(guard,"globalThis.fetch = async () => new Response('private-denial-sentinel',{status:403});");
+  const args = ['connect','cloudflare','--model','cf-glm','--workspace',dir,'--host','claude','--fallback','FreeOnly'];
+  const run = spawnSync(process.execPath,[bin,...args],{cwd:dir,encoding:'utf8',env:{
+    ...env, HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, XDG_CONFIG_HOME:dir, SIDEKICK_MEMORY:path.join(dir,'memory'),
+    SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'private-account-sentinel', SIDEKICK_CLOUDFLARE_FREE_KEY:'private-token-sentinel',
+    NODE_OPTIONS:'--import='+pathToFileURL(guard).href
+  }});
+  assert.equal(run.status,1);
+  assert.equal(run.stdout,'');
+  assert.doesNotMatch(run.stderr,/private-(account|token|denial)-sentinel/);
+  const report = JSON.parse(run.stderr.slice(run.stderr.indexOf('{"tried":')));
+  assert.deepEqual(report.tried,[{route:'cf-glm',reason:'access_denied'}]);
+  assert.equal(report.credentialRecovery,undefined);
+  assert.equal(report.accessRecovery.guide,'https://developers.cloudflare.com/workers-ai/get-started/rest-api/');
+  assert.match(report.accessRecovery.nextStep,/account.*Workers AI - Read.*Workers AI - Edit/);
+  assert.deepEqual(report.accessRecovery.resume,{command:process.execPath,args:[bin,...args],cwd:dir});
+  assert.equal(existsSync(path.join(dir,'.mcp.json')),false);
+});
+
 test('rejected keys identify the active source and preserve private retry and registration options', async t => {
   const {dir} = await ownedTempDir(t, 'minions-key-rejection-');
   const secret = 'synthetic-secret-rejection-check';

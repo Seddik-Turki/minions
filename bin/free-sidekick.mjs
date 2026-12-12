@@ -1880,6 +1880,13 @@ else switch (command) {
     }
     if(!receipt && keyed) {
       const report = {tried};
+      if (mode === 'cloudflare' && tried.some(attempt => attempt.reason === 'access_denied')) {
+        report.accessRecovery = {
+          provider:mode, guide:providerById[mode].setupGuide,
+          nextStep:'Check that the token covers the configured account and that the selected model is available on Workers Free. For a custom token, check both Workers AI - Read and Workers AI - Edit.',
+          resume:connectCommand(options.model ? [mode,'--model',options.model] : [mode], options, workspace)
+        };
+      }
       if (tried.some(({reason}) => reason === 'credentials_rejected')) {
         const {signup, privateEntry, resume} = keySetup(mode, namedRoutes, options, workspace, options.model);
         const fixes = {
