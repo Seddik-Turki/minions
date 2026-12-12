@@ -84,6 +84,28 @@ class PrivateEntryTest(unittest.TestCase):
             self.assertEqual(json.loads(store.read_text()),
                              {"groq": "synthetic-old-key", "gemini": "synthetic-new-key"})
 
+    def test_coverage_distinguishes_unreadable_and_absent(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "XDG_CONFIG_HOME": home, "PATH": os.environ["PATH"],
+                   "SIDEKICK_OPENCODE_CLI": "0", "SIDEKICK_ENV_FILE": str(Path(home, "empty.env")),
+                   "SIDEKICK_GROQ_FREE_KEY": "synthetic-env-key"}
+            def coverage():
+                result = subprocess.run(["node", CLI, "providers", "coverage"], cwd=home,
+                                        env=env, capture_output=True, timeout=5, check=True)
+                self.assertNotIn(b"synthetic-", result.stdout + result.stderr)
+                return {row["provider"]: row for row in json.loads(result.stdout)["providers"]}
+
+            self.assertEqual(coverage()["gemini"]["state"], "key_missing")
+            store = Path(home, "free-sidekick", "keys.json")
+            store.parent.mkdir(exist_ok=True)
+            original = b'{"gemini":"synthetic-truncated'
+            store.write_bytes(original)
+            rows = coverage()
+            self.assertEqual(rows["groq"]["state"], "configured")
+            self.assertEqual(rows["gemini"]["state"], "store_unavailable")
+            self.assertNotIn("keys set", rows["gemini"]["setup"])
+            self.assertEqual(store.read_bytes(), original)
+
     def test_cancel_paste(self):
         self.enter(b"synthetic-secret\x03", 130)
 

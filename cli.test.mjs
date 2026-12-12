@@ -2464,6 +2464,15 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
   assert.match(diagnostic.stderr,/could not decrypt the saved groq key/);
   assert.doesNotMatch(diagnostic.stdout+diagnostic.stderr,/synthetic-dpapi|damaged-synthetic-credential/);
   assert.equal(await readFile(damaged,'utf8'),'damaged-synthetic-credential');
+  const coverage=spawnSync(process.execPath,[bin,'providers','coverage','--workspace',home],{
+    env:{...env,SIDEKICK_OPENCODE_CLI:'0'},cwd:home,encoding:'utf8',timeout:75000});
+  assert.equal(coverage.status,0,coverage.stderr);
+  const rows=JSON.parse(coverage.stdout).providers;
+  assert.equal(rows.find(row=>row.provider==='openrouter').state,'configured');
+  const unreadable=rows.find(row=>row.provider==='groq');
+  assert.equal(unreadable.state,'key_unreadable');
+  assert.doesNotMatch(unreadable.setup,/keys set/);
+  assert.doesNotMatch(coverage.stdout+coverage.stderr,/synthetic-dpapi|damaged-synthetic-credential/);
   const mock=path.join(home,'quota.mjs');
   await writeFile(mock,"globalThis.fetch=async(url,opts)=>{if(String(url)!=='https://openrouter.ai/api/v1/key'||opts.headers.Authorization!=='Bearer synthetic-dpapi')process.exit(23);return new Response(null,{status:401})};");
   assert.throws(()=>execFileSync(process.execPath,[bin,'account','status','openrouter'],{

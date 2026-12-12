@@ -1607,7 +1607,7 @@ else switch (command) {
       if(options._.length!==1 || options.workspace===true || Object.keys(options).some(k=>!['_','workspace'].includes(k)))
         fail('Usage: free-sidekick providers coverage [--workspace DIR]');
       loadWorkspaceEnvironment(options);
-      loadSavedKeys();
+      const keyProblems=loadSavedKeys(undefined,foregroundKeyReadMs);
       const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const openCode=await openCodeState();
       const rows=providerCatalog.map(p=>{
@@ -1616,7 +1616,11 @@ else switch (command) {
         let setup;
         if(p.cli && openCode!=='found') state='cli_'+openCode;
         else if(p.anonymous && process.env[p.optInEnv]!=='1') state='opt_in_required';
-        else if(p.keyEnv && !process.env[p.keyEnv]) {
+        else if(keyProblems[p.id]) {
+          state=keyProblems[p.id];
+          setup=state==='store_timeout' ? 'Retry providers coverage after the credential store responds.'
+            : 'Check the saved key store diagnostic, then retry providers coverage.';
+        } else if(p.keyEnv && !process.env[p.keyEnv]) {
           state='key_missing';
           setup=p.existingKeyNotice ?? p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv && !process.env[p.accountEnv]?' --account <id>':''));
         } else if(p.accountEnv && !process.env[p.accountEnv]) {
