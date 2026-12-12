@@ -89,6 +89,15 @@ Hosted workers use the provider's free allowance. Local workers use your hardwar
 
 After setup, run `free-sidekick triage build.log` from your project to diagnose a failed CI job. The command shares that log with an eligible worker and prints a diagnosis, a quote checked against the cited log line, the suggested next check, and which model served it. The worker interprets the evidence. Use `--local` to keep the log on your machine. Run it from a checkout with `node /path/to/minions/bin/free-sidekick.mjs triage build.log` from the directory containing your log.
 
+For a GitHub Actions matrix, first locate the failed job and step in the specific run attempt. In [this three-OS run](https://github.com/Seddik-Turki/minions/actions/runs/48854618285/attempts/1), Linux and macOS passed. On Windows, `npm test` failed and the package test was skipped. The job list establishes where to look. The failed-step log is needed to identify the test or assertion.
+
+```powershell
+$attempt = Invoke-RestMethod 'https://api.github.com/repos/Seddik-Turki/minions/actions/runs/48854618285/attempts/1/jobs'
+$attempt.jobs | Select-Object name, conclusion, id, @{Name='failedSteps'; Expression={($_.steps | Where-Object conclusion -eq 'failure').name -join ', '}}
+```
+
+For a recent run with retained logs, substitute its failed job ID in `gh run view --job JOB_ID --log-failed` from that repository, save the output to `build.log`, and run `free-sidekick triage build.log --local`. If logs have expired, report the failed step and leave the cause open. For cancelled siblings, check the workflow at the run's commit before attributing the cancellation to matrix fail-fast. [GitHub CLI run inspection](https://cli.github.com/manual/gh_run_view) · [GitHub matrix failure handling](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations)
+
 For a Python requirements change, [compare two pip dry-run reports](https://github.com/Seddik-Turki/minions/tree/master/demo/pip-plan-review) to see which packages changed version or became explicitly requested.
 
 For a Go CI job where several packages fail to build, the [Go test report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/go-test-failures) connects each package failure to the build ID and compiler output lines in the original JSONL report.
