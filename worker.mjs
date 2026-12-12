@@ -1002,7 +1002,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(!direct && r.headers.get('x-routed-via')!==route.platform+'/'+route.model) throw Error('Gateway route receipt mismatch');
     const body=await r.json(), m=body.choices?.[0]?.message;
     // Some providers prefix the served model ID (e.g. models/...). Anything else is a substitution.
-    if(direct && !servedModelMatches(direct,route,body.model)) throw Error('Provider model receipt mismatch');
+    if(direct && !servedModelMatches(direct,route,body.model))
+      throw Object.assign(Error('Provider model receipt mismatch'), {reason:'model_receipt_mismatch'});
     receipt.requests++;
     const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     const inputTokens=tokenCount(body.usage?.prompt_tokens);

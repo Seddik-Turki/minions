@@ -16,7 +16,7 @@ let counter = 0;
 // A fake OpenAI-compatible runtime. `kind` only changes the shape of its model list and the way it refuses
 // a tool request it cannot serve (llama.cpp without a tool-capable chat template answers HTTP 500).
 // `hang` ('models' or 'chat') sends the response headers and a partial body, then never finishes.
-async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = true, wrongMarker = false, chatStatus = 0, hang = ''}) {
+async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = true, wrongMarker = false, chatStatus = 0, omitModel = false, hang = ''}) {
   const seen = [];
   const api = kind === 'docker-model-runner' ? '/engines/v1' : '/v1';
   const server = http.createServer(async (req, res) => {
@@ -36,7 +36,7 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
     if (req.method !== 'POST' || req.url !== api+'/chat/completions') return send(404, {error: {message: 'not found'}});
     const probe = body.tools?.some(tool => tool.function.name === 'record_marker');
     if (!probe && chatStatus) return send(chatStatus, {error: {message: 'busy'}});
-    const message = (content, call) => send(200, {model: body.model, usage: {prompt_tokens: 12, completion_tokens: 6},
+    const message = (content, call) => send(200, {model: omitModel ? undefined : body.model, usage: {prompt_tokens: 12, completion_tokens: 6},
       choices: [{finish_reason: call ? 'tool_calls' : 'stop', message: call ? {role: 'assistant', content: null, tool_calls: [call]} : {role: 'assistant', content}}]});
     if (probe) {
       const supportsTools = typeof toolCalls === 'function' ? toolCalls(body.model) : toolCalls;
@@ -495,6 +495,19 @@ test('connect local identifies the selected worker when its probe exits without 
     runtime:'lmstudio', model:'beta', origin:lm.url, reason:'invalid_probe_output',
     resume:{command:process.execPath, args:[bin,'connect','local','--runtime','lmstudio','--model','beta','--workspace',home,'--host','claude','--fallback','FreeOnly'], cwd:process.cwd()}
   });
+  await assert.rejects(readFile(path.join(home, '.mcp.json')), {code:'ENOENT'});
+});
+
+test('connect local identifies a missing model receipt in the read test', async t => {
+  const lm = await startRuntime(t, {kind:'lmstudio', omitModel:true});
+  const home = await profile(t);
+  const run = await runCli(home, ['connect','local','--runtime','lmstudio','--workspace',home,'--host','claude'], {SIDEKICK_LMSTUDIO_URL:lm.url});
+  assert.equal(run.status, 1, run.stderr);
+  const report = JSON.parse(run.stderr.slice(run.stderr.indexOf('{')));
+  assert.equal(report.reason, 'model_receipt_mismatch');
+  assert.equal(report.runtime, 'lmstudio');
+  assert.equal(report.model, 'fixture-model');
+  assert.match(report.nextStep, /model field/);
   await assert.rejects(readFile(path.join(home, '.mcp.json')), {code:'ENOENT'});
 });
 

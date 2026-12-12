@@ -1619,7 +1619,7 @@ else switch (command) {
     const {observations}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
-    const reasons=new Set(['transient_network','timeout','rate_limited','model_unavailable','worker_error','paid_usage_reported','context_too_large','consent_required']);
+    const reasons=new Set(['transient_network','timeout','rate_limited','model_unavailable','model_receipt_mismatch','worker_error','paid_usage_reported','context_too_large','consent_required']);
     const attempts=history.filter(e=>!e.kind && e.delegationId===id).map(e=>{
       const route=routes.find(r=>r.profile===e.route && r.model===e.model);
       return {route:route?.id ?? 'uncatalogued',outcome:e.error?'failed':'completed',
@@ -1915,6 +1915,7 @@ else switch (command) {
     if (!receipt && mode === 'local' && local) {
       fail('Local worker read test failed. '+JSON.stringify({
         runtime:local.id, model:local.model, origin:localBase(local.id), reason:tried[0].reason,
+        ...(tried[0].reason === 'model_receipt_mismatch' ? {nextStep:'Check that the chat response includes the selected model ID in its model field, then retry.'} : {}),
         resume:connectCommand(['local','--runtime',local.id,'--model',local.model], options, workspace)
       }));
     }
