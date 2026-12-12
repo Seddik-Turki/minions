@@ -119,6 +119,15 @@ Keep the pytest command, its summary and its own process exit code together in t
 
 For a long report, run `free-sidekick triage pytest.log --local` and check the worker's cited line against the summary before changing a test. A real run over a directory containing `checks.py` printed `no tests ran`; explicitly collecting that file found `checks.py::test_exists`. [pytest exit codes](https://docs.pytest.org/en/stable/reference/exit-codes.html) · [pytest discovery conventions](https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery)
 
+**Why did unittest report zero tests?** In a CPython 3.12.16 replay, two runs printed `Ran 0 tests` and needed different fixes. Give Minions the verbose report (including stderr) and the runner's exit code. Ask it to cite the final summary and any fixture skip before recommending a change.
+
+| Report from `python -m unittest discover -v` | First check |
+|---|---|
+| `NO TESTS RAN`, exit 5 | Check the start directory and filename pattern. In the replay, default discovery missed `checks_cache.py`; adding `-p "checks_*.py"` ran its one test. |
+| `setUpClass ... skipped 'fixture unavailable'`, then `OK (skipped=1)`, exit 0 | Discovery reached the class. Inspect the prerequisite named in the skip reason. Its test body never ran. |
+
+[Python 3.12 unittest discovery](https://docs.python.org/3.12/library/unittest.html#test-discovery) · [unittest exit status](https://docs.python.org/3.12/library/unittest.html#unittest.main)
+
 **Capture the log and preserve the CI result.** If a Bash step pipes pytest output through `tee`, a successful log write can mask a failed test run when `pipefail` is off. In GitHub Actions, specifying `shell: bash` enables `pipefail`. To record both exit codes and preserve pytest's code even if writing the log also fails, use this as the step body:
 
 ```bash
