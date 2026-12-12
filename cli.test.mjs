@@ -3592,7 +3592,17 @@ test('providers compare describes new-user access before consulting a profile', 
   const all = compare();
   assert.equal(all.status,0,all.stderr);
   assert.ok(JSON.parse(all.stdout).providers.length > providers.length);
-  for (const unknown of ['--paid','toString','missing']) {
+  const guided = compare('--guided');
+  assert.equal(guided.status,0,guided.stderr);
+  const shortlist = JSON.parse(guided.stdout);
+  assert.equal(shortlist.accountEligibility,'unchecked');
+  assert.deepEqual(Object.fromEntries(shortlist.providers.map(p=>[p.id,p.guidedSetup.method])),{
+    nvidia:'private_key_entry',groq:'private_key_entry',gemini:'private_key_entry','cohere-direct':'private_key_entry',
+    openrouter:'browser_consent',opencode:'keyless_cli'
+  });
+  for (const p of shortlist.providers) assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id]);
+  for (const p of providers.slice(1)) assert.equal(p.guidedSetup,undefined);
+  for (const unknown of ['--guided','--paid','toString','missing']) {
     const bad = compare('groq',unknown);
     assert.equal(bad.status,1);
     assert.equal(bad.stdout,'');

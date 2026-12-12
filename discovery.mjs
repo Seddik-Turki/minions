@@ -497,19 +497,25 @@ const savedResearch={
 };
 // Compare published setup requirements before the user selects a provider or shares credentials.
 export function compareProviders(ids) {
-  const choices = ids.length ? ids : [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)];
+  const guidedOnly = ids.includes('--guided');
+  if (guidedOnly && ids.length !== 1) throw Error('Usage: free-sidekick providers compare --guided');
+  const choices = guidedOnly || !ids.length ? [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)] : ids;
   const providers = choices.map(id => {
     const provider = curatedProvider(id);
     if (provider) return {
       id:provider.id, name:provider.label, terms:provider.freeTier,
       namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
       signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
-      ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {})
+      ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
+      ...(provider.freeTierCheck || ['opencode','openrouter'].includes(provider.id) ? {
+        guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',
+          connectArgs:['connect', provider.id]}
+      } : {})
     };
     if (Object.hasOwn(savedResearch,id)) return {id, namedWorkerModels:[], publicResearch:savedResearch[id]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });
-  return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers};
+  return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers:guidedOnly ? providers.filter(p => p.guidedSetup) : providers};
 }
 
 // ---------- Local provider research notes ----------
