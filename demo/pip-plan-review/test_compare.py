@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 
-from compare import selections, compare
+from compare import archive_sha256, selections, compare
 
 
 class PipPlansTest(unittest.TestCase):
@@ -44,6 +45,35 @@ class PipPlansTest(unittest.TestCase):
                                                  yanked=False, requestedExtras=[]))
             self.assertNotIn(str(root), json.dumps(changes))
             self.assertEqual(compare(plans[0], plans[0]), [])
+
+            # Replace the local wheel at the same path while retaining its package metadata.
+            wheel = wheels["example_leaf", "1"]
+            previous_digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+            with zipfile.ZipFile(wheel, "a") as archive:
+                archive.writestr("example_leaf/data.txt", "different contents")
+            third = root / "rebuilt.json"
+            subprocess.run([sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                            "install", "--dry-run", "--ignore-installed", "--no-index", "--no-cache-dir",
+                            "--find-links", str(root), "--report", str(third), "example-app", str(wheel)],
+                           check=True, capture_output=True)
+            self.assertEqual(compare(plans[1], selections(third)), [])
+            change, = compare(selections(report, with_sha256=True), selections(third, with_sha256=True))
+            self.assertEqual(change["name"], "example-leaf")
+            self.assertEqual(change["before"]["archiveSHA256"], previous_digest)
+            self.assertEqual(change["after"]["archiveSHA256"], hashlib.sha256(wheel.read_bytes()).hexdigest())
+            self.assertNotEqual(change["before"]["archiveSHA256"], change["after"]["archiveSHA256"])
+            self.assertNotIn(str(root), json.dumps(change))
+
+    def test_archive_hash_formats(self):
+        def extract(archive):
+            return archive_sha256({"download_info": {"archive_info": archive}}, 0)
+
+        digest = "A1" * 32
+        self.assertEqual(extract({"hash": "sha256=" + digest}), digest.lower())
+        self.assertIsNone(extract({}))
+        self.assertIsNone(extract({"hashes": {"sha512": "ab" * 64}}))
+        with self.assertRaisesRegex(ValueError, "Invalid SHA-256 digest"):
+            extract({"hashes": {"sha256": "unusable"}})
 
 
 if __name__ == "__main__":

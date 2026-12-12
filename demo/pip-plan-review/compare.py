@@ -5,7 +5,31 @@ import re
 from pathlib import Path
 
 
-def selections(path):
+def archive_sha256(item, index):
+    info = item.get("download_info", {})
+    archive = info.get("archive_info", {}) if isinstance(info, dict) else None
+    if not isinstance(archive, dict):
+        raise ValueError(f"Invalid archive metadata in install[{index}]")
+    if "hashes" in archive:
+        hashes = archive["hashes"]
+        if not isinstance(hashes, dict):
+            raise ValueError(f"Invalid archive hashes in install[{index}]")
+        if "sha256" not in hashes:
+            return None
+        digest = hashes["sha256"]
+    else:
+        legacy = archive.get("hash", "")
+        if not isinstance(legacy, str):
+            raise ValueError(f"Invalid archive hash in install[{index}]")
+        algorithm, _, digest = legacy.partition("=")
+        if algorithm != "sha256":
+            return None
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        raise ValueError(f"Invalid SHA-256 digest in install[{index}]")
+    return digest.lower()
+
+
+def selections(path, *, with_sha256=False):
     with path.open(encoding="utf-8-sig") as stream:
         report = json.load(stream)
     if not isinstance(report, dict) or report.get("version") != "1" or not isinstance(report.get("install"), list):
@@ -25,6 +49,8 @@ def selections(path):
             raise ValueError(f"Duplicate or malformed selection in install[{index}]")
         packages[key] = {"version": version, "requested": item["requested"], "directURL": item["is_direct"],
                          "yanked": item["is_yanked"], "requestedExtras": sorted(set(extras))}
+        if with_sha256:
+            packages[key]["archiveSHA256"] = archive_sha256(item, index)
     return packages
 
 
@@ -37,8 +63,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--sha256", action="store_true", help="also compare the recorded archive SHA-256")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(selections(args.before), selections(args.after)), indent=2))
+        print(json.dumps(compare(selections(args.before, with_sha256=args.sha256),
+                                 selections(args.after, with_sha256=args.sha256)), indent=2))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
