@@ -981,7 +981,7 @@ First run:
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode|nvidia|groq|gemini|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cohere-direct] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1688,7 +1688,7 @@ else switch (command) {
       fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference.');
     }
     const keyed = guidedKeyIds.includes(mode);
-    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|cohere-direct] [--model TAG] [--workspace DIR]');
+    if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     const keyEnv = keyed ? keyVariable(mode) : undefined;
@@ -1890,7 +1890,7 @@ else switch (command) {
       const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const keyProviders = guidedKeyIds.map(id => keySetup(id, catalogRoutes, options, workspace));
       const onboarding = {
-        question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, an NVIDIA Build endpoint for prototyping, a Groq or Gemini free-tier API key, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
+        question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, an NVIDIA Build endpoint for prototyping, a Groq or Gemini free-tier API key, a Z.AI free Flash model, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
       };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+

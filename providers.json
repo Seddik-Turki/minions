@@ -65,6 +65,11 @@
     "url": "https://api.z.ai/api/paas/v4/chat/completions",
     "keyEnv": "SIDEKICK_ZAI_FREE_KEY",
     "signup": "https://z.ai/manage-apikey/apikey-list",
+    "freeTierCheck": {
+      "instruction": "Check the exact Flash model in Z.AI pricing. GLM-4.7-Flash, GLM-4.6V-Flash and GLM-4.5-Flash list free input and output. FlashX variants and GLM-5.3-Flash have paid token prices. Verify the selected free model with the read test.",
+      "billingGuide": "https://docs.z.ai/guides/overview/pricing",
+      "accessPage": "https://z.ai/manage-apikey/apikey-list"
+    },
     "freeTier": "GLM Flash models priced at $0; GLM-4.5 Flash verified 2026-11-21, 4.7 Flash and 4.6V Flash were overloaded (code 1305). GLM-5.3 Flash needs a balance.",
     "trainsOnData": null,
     "aliasEnv": [
