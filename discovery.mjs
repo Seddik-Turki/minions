@@ -507,6 +507,19 @@ const savedResearch={
     ],
     caution:'GitHub points former users to Microsoft Foundry for model access. Run providers compare azure for its subscription requirements, or providers compare --guided for supported worker setup. GitHub Copilot is a separate service.'
   },
+  'aws-bedrock':{
+    name:'Amazon Bedrock', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Eligible new AWS customers start with $100 in credits and can earn up to $100 more. The Free plan ends when the credits run out or after six months, whichever comes first. Paid-plan usage can incur charges beyond the credits.',
+        source:'https://aws.amazon.com/free/'},
+      {claim:'AWS includes Bedrock in its new signup experience on the Free plan. That experience excludes cross-region features, so check a model in the selected region.',
+        source:'https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html'},
+      {claim:'For a chosen model ID and region, the AWS CLI bedrock get-foundation-model-availability command reports agreement, authorization, entitlement and region status.',
+        source:'https://docs.aws.amazon.com/cli/latest/reference/bedrock/get-foundation-model-availability.html'}
+    ],
+    unknown:['Eligibility, remaining credits and expiry for this AWS account','Grant coverage and access for the exact model in the chosen region','Tool-backed Minions worker verification'],
+    caution:'A model availability response describes access. Check the account plan and credit coverage separately before inference.'
+  },
   azure:{
     name:'Microsoft Foundry', checkedAt:'2026-12-12',
     findings:[
