@@ -3679,10 +3679,16 @@ test('connect explains catalog-only, research and manual providers before setup'
     ['scaleway',/one million free tokens.*scaleway\.com.*organization.*providers compare --guided/i],
     ['perplexity',/without complimentary API credits.*perplexity\.ai.*providers compare --guided/],
     ['unorouter',/manual setup.*providers compare unorouter/],
+    ['Google AI Studio',/enter the key privately with keys set gemini/],
+    ['Arena.ai',/discover arena --prompt-key/],
+    ['Mistral La Plateforme',/manual setup.*providers compare mistral/],
+    [['Scaleway','Generative','APIs'],/providers compare scaleway/],
+    [['groq','gemini'],/Usage: free-sidekick connect/],
     ['unlisted-example',/Usage: free-sidekick connect/]
   ]) {
-    const result = spawnSync(process.execPath,[bin,'connect',id,'--workspace',dir],{cwd:dir,encoding:'utf8',
-      env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,NODE_OPTIONS:'--import='+pathToFileURL(guard).href}});
+    const operands = Array.isArray(id) ? id : [id];
+    const result = spawnSync(process.execPath,[bin,'connect',...operands,'--workspace',dir],{cwd:dir,encoding:'utf8',
+      env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_GEMINI_FREE_KEY:'',NODE_OPTIONS:'--import='+pathToFileURL(guard).href}});
     assert.equal(result.status,1,id);
     assert.equal(result.stdout,'');
     assert.match(result.stderr,expected);

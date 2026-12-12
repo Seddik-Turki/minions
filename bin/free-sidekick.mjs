@@ -1722,13 +1722,14 @@ else switch (command) {
   }
   case 'connect': {
     installOptions(options);
-    const mode=options._[0]??'auto';
+    const requested = options._.length ? options._.join(' ').trim() : 'auto';
+    const {providerSetupId,compareProviders} = await import('../discovery.mjs');
+    const mode = providerSetupId(requested) ?? requested;
     if (mode === 'arena') {
       fail('Arena has catalog discovery only in Minions. For an API invitation or the waitlist, visit https://platform.arena.ai/signup. With preview access, run free-sidekick discover arena --prompt-key in your own terminal to list models. Check eligible promotional funds in your Arena workspace before considering inference. For a worker you can set up now, run free-sidekick providers compare --guided.');
     }
     const keyed = guidedKeyIds.includes(mode);
     if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) {
-      const {compareProviders} = await import('../discovery.mjs');
       const provider = compareProviders([]).providers.find(p => p.id === mode);
       if (provider?.workerSetup === 'manual')
         fail('This provider uses manual setup. Run free-sidekick providers compare '+provider.id+' for account requirements, the setup step and route IDs to probe.');

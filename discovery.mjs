@@ -698,6 +698,11 @@ function namedCuratedProvider(term) {
   });
 }
 
+export function providerSetupId(name) {
+  const term = name.trim().toLowerCase();
+  return namedCuratedProvider(term)?.id ?? researchProviderId(term);
+}
+
 export function inspectionId(input) {
   const term = input.trim().toLowerCase();
   // Literal IDs retain their own catalog rows and locally recorded notes.
