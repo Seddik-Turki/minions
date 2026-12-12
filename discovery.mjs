@@ -850,10 +850,11 @@ export async function providerDossier(id,{offline=false}={}) {
     omittedModels:Math.max(0,rows.length-dossierModelLimit)
   }:{available:false,reason:offline?'No saved catalog snapshot; offline, so no request was made.':'Public catalog unavailable: '+catalogError};
   const supported=Boolean(curated || selectable.length);
-  const status=supported?'supported':rows.length?'catalog_only':inventory?'not_listed':'unknown';
+  const retired=publicResearch?.status==='retired';
+  const status=retired?'retired':supported?'supported':rows.length?'catalog_only':inventory?'not_listed':'unknown';
   const research=[];
-  if(!inventory) research.push(offline?'No saved catalog: run free-sidekick providers refresh when a public catalog request is acceptable.':'The public catalog could not be read; retry later.');
-  else if(inventory.stale) research.push('The catalog snapshot is older than a day; run free-sidekick providers refresh for current listings.');
+  if(!retired && !inventory) research.push(offline?'No saved catalog: run free-sidekick providers refresh when a public catalog request is acceptable.':'The public catalog could not be read; retry later.');
+  else if(!retired && inventory.stale) research.push('The catalog snapshot is older than a day; run free-sidekick providers refresh for current listings.');
   if(status==='catalog_only') {
     research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
     research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
@@ -863,7 +864,7 @@ export async function providerDossier(id,{offline=false}={}) {
   } else if(status==='not_listed' || status==='unknown') {
     research.push('Not in the curated providers'+(inventory?' or the public catalog':'')+': find official docs, signup and free-tier terms from the provider itself.');
     research.push('The provider may be listed under another ID; try free-sidekick providers inspect <other-id>.');
-  } else {
+  } else if (supported && !retired) {
     if(!curated) research.push('Routes name this platform but no curated provider entry exists; record its signup and terms.');
     else if(curated.trainsOnData===null) research.push('Data-use and training terms are not recorded; check the provider\'s terms.');
     if(!selectable.length) research.push('Curated provider without a selectable route.');
@@ -893,7 +894,7 @@ export async function providerDossier(id,{offline=false}={}) {
         'It must also meet the task\'s needs: confidential work requires a provider documented not to train on inputs, and required capabilities (for example vision for images) must be listed and not noted as unsupported.'],
       verified:false,
       note:'Candidates come from the public models.dev listing; inspection made no OpenRouter request and ran no inference.'}}:{}),
-    ...(supported ? {} : {researchBrief: {
+    ...(retired ? {researchBrief:{queries:[], evidenceToCollect:[], publicResearch}} : supported ? {} : {researchBrief: {
       queries: [
         id+' official API pricing free evaluation key quota overage billing',
         id+' official model documentation tool calling API compatibility',

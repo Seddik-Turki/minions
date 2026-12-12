@@ -1986,6 +1986,7 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
       b:model('lab/unrouted-mini')}},
     google:{id:'google',models:{a:model('gemini-3.5-flash')}},
     'google-vertex':{id:'google-vertex',models:{a:model('gemini-3.5-flash')}},
+    'github-models':{id:'github-models',models:{a:model('old-model')}},
     'cloudflare-workers-ai':{id:'cloudflare-workers-ai',models:{a:model('@cf/openai/gpt-oss-120b')}},
     'cloudflare-ai-gateway':{id:'cloudflare-ai-gateway',models:{a:model('@cf/openai/gpt-oss-120b')}},
     ovhcloud:{id:'ovhcloud',models:{a:model('gpt-oss-120b')}},
@@ -2031,10 +2032,19 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.deepEqual([offline.catalog.available,offline.verification.catalogListing],[false,'unknown']);
   assert.match(offline.researchNeeded.join(' '),/providers refresh/);
   assert.equal(inspect('--offline','nosuch').status,'unknown','--offline before the ID');
+  const retired=inspect('GitHub Models','--offline');
+  assert.equal(retired.status,'retired');
+  assert.deepEqual(retired.researchBrief.queries,[]);
+  assert.deepEqual(retired.researchNeeded,[]);
+  assert.match(retired.researchBrief.publicResearch.caution,/compare --guided/);
   assert.equal(await requests(),0);
 
   // Supported: curated signup, selectable route IDs, catalog details, and an unrouted lead. Listing is not verification.
   const groq=inspect('GROQ');
+  const staleListing=inspect('github-models','--offline');
+  assert.equal(staleListing.verification.catalogListing,'listed');
+  assert.equal(staleListing.status,'retired');
+  assert.equal(staleListing.userActionToEnable,null);
   assert.equal(groq.status,'supported');
   assert.equal(groq.curated.signup,'https://console.groq.com/keys');
   assert.equal(groq.curated.access,'free_key');
