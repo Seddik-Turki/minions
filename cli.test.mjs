@@ -3805,10 +3805,12 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.deepEqual(anthropic.namedWorkerModels,[]);
   assert.equal(anthropic.guidedSetup,undefined);
   assert.match(anthropic.publicResearch.findings[0].claim,/no included credits/);
-  const creditOffers = compare('fireworks-ai','togetherai');
+  const creditOffers = compare('Fireworks','togetherai');
   assert.equal(creditOffers.status,0,creditOffers.stderr);
   const [fireworks,together] = JSON.parse(creditOffers.stdout).providers;
-  assert.ok(fireworks.publicResearch.unknown.includes('Whether a new account receives a signup credit today'));
+  assert.equal(fireworks.id,'fireworks-ai');
+  assert.match(fireworks.publicResearch.findings[0].claim,/\$1 starter credit/);
+  assert.match(fireworks.publicResearch.findings[1].claim,/pauses at zero with Auto Reload off/);
   assert.match(together.publicResearch.findings[0].claim,/purchase of at least \$5/);
   for (const row of [fireworks,together]) {
     assert.deepEqual(row.namedWorkerModels,[]);

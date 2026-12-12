@@ -482,15 +482,15 @@ const savedResearch={
     caution:'Confirm the credit grant in the organization that owns the API key. A Claude Code login alone does not verify a funded API worker.'
   },
   'fireworks-ai':{
-    name:'Fireworks AI', checkedAt:'2026-12-12',
+    name:'Fireworks AI', aliases:['Fireworks'], checkedAt:'2026-12-12',
     findings:[
-      {claim:'An earlier Fireworks comparison article describes a $1 signup credit.',
-        source:'https://fireworks.ai/blog/best-llm-api-providers'},
-      {claim:'The pricing page describes serverless usage drawing down prepaid credits. Auto Reload can purchase more credits when the balance is low.',
-        source:'https://fireworks.ai/pricing'}
+      {claim:'Fireworks documents a $1 starter credit. When it runs out on an account without a payment method, service is suspended. The billing dashboard shows the credit balance and Auto Reload setting.',
+        source:'https://docs.fireworks.ai/faq-new/billing-pricing/what-happens-when-i-finish-my-1-dollar-credit'},
+      {claim:'On prepaid accounts, inference, deployments and training draw from the credit balance. Usage pauses at zero with Auto Reload off. With Auto Reload enabled, a low balance can trigger a credit purchase. Contracted accounts can have different billing terms.',
+        source:'https://docs.fireworks.ai/faq-new/billing-pricing/how-does-billing-and-credit-usage-work'}
     ],
-    unknown:['Whether a new account receives a signup credit today','Grant expiry and remaining promotional balance','An enforced promotional-only spending limit'],
-    caution:'Check the actual grant and billing settings before relying on the older signup offer.'
+    unknown:['Starter credit awarded to this account, expiry and remaining amount','Purchased credit balance and Auto Reload setting','Tool-backed Minions worker verification'],
+    caution:'For a free trial, check Credits in the billing dashboard. The zero-balance stop applies after all prepaid credits are gone. Check for purchased funds and automatic reloads before sending requests.'
   },
   togetherai:{
     name:'Together AI', checkedAt:'2026-12-12',
