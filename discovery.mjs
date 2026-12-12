@@ -505,7 +505,18 @@ const savedResearch={
       {claim:'GitHub retired GitHub Models on July 30, 2026. Access to the inference API, catalog, playground and bring-your-own-key service ended for all customers.',
         source:'https://docs.github.com/en/github-models'}
     ],
-    caution:'GitHub Copilot is a separate service. Use providers compare --guided to find a hosted worker with Minions setup support.'
+    caution:'GitHub points former users to Microsoft Foundry for model access. Run providers compare azure for its subscription requirements, or providers compare --guided for supported worker setup. GitHub Copilot is a separate service.'
+  },
+  azure:{
+    name:'Microsoft Foundry', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Eligible new Azure customers can receive $200 in credit for up to 30 days. When the credit or time runs out, services are disabled unless the customer chooses pay-as-you-go billing.',
+        source:'https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account'},
+      {claim:'Foundry deployment requires an Azure subscription with a valid payment method, deployment permissions and quota for the chosen model and region. Partner and community models also require a Marketplace subscription.',
+        source:'https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/deploy-foundry-models'}
+    ],
+    unknown:['Trial eligibility, remaining balance and expiry for this subscription','Whether the chosen deployment accepts this grant and has quota','Tool-backed Minions worker verification'],
+    caution:'Confirm that the specific deployment can use the grant before relying on it. Switching to pay-as-you-go permits charges.'
   },
   huggingface:{
     name:'Hugging Face', checkedAt:'2026-12-12',
@@ -706,6 +717,8 @@ export async function providerDossier(id,{offline=false}={}) {
     research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
     research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
     research.push('No selectable route exists: adding one needs a curated provider and route entry and a live probe with the user\'s consent.');
+  } else if ((status==='not_listed' || status==='unknown') && Object.hasOwn(savedResearch,id)) {
+    research.push(...(savedResearch[id].unknown ?? []));
   } else if(status==='not_listed' || status==='unknown') {
     research.push('Not in the curated providers'+(inventory?' or the public catalog':'')+': find official docs, signup and free-tier terms from the provider itself.');
     research.push('The provider may be listed under another ID; try free-sidekick providers inspect <other-id>.');
