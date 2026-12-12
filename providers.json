@@ -24,7 +24,7 @@
     "keyEnv": "SIDEKICK_GROQ_FREE_KEY",
     "signup": "https://console.groq.com/keys",
     "freeTierCheck": {
-      "instruction": "In Groq Console, select the organization that will own the key. Check that its billing plan is Free and that the model has quota in organization limits.",
+      "instruction": "In Groq Console, select the organization that will own the key. Keep its plan on Free and check the model in organization limits. Adding a payment method to upgrade to Developer enables usage-based billing.",
       "billingGuide": "https://console.groq.com/docs/billing-faqs",
       "limitsPage": "https://console.groq.com/settings/limits"
     },
@@ -44,11 +44,13 @@
     "keyEnv": "SIDEKICK_GEMINI_FREE_KEY",
     "signup": "https://aistudio.google.com/apikey",
     "freeTierCheck": {
-      "instruction": "In Google AI Studio, select the project that will own the key. Check that it is on the Free tier and that its active limits include the model you want to use.",
+      "instruction": "In Google AI Studio, check regional availability and select a Free Tier project with active limits for your model. Leave billing setup untouched for free-tier use. Linking a billing account changes the project's tier.",
+      "regionsPage": "https://ai.google.dev/gemini-api/docs/available-regions",
       "billingGuide": "https://ai.google.dev/gemini-api/docs/billing",
       "limitsPage": "https://aistudio.google.com/rate-limit"
     },
-    "freeTier": "Free tier per project; limits shown in the AI Studio console, daily reset at midnight Pacific.",
+    "termsSource": "https://aistudio.google.com/docs/billing#cloud-billing",
+    "freeTier": "Check Free Tier model quota in AI Studio for the project that owns the key. Google excludes the Cloud $300 Welcome credit from Gemini API and AI Studio usage for billing accounts opened after March 2, 2026.",
     "trainsOnData": true,
     "aliasEnv": [
       "GEMINI_API_KEY",
@@ -149,6 +151,7 @@
       "CEREBRAS_API_KEY"
     ],
     "signup": "https://cloud.cerebras.ai",
+    "termsSource": "https://www.cerebras.ai/pricing",
     "freeTier": "Free Trial: $5 of credits expire after 30 days. A verified payment method is required. Access stops at expiry or exhaustion until credits are purchased. Use only with a trial account.",
     "quotaHeaders": true,
     "trainsOnData": null

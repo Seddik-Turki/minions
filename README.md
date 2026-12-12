@@ -261,6 +261,8 @@ Ask “investigate what went wrong with Minions and draft a GitHub issue for my 
 
 ### More free workers on this laptop
 
+Before signing up, ask your agent “Which providers could I use on a new machine?” Run `free-sidekick providers compare groq gemini cerebras arena openai` to see the bundled terms, signup or research links, and named Minions models for those providers. Omit the IDs to compare all documented choices. This offline comparison works with an empty profile. Check the linked terms and the user's account before enabling a worker.
+
 The first successful delegation proves one route works. Ask your agent “show my provider coverage and help me add more free workers.” Run `free-sidekick providers coverage` locally after setup. It lists integrated direct providers, keyless OpenCode routes, missing credentials and private setup commands. Keys saved on another laptop stay there. Groq and Cloudflare have independent accounts and quotas. Cerebras trial access can expire. A key alone cannot establish remaining allowance.
 
 Run `free-sidekick discover kilo` to query Kilo’s public gateway for exact `:free` model IDs advertising tool calls and zero inference prices. Add `--vision` to require image input. The command sends only a catalog request. Its output marks availability as unchecked. Kilo documents anonymous access for free models. [Kilo authentication](https://kilo.ai/docs/gateway/authentication)

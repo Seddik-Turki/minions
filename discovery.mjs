@@ -495,6 +495,23 @@ const savedResearch={
     caution:'Recheck the dated sources before a probe. A configured fallback could move work to a paid model.'
   }
 };
+// Compare published setup requirements before the user selects a provider or shares credentials.
+export function compareProviders(ids) {
+  const choices = ids.length ? ids : [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)];
+  const providers = choices.map(id => {
+    const provider = curatedProvider(id);
+    if (provider) return {
+      id:provider.id, name:provider.label, terms:provider.freeTier,
+      namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
+      signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
+      ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {})
+    };
+    if (Object.hasOwn(savedResearch,id)) return {id, namedWorkerModels:[], publicResearch:savedResearch[id]};
+    throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
+  });
+  return {source:'bundled-provider-guidance', accountEligibility:'unchecked', providers};
+}
+
 // ---------- Local provider research notes ----------
 // Dated public findings recorded by an operator or agent, kept per provider under ~/.free-sidekick. Each finding is
 // one immutable file named by the hash of its content and published with a rename, so an identical retry is a

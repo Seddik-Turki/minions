@@ -3510,6 +3510,36 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
 
+test('providers compare describes new-user access before consulting a profile', async t => {
+  const {dir} = await ownedTempDir(t,'minions-compare-');
+  const guard = path.join(dir,'offline.mjs');
+  await writeFile(guard,"globalThis.fetch = () => process.exit(92);");
+  const compare = (...ids) => spawnSync(process.execPath,[bin,'providers','compare',...ids],{
+    cwd:dir,encoding:'utf8',env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,
+      SIDEKICK_ENV_FILE:path.join(dir,'missing'),NODE_OPTIONS:'--import='+pathToFileURL(guard).href}
+  });
+  const selected = compare('gemini','cerebras','arena','openai');
+  assert.equal(selected.status,0,selected.stderr);
+  const {providers,accountEligibility} = JSON.parse(selected.stdout);
+  assert.equal(accountEligibility,'unchecked');
+  assert.deepEqual(providers.map(p=>p.id),['gemini','cerebras','arena','openai']);
+  assert.match(providers[0].freeTierCheck.instruction,/Free Tier project/);
+  assert.match(providers[1].terms,/payment method is required/);
+  assert.ok(providers[1].namedWorkerModels.length);
+  for (const p of providers.slice(2)) {
+    assert.deepEqual(p.namedWorkerModels,[]);
+    assert.ok(p.publicResearch.findings.every(item=>item.source.startsWith('https://')));
+  }
+  const all = compare();
+  assert.equal(all.status,0,all.stderr);
+  assert.ok(JSON.parse(all.stdout).providers.length > providers.length);
+  for (const unknown of ['--paid','toString','missing']) {
+    const bad = compare('groq',unknown);
+    assert.equal(bad.status,1);
+    assert.equal(bad.stdout,'');
+  }
+  assert.deepEqual(await readdir(dir),['offline.mjs']);
+});
 test('provider search separates model and host matches from unverified catalog leads',async t=>{
   const {searchProviderCatalog}=await import('./discovery.mjs');
   const snapshot={openRouterFreeEndpoints:[{model:'example/model:free',providers:['Blue Host','Green Host'],source:'fixture'}],

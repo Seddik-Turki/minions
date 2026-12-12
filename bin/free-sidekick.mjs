@@ -1003,6 +1003,7 @@ Commands:
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
+  providers compare [ID ...]                    Compare published free access and Minions models before signup
   providers search QUERY                       Find named routes, OpenRouter hosts and unverified leads offline
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
@@ -1593,6 +1594,12 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if (rest[0] === 'compare') {
+      const {compareProviders} = await import('../discovery.mjs');
+      try { console.log(JSON.stringify(compareProviders(rest.slice(1)),null,2)); }
+      catch (error) { fail(error.message); }
+      break;
+    }
     if(rest[0]==='search') {
       const query=rest[1]?.trim();
       if(rest.length!==2 || !query || query.startsWith('--')) fail('Usage: free-sidekick providers search "provider or model"');
