@@ -22,7 +22,8 @@
       "billingGuide": "https://console.groq.com/docs/billing-faqs",
       "limitsPage": "https://console.groq.com/settings/limits"
     },
-    "freeTier": "Free plan: about 30 requests/min, 1,000 requests/day and 8,000 tokens/min per model.",
+    "termsSource": "https://console.groq.com/docs/rate-limits",
+    "freeTier": "Groq lists 30 requests/min, 1,000 requests/day, 8,000 tokens/min and 200,000 tokens/day for GPT-OSS-120B and Qwen3.8-27B on Free. Limits apply to the organization. Check its console for exact limits.",
     "quotaHeaders": true,
     "trainsOnData": false,
     "aliasEnv": [
