@@ -455,6 +455,17 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  anthropic:{
+    name:'Anthropic', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'A new Claude API account has no included credits or self-service free trial. Anthropic directs enterprise evaluators to sales for trial inquiries.',
+        source:'https://platform.claude.com/docs/en/about-claude/pricing'},
+      {claim:'Eligible Max, Ultra and Team subscribers can claim monthly API credits for a linked Console organization after seven days. The grant expires each billing cycle. If exhausted, purchased credits or auto-reload can fund further calls; without other credit, requests stop.',
+        source:'https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans'}
+    ],
+    unknown:['Eligibility and grant balance in the linked Console organization','Whether purchased credits or auto-reload could fund this request'],
+    caution:'Confirm the credit grant in the organization that owns the API key. A Claude Code login alone does not verify a funded API worker.'
+  },
   'fireworks-ai':{
     name:'Fireworks AI', checkedAt:'2026-12-12',
     findings:[

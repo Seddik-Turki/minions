@@ -3609,6 +3609,12 @@ test('providers compare describes new-user access before consulting a profile', 
   const byId = compare('arena','togetherai','gemini','gemini','nvidia');
   assert.equal(byName.status,0,byName.stderr);
   assert.equal(byName.stdout,byId.stdout);
+  const claudeCredits = compare('Anthropic','OpenAI');
+  assert.equal(claudeCredits.status,0,claudeCredits.stderr);
+  const [anthropic] = JSON.parse(claudeCredits.stdout).providers;
+  assert.deepEqual(anthropic.namedWorkerModels,[]);
+  assert.equal(anthropic.guidedSetup,undefined);
+  assert.match(anthropic.publicResearch.findings[0].claim,/no included credits/);
   const creditOffers = compare('fireworks-ai','togetherai');
   assert.equal(creditOffers.status,0,creditOffers.stderr);
   const [fireworks,together] = JSON.parse(creditOffers.stdout).providers;
