@@ -1691,6 +1691,14 @@ else switch (command) {
     if (!keyed && !['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode|nvidia|groq|gemini|zai|cohere-direct] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
+    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
+    let namedRoutes=[];
+    if(opencode || keyed) {
+      const available=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
+        .filter(r=>r.platform===mode && (!opencode || r.transport==='cli'));
+      namedRoutes=options.model===undefined ? available : available.filter(r=>options.model===r.id || options.model===r.model);
+      if(!namedRoutes.length) fail('No '+(opencode?'OpenCode':mode)+' route matches the selection. Available models: '+available.map(r=>r.model).join(', ')+'.');
+    }
     const keyEnv = keyed ? keyVariable(mode) : undefined;
     let keySource = keyed && process.env[keyEnv] ? 'environment' : undefined;
     loadEnvFile();
@@ -1709,7 +1717,6 @@ else switch (command) {
       const found=findOpenCode();
       if(found) openCodeBin=path.resolve(found);
     }
-    let namedRoutes=[];
     if(opencode) {
       if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
       const resume = connectCommand(options.model ? ['opencode','--model',options.model] : ['opencode'], options, workspace);
@@ -1720,17 +1727,10 @@ else switch (command) {
       const preflight=await openCodePreflight(openCodeBin);
       if(!preflight.ok) fail(preflight.reason+' Nothing was registered. '+recovery);
     }
-    if(opencode || keyed) {
-      namedRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
-        .filter(r=>r.platform===mode && (!opencode || r.transport==='cli') &&
-          (!options.model || options.model===r.id || options.model===r.model));
-      if(!namedRoutes.length) fail('No '+(opencode?'OpenCode':mode)+' route matches '+(options.model ?? 'the selected provider')+'.');
-    }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
-    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp|docker-model-runner [--model ID] [--workspace DIR]');
     if(keyed && !process.env[keyVariable(mode)]?.trim()) {
       const setup = keySetup(mode, namedRoutes, options, workspace, options.model);
       fail('No '+setup.name+' free key is configured. '+setup.freeTierCheck.instruction+

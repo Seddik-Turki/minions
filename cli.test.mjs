@@ -2627,6 +2627,29 @@ test('a named provider quota failure guides the user back to the same model and 
     assert.equal(existsSync(path.join(project,'.mcp.json')), false);
   }
 });
+test('invalid guided selections list alternatives before reading credentials or starting consent',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-invalid-selection-');
+  const envFile=path.join(dir,'private.env');
+  await writeFile(envFile,'');
+  const guard=path.join(dir,'guard.mjs');
+  await writeFile(guard,`import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const original=fs.readFileSync;
+    fs.readFileSync=(file,...args)=>file===process.env.SIDEKICK_ENV_FILE ? process.exit(92) : original(file,...args);
+    syncBuiltinESMExports();`);
+  for(const [args,expected] of [
+    [['zai','--model','glm-4.7-flashx'],/Available models: .*glm-4\.5-flash/],
+    [['opencode','--model','unlisted'],/Available models: .*opencode/],
+    [['openrouter','--runtime','lmstudio'],/connect local --runtime/]
+  ]) {
+    const result=spawnSync(process.execPath,['--import',pathToFileURL(guard).href,bin,'connect',...args],{cwd:dir,encoding:'utf8',
+      env:{...env,SIDEKICK_ENV_FILE:envFile,HOME:dir,USERPROFILE:dir}});
+    assert.equal(result.status,1,result.stderr);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,expected);
+  }
+  assert.deepEqual((await readdir(dir)).sort(),['guard.mjs','private.env']);
+});
 test('Z.AI Flash overload keeps the chosen model and key for a later retry', async t=>{
   const {dir}=await ownedTempDir(t,'minions-zai-overload-');
   const mock=path.join(dir,'overload.mjs');
