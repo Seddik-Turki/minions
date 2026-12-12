@@ -458,6 +458,24 @@ test('connect local --model without --runtime means an Ollama model and never se
   assert.ok(urls.every(url => new URL(url).port === '11434'), urls.join(', '));
 });
 
+test('connect local identifies the selected worker when its probe exits without a receipt', async t => {
+  const lm = await startRuntime(t, {kind:'lmstudio', models:['beta']});
+  const home = await profile(t);
+  const preload = path.join(home, 'probe-exit.mjs');
+  await writeFile(preload, "if (process.argv[2] === 'probe') { console.error('private-child-sentinel'); process.exit(127); }");
+  const run = await runCli(home, ['connect','local','--runtime','lmstudio','--model','beta','--host','claude','--fallback','FreeOnly'], {
+    SIDEKICK_LMSTUDIO_URL:lm.url, NODE_OPTIONS:'--import='+pathToFileURL(preload).href
+  });
+  assert.equal(run.status, 1);
+  assert.doesNotMatch(run.stdout + run.stderr, /private-child-sentinel/);
+  const report = JSON.parse(run.stderr.slice(run.stderr.indexOf('{')));
+  assert.deepEqual(report, {
+    runtime:'lmstudio', model:'beta', origin:lm.url, reason:'invalid_probe_output',
+    resume:{command:process.execPath, args:[bin,'connect','local','--runtime','lmstudio','--model','beta','--workspace',home,'--host','claude','--fallback','FreeOnly'], cwd:process.cwd()}
+  });
+  await assert.rejects(readFile(path.join(home, '.mcp.json')), {code:'ENOENT'});
+});
+
 test('connect local --runtime --model keeps that exact model and does not try another', async t => {
   const lm = await startRuntime(t, {kind: 'lmstudio', models: ['alpha', 'beta']});
   const home = await profile(t);

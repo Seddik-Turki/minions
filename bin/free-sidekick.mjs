@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseEnv} from 'node:util';
-import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';
+import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime, localBase} from '../local-runtimes.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const binPath = fileURLToPath(import.meta.url);
@@ -1853,6 +1853,12 @@ else switch (command) {
       const lastAttempt=result?.attempts?.at(-1);
       tried.push({route,...(mode==='zai' && lastAttempt?.providerCode==='1305' ? {providerCode:'1305'} : {}),reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
         lastAttempt?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
+    }
+    if (!receipt && mode === 'local' && local) {
+      fail('Local worker read test failed. '+JSON.stringify({
+        runtime:local.id, model:local.model, origin:localBase(local.id), reason:tried[0].reason,
+        resume:connectCommand(['local','--runtime',local.id,'--model',local.model], options, workspace)
+      }));
     }
     if(!receipt && keyed) {
       const report = {tried};
