@@ -33,3 +33,13 @@ This independent example uses the repository's own three-OS workflow at `4a9dc4e
 
 Give Minions the resulting JSON and ask which OS jobs supply passing evidence for the selected step. Verify the answer against each step's conclusion. An empty steps array means the filter found no matching record. Preserve that distinction from an explicit `skipped` conclusion or a step whose conclusion is still null. For a rerun, compare separate attempt reports and identify the source attempt for each result. Job display names can be customized; check the workflow at the reported SHA before mapping a name to a matrix row. [GitHub workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
 If a draft attributes the failed job to the skipped package test, rerun the helper without the step filter. Identify the earlier failing step by number. Determining which assertion or process failed inside that step requires its log.
+
+### Which failed step finished first?
+
+```sh
+python demo/actions-matrix-review/attempt.py Seddik-Turki/minions 48909752324 1 --timeline --step "Run npm test"
+```
+
+Compare the failed steps’ `completedAt` values within this attempt. The macOS step ended at 01:00:36 UTC and the Windows step ended at 01:02:32 UTC. Both recorded failures warrant a log check. A null timestamp leaves the ordering unknown, and equal timestamps leave a tie. [Recorded run](https://github.com/Seddik-Turki/minions/actions/runs/48909752324/attempts/1)
+
+For an attempt with cancelled jobs, ask Minions to list the observed failure and cancellation times and identify what could explain their order. A job’s completion time records when it ended. Establishing why it was cancelled also requires checking the workflow’s fail-fast and continue-on-error settings at the run’s SHA and looking for a cancellation message. [GitHub matrix failure handling](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#handling-failures)
