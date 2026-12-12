@@ -523,6 +523,17 @@ const savedResearch={
     unknown:['Eligibility and remaining express-mode trial time for this user','Available models and quota for this account','Tool-backed Minions worker verification'],
     caution:'Express mode uses a Google Cloud API endpoint. For the supported Google AI Studio worker and its project-specific Free Tier checks, run providers compare gemini.'
   },
+  perplexity:{
+    name:'Perplexity', checkedAt:'2026-12-12',
+    findings:[
+      {claim:'Standard offers free searches in the Perplexity app. The separate API Platform starts without complimentary API credits and supports purchased credits and optional automatic top-ups.',
+        source:'https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you'},
+      {claim:'The Pro offer labels its bonus credits for Perplexity Computer. It does not promise an API balance for a new developer.',
+        source:'https://www.perplexity.ai/pro'}
+    ],
+    unknown:['Account-specific API promotions, balance and expiry','Automatic top-up setting','Tool-backed Minions worker verification'],
+    caution:'For free worker setup, choose a supported provider with a documented free API allowance. A Perplexity search subscription alone does not establish that allowance.'
+  },
   digitalocean:{
     name:'DigitalOcean Serverless Inference', aliases:['DigitalOcean Gradient AI'], checkedAt:'2026-12-12',
     findings:[
