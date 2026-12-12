@@ -104,6 +104,19 @@ For a Go CI job where several packages fail to build, the [Go test report helper
 
 To list actionable failing assertions and their physical line numbers before involving a model, use the [local TAP report helper](https://github.com/Seddik-Turki/minions/tree/master/demo/tap-failures).
 
+### Diagnose an empty pytest selection
+
+Keep the pytest command, its summary and its own process exit code together in the CI log. In a pytest 9.2.0 fixture, two jobs returned exit 5 for different reasons:
+
+| Captured result | What the evidence establishes | First check |
+| --- | --- | --- |
+| `no tests ran`, exit 5 | Discovery yielded no runnable tests in this invocation. A test can still exist in a file outside the default naming pattern. | From the same working directory, compare `python -m pytest --collect-only -q tests/` with collection of the expected file by its explicit path. |
+| `2 deselected`, exit 5, with `-k deploy` | The filter excluded both discovered items. | Collect the same target with and without the filter and compare the node IDs. |
+| `1 skipped`, exit 0 | Pytest reported a skip. The process status alone cannot establish that the test body ran. | Use `-rs` to see the skip reason. |
+| `1 failed`, exit 1, with an assertion traceback | A test ran and failed. | Inspect the failing assertion and its values. |
+
+For a long report, run `free-sidekick triage pytest.log --local` and check the worker's cited line against the summary before changing a test. A real run over a directory containing `checks.py` printed `no tests ran`; explicitly collecting that file found `checks.py::test_exists`. [pytest exit codes](https://docs.pytest.org/en/stable/reference/exit-codes.html) · [pytest discovery conventions](https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery)
+
 For a saved [Test Anything Protocol](https://testanything.org/) report, run `free-sidekick triage results.tap --local`. It asks a local worker for one actionable finding with the original line number. Check whether a cited `not ok` line has a `TODO` or `SKIP` directive before treating it as the cause of the failed job. The CLI verifies the quote; the worker interprets its meaning.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
