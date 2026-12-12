@@ -207,8 +207,8 @@
     "label": "OpenCode Zen (via OpenCode CLI)",
     "cli": true,
     "signup": "https://opencode.ai",
-    "termsSource": "https://opencode.ai/docs/console/models/#free-models",
-    "freeTier": "Built-in free models in the OpenCode CLI, no key. Runs locked down in a temporary folder. Free models may log or train on inputs.",
+    "termsSource": "https://opencode.ai/docs/console/models/#privacy",
+    "freeTier": "The OpenCode CLI offers selected hosted models without an API key for a limited time. OpenCode lists zero retention and no training for DeepSeek V4.1 Flash Free. For Nemotron 3.5 Lightning Free, NVIDIA logs trial use and asks users to exclude personal and confidential data.",
     "trainsOnData": true
   }
 ]
