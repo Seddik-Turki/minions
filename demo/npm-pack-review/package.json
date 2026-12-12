@@ -1,0 +1,7 @@
+{
+  "name": "minions-npm-pack-review-demo",
+  "private": true,
+  "scripts": {
+    "replay": "node replay.mjs"
+  }
+}
