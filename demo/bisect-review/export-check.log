@@ -1,0 +1,12 @@
+Synthetic CSV export check: expected header sku,qty
+f55bb012e34c2f3a1f30d1ac11a6fff7c54a5375 PASS: header sku,qty
+cc957ce7c99735091987fac928c79e0a0632ebd9 UNTESTED: checkout lacks the fixture generator; export check could not start
+3a3271ad76ace0d2db7d2b71517f4b36831f1de0 FAIL: header qty,sku
+# bad: [3a3271ad76ace0d2db7d2b71517f4b36831f1de0] update exporter
+# good: [f55bb012e34c2f3a1f30d1ac11a6fff7c54a5375] baseline
+git bisect start '3a3271ad76ace0d2db7d2b71517f4b36831f1de0' 'f55bb012e34c2f3a1f30d1ac11a6fff7c54a5375'
+# skip: [cc957ce7c99735091987fac928c79e0a0632ebd9] refresh fixtures
+git bisect skip cc957ce7c99735091987fac928c79e0a0632ebd9
+# only skipped commits left to test
+# possible first bad commit: [3a3271ad76ace0d2db7d2b71517f4b36831f1de0] update exporter
+# possible first bad commit: [cc957ce7c99735091987fac928c79e0a0632ebd9] refresh fixtures

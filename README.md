@@ -198,6 +198,8 @@ Minions asks a worker whether the same explanation or fix applies. A recommendat
 
 Before merging a PR with several closing references, ask Minions to compare each reproduction with the candidate build’s test evidence. The [issue closure exercise](https://github.com/Seddik-Turki/minions/tree/master/demo/issue-closure) includes a copyable host prompt and three cases you can check by hand.
 
+When a regression bisect ends with several candidates, give Minions the test observations and `git bisect log`. Ask which revisions could have introduced the failure and what check would distinguish them. [Try the skipped-commit exercise](https://github.com/Seddik-Turki/minions/tree/master/demo/bisect-review)
+
 ### Check a file before an upgrade
 
 From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:
