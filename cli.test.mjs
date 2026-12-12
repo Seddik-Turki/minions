@@ -3845,6 +3845,7 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.equal(imageSetup.accountEligibility,'unchecked');
   assert.equal(imageSetup.capability,'vision');
   assert.deepEqual(imageSetup.providers.map(p=>p.id),['groq','gemini','zai']);
+  assert.deepEqual(imageSetup.providers.map(p=>p.guidedSetup.onlyRoute),['groq-vision','gemini-flash','glm-vision']);
   for (const p of imageSetup.providers) {
     assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id,'--model',p.namedWorkerModels[0]]);
     assert.ok(p.namedWorkerModels.length);

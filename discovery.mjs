@@ -751,6 +751,7 @@ export function compareProviders(ids) {
         ...(provider.freeTierCheck ? {freeTierCheck:provider.freeTierCheck} : {}),
         ...(guided ? {
           guidedSetup:{method:provider.freeTierCheck ? 'private_key_entry' : provider.id === 'opencode' ? 'keyless_cli' : 'browser_consent',
+            ...(vision && workerRoutes.length ? {onlyRoute:workerRoutes[0].id} : {}),
             connectArgs:vision && workerRoutes.length ? ['connect',provider.id,'--model',workerRoutes[0].model] : ['connect',provider.id]}
         } : {})
       };
