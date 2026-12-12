@@ -25,6 +25,7 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const binPath = fileURLToPath(import.meta.url);
 const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
 const keyed = providerCatalog.filter(p => p.keyEnv);
+const openCodeInstallHelp = 'OpenCode v1 installation guide: https://opencode.ai/v1/docs/#install. Check that opencode run --help lists --standalone.';
 const guidedKeyIds = keyed.filter(p => p.freeTierCheck).map(p => p.id);
 // File names for saved keys; the first three match the earlier PowerShell installer.
 const legacyNames = {nvidia: 'Nvidia', groq: 'Groq', openrouter: 'OpenRouter'};
@@ -873,7 +874,7 @@ async function doctor(options) {
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
-  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
+  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode. '+openCodeInstallHelp);
   else {
     const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
     if (!openCodeRoutes.length) {
@@ -1710,7 +1711,7 @@ else switch (command) {
     let namedRoutes=[];
     if(opencode) {
       if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
-      if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
+      if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode. '+openCodeInstallHelp);
       // Before any probe sends it work, the CLI must offer every option the isolated worker relies on.
       const {openCodePreflight}=await import('../cli-worker.mjs');
       const preflight=await openCodePreflight(openCodeBin);
@@ -1876,7 +1877,7 @@ else switch (command) {
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
       const openCode=await openCodeState();
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
-        : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
+        : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '+openCodeInstallHelp+' '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       const localCheck=checkedLocal.length ? 'Local runtimes checked: '+checkedLocal.join(', ')+'. ' : '';
       const setupCommands = {};
@@ -1886,7 +1887,7 @@ else switch (command) {
       const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const keyProviders = guidedKeyIds.map(id => keySetup(id, catalogRoutes, options, workspace));
       const onboarding = {
-        question:'Would you like me to guide you through OpenRouter browser signup, an NVIDIA Build endpoint for prototyping, a Groq or Gemini free-tier API key, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
+        question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, an NVIDIA Build endpoint for prototyping, a Groq or Gemini free-tier API key, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
       };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+
