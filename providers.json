@@ -5,7 +5,13 @@
     "url": "https://integrate.api.nvidia.com/v1/chat/completions",
     "keyEnv": "SIDEKICK_NVIDIA_FREE_KEY",
     "signup": "https://build.nvidia.com/settings/api-keys",
-    "freeTier": "Free development endpoint for NVIDIA Build accounts.",
+    "termsSource": "https://docs.api.nvidia.com/nim/docs/product",
+    "freeTierCheck": {
+      "instruction": "Join the NVIDIA Developer Program and open the model in the Build catalog. For prototyping, choose its NVIDIA-hosted Free Endpoint and confirm your account offers Generate API Key.",
+      "billingGuide": "https://docs.api.nvidia.com/nim/docs/product",
+      "accessPage": "https://build.nvidia.com/explore/discover"
+    },
+    "freeTier": "NVIDIA Developer Program members can use hosted Free Endpoints for prototyping. Confirm access for the selected model.",
     "trainsOnData": null,
     "aliasEnv": [
       "NVIDIA_API_KEY"

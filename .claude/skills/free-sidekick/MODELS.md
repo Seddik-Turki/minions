@@ -45,7 +45,7 @@ Only models whose provider is configured appear in the `delegate` tool descripti
 
 | Provider | Access | Trains on free-tier inputs | Free tier |
 |---|---|---|---|
-| NVIDIA Build | free key `SIDEKICK_NVIDIA_FREE_KEY` | unknown | Free development endpoint for NVIDIA Build accounts. |
+| NVIDIA Build | free key `SIDEKICK_NVIDIA_FREE_KEY` | unknown | NVIDIA Developer Program members can use hosted Free Endpoints for prototyping. Confirm access for the selected model. |
 | Groq | free key `SIDEKICK_GROQ_FREE_KEY` | no | Groq lists 30 requests/min, 1,000 requests/day, 8,000 tokens/min and 200,000 tokens/day for GPT-OSS-120B and Qwen3.8-27B on Free. Limits apply to the organization. Check its console for exact limits. |
 | Google AI Studio (Gemini API) | free key `SIDEKICK_GEMINI_FREE_KEY` | **yes** | Free tier per project; limits shown in the AI Studio console, daily reset at midnight Pacific. |
 | Z.ai (GLM) | free key `SIDEKICK_ZAI_FREE_KEY` | unknown | GLM Flash models priced at $0; GLM-4.5 Flash verified 2026-11-21, 4.7 Flash and 4.6V Flash were overloaded (code 1305). GLM-5.3 Flash needs a balance. |

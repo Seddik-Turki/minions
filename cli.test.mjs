@@ -2530,14 +2530,15 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.match(onboarding.question,/Would you like me to guide you/);
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
-    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['groq','gemini','cohere-direct']);
+    assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','cohere-direct']);
     const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
     for (const provider of onboarding.keyProviders) {
       assert.deepEqual(provider.models,routes.filter(route=>route.platform===provider.id).map(route=>route.model));
       assert.ok(provider.signup.startsWith('https://'));
-      assert.match(provider.freeTierCheck.instruction,{groq:/organization/,gemini:/project/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
+      assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
       assert.equal(provider.freeTierCheck.limitsPage,{groq:'https://console.groq.com/settings/limits',
         gemini:'https://aistudio.google.com/rate-limit','cohere-direct':'https://docs.cohere.com/v2/docs/rate-limits'}[provider.id]);
+      if (provider.id === 'nvidia') assert.equal(provider.freeTierCheck.accessPage,'https://build.nvidia.com/explore/discover');
       assert.match(provider.freeTierCheck.billingGuide,/^https:/);
       assert.deepEqual(provider.resume,{command:process.execPath,cwd:home,
         args:[bin,'connect',provider.id,'--workspace',home,'--host','codex','--fallback','FreeOnly']});
@@ -3600,10 +3601,10 @@ test('guided key-provider connect reads the marker only through the chosen provi
       return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}]});
     };`);
   const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
-  for(const [provider,reject] of [['groq',false],['gemini',false],['gemini',true],['cohere-direct',false],['cohere-direct',true]]) {
+  for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['cohere-direct',false],['cohere-direct',true]]) {
     const project=await mkdtemp(path.join(root,'project-'));
     await writeFile(log,'');
-    const run=spawnSync(process.execPath,[bin,'connect',provider,'--workspace',project,'--host','claude','--fallback','FreeOnly'],{
+    const run=spawnSync(process.execPath,[bin,'connect',provider,...(model?['--model',model]:[]),'--workspace',project,'--host','claude','--fallback','FreeOnly'],{
       cwd:project,encoding:'utf8',timeout:20000,env:{...env,HOME:project,USERPROFILE:project,
         APPDATA:project,LOCALAPPDATA:project,XDG_CONFIG_HOME:project,SIDEKICK_MEMORY:path.join(project,'history'),
         SIDEKICK_COHERE_FREE_KEY:'synthetic-cohere',SIDEKICK_GEMINI_FREE_KEY:'synthetic-gemini',REJECT_PROBE:reject?'1':'',REQUEST_LOG:log,
@@ -3616,6 +3617,7 @@ test('guided key-provider connect reads the marker only through the chosen provi
     if(!reject){
       const receipt=JSON.parse(run.stdout.slice(run.stdout.indexOf('{\n  "verified"')));
       assert.equal(receipt.worker.provider,provider);
+      if (model) assert.equal(receipt.worker.model,model);
       assert.deepEqual(receipt.registeredHosts,['claude']);
     }
   }
