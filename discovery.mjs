@@ -611,6 +611,7 @@ export function compareProviders(ids) {
     });
     if (provider) return {
       id:provider.id, name:provider.label, terms:provider.freeTier,
+      ...(provider.accessBasis ? {accessBasis:provider.accessBasis} : {}),
       namedWorkerModels:routes.filter(route => route.platform === provider.id).map(route => route.model),
       signup:provider.signup ?? null, termsSource:provider.termsSource ?? provider.freeTierCheck?.billingGuide ?? null,
       ...(provider.existingKeyNotice ? {existingKeyNotice:provider.existingKeyNotice} : {}),

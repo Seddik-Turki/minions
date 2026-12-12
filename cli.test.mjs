@@ -2544,6 +2544,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cohere-direct']);
     const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
     for (const provider of onboarding.keyProviders) {
+      assert.ok(onboarding.question.includes(provider.name));
+      assert.ok(provider.accessBasis);
       assert.deepEqual(provider.models,routes.filter(route=>route.platform===provider.id).map(route=>route.model));
       assert.ok(provider.signup.startsWith('https://'));
       assert.match(provider.freeTierCheck.instruction,{nvidia:/Developer Program.*Free Endpoint/,groq:/organization/,gemini:/project/,cloudflare:/Workers Free.*account ID/,zai:/exact Flash model/,'cohere-direct':/noncommercial.*Trial key/}[provider.id]);
@@ -3759,6 +3761,10 @@ test('providers compare describes new-user access before consulting a profile', 
     openrouter:'browser_consent',opencode:'keyless_cli'
   });
   for (const p of shortlist.providers) assert.deepEqual(p.guidedSetup.connectArgs,['connect',p.id]);
+  for (const p of shortlist.providers) {
+    assert.ok(p.accessBasis, p.id);
+    assert.match(p.termsSource,/^https:/,p.id);
+  }
   for (const p of providers.slice(1)) assert.equal(p.guidedSetup,undefined);
   for (const unknown of ['--guided','--paid','toString','missing']) {
     const bad = compare('groq',unknown);

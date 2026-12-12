@@ -679,6 +679,7 @@ function keySetup(id, routes, options, workspace, model) {
   const modeArgs = model ? [id, '--model', model] : [id];
   return {
     id, name:provider.label, signup:provider.signup, freeTierCheck:provider.freeTierCheck,
+    accessBasis:provider.accessBasis,
     models:routes.filter(route => route.platform === id).map(route => route.model),
     privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()},
     resume:connectCommand(modeArgs, options, workspace)
@@ -1935,7 +1936,7 @@ else switch (command) {
       const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const keyProviders = guidedKeyIds.map(id => keySetup(id, catalogRoutes, options, workspace));
       const onboarding = {
-        question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, an NVIDIA Build endpoint for prototyping, a Groq or Gemini free-tier API key, a Z.AI free Flash model, a Cohere trial key for noncommercial prototyping, or setting up a local worker?',
+        question:'Would you like me to guide you through '+(openCode==='disabled' ? '' : 'keyless OpenCode setup, ')+'OpenRouter browser signup, private key setup for '+keyProviders.map(p=>p.name).join(', ')+', or setting up a local worker?',
         keyProviders, resume:connectCommand([], options, workspace)
       };
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. '+localCheck+'To use a local worker, start the runtime, load a tool-capable model and run connect local.'+

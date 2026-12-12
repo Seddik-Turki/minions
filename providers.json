@@ -1,6 +1,7 @@
 [
   {
     "id": "nvidia",
+    "accessBasis": "Developer Program access to selected prototype endpoints",
     "label": "NVIDIA Build",
     "url": "https://integrate.api.nvidia.com/v1/chat/completions",
     "keyEnv": "SIDEKICK_NVIDIA_FREE_KEY",
@@ -19,6 +20,7 @@
   },
   {
     "id": "groq",
+    "accessBasis": "Free-plan organization quota with per-minute and daily limits",
     "label": "Groq",
     "url": "https://api.groq.com/openai/v1/chat/completions",
     "keyEnv": "SIDEKICK_GROQ_FREE_KEY",
@@ -38,6 +40,7 @@
   },
   {
     "id": "gemini",
+    "accessBasis": "Free Tier project quota for eligible models",
     "catalogId": "google",
     "label": "Google AI Studio (Gemini API)",
     "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -61,6 +64,7 @@
   },
   {
     "id": "zai",
+    "accessBasis": "Zero pricing on selected Flash models",
     "label": "Z.ai (GLM)",
     "url": "https://api.z.ai/api/paas/v4/chat/completions",
     "keyEnv": "SIDEKICK_ZAI_FREE_KEY",
@@ -79,6 +83,7 @@
   },
   {
     "id": "cloudflare",
+    "accessBasis": "Daily Neuron allowance shared across models",
     "catalogId": "cloudflare-workers-ai",
     "label": "Cloudflare Workers AI",
     "url": "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
@@ -103,6 +108,7 @@
   },
   {
     "id": "openrouter",
+    "accessBasis": "Daily request allowance shared across free models",
     "keySetupCommand": "free-sidekick keys login openrouter",
     "label": "OpenRouter",
     "url": "https://openrouter.ai/api/v1/chat/completions",
@@ -158,6 +164,7 @@
   },
   {
     "id": "cerebras",
+    "accessBasis": "Expiring trial credits",
     "label": "Cerebras",
     "access": "free_trial_key",
     "url": "https://api.cerebras.ai/v1/chat/completions",
@@ -173,6 +180,7 @@
   },
   {
     "id": "cohere-direct",
+    "accessBasis": "Monthly trial-key allowance for noncommercial prototyping",
     "catalogId": "cohere",
     "access": "free_trial_key",
     "termsSource": "https://docs.cohere.com/docs/rate-limits",
@@ -195,9 +203,11 @@
   },
   {
     "id": "opencode",
+    "accessBasis": "Limited-time free model offers through the OpenCode CLI",
     "label": "OpenCode Zen (via OpenCode CLI)",
     "cli": true,
     "signup": "https://opencode.ai",
+    "termsSource": "https://opencode.ai/docs/console/models/#free-models",
     "freeTier": "Built-in free models in the OpenCode CLI, no key. Runs locked down in a temporary folder. Free models may log or train on inputs.",
     "trainsOnData": true
   }
