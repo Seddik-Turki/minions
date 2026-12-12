@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseEnv} from 'node:util';
-import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime, localBase} from '../local-runtimes.mjs';
+import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime, localBase, listLocalModels} from '../local-runtimes.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const binPath = fileURLToPath(import.meta.url);
@@ -899,7 +899,24 @@ async function doctor(options) {
     else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   }
   for (const [id, reason] of Object.entries(localSetupErrors)) line(false, `Local ${localRuntimes[id].label} worker: ${reason}`);
-  line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)`);
+  // Selected models were inspected during worker startup. Also check any explicitly
+  // configured runtime URL that has no model yet, without starting inference.
+  const unselected = localRuntimeIds.filter(id => {
+    const {urlEnv, modelEnv} = localRuntimes[id];
+    return urlEnv && process.env[urlEnv] && !process.env[modelEnv];
+  });
+  const inventories = await Promise.all(unselected.map(async id => {
+    const runtime = localRuntimes[id];
+    try {
+      const models = await listLocalModels(id);
+      return [null, `${runtime.label}: ${models.length} model(s) listed, no model selected. Run free-sidekick connect local --runtime ${id}`];
+    } catch (error) {
+      return [false, `${runtime.label}: ${error.message}`];
+    }
+  }));
+  for (const [status, message] of inventories) line(status, message);
+  const hasLocal = report.providers.some(({provider}) => isLocalRuntime(provider));
+  line(report.readyRoutes > 0 && hasLocal ? null : report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)${hasLocal ? " (routing availability; local tool-use history below)" : ""}`);
   for (const {provider, models} of report.providers) for (const m of models) {
     // A blocked route says why and how to lift it; it has no retry time.
     const blocked = m.blockedUntilReset ? `  (OpenCode reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
@@ -907,6 +924,12 @@ async function doctor(options) {
     const history = last
       ? `last run ${last.status}${last.at ? ' at ' + last.at : ''}${last.reason ? ' (' + last.reason + ')' : ''}`
       : 'no recorded run';
+    let localEvidence = '';
+    if (isLocalRuntime(provider)) {
+      localEvidence = last?.status === 'completed' && last.toolCalls > 0
+        ? '  selected model; last completed run used tools'
+        : `  selected model; tool use unverified in latest history. Run free-sidekick connect local --runtime ${provider}`;
+    }
     const quota = m.lastObservedQuota;
     const windows = [];
     for (const [window, unit] of [[quota?.requestsPerDay, 'requests/day'], [quota?.tokensPerMinute, 'tokens/min']]) {
@@ -916,7 +939,7 @@ async function doctor(options) {
       windows.push(`${window.remaining} ${unit} (${reset})`);
     }
     const quotaText = windows.length ? `  remaining quota observed ${quota.observedAt}: ${windows.join(', ')}` : '';
-    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}${quotaText}`);
+    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}${localEvidence}${quotaText}`);
   }
   // Each registration is read structurally (never by substring, never run) and classified:
   //   absent:   no file, or no free-sidekick entry in it;

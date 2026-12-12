@@ -280,6 +280,28 @@ test('connect local --runtime verifies a real delegation and saves the selection
   }
 });
 
+test('doctor distinguishes configured runtime inventory from a tool-backed local run', async t => {
+  const home = await profile(t);
+  const lm = await startRuntime(t, {kind:'lmstudio'});
+  const decoy = await startRuntime(t, {kind:'docker-model-runner', models:['decoy'], toolCalls:false});
+  const env = {SIDEKICK_LMSTUDIO_URL:lm.url, SIDEKICK_DMR_URL:decoy.url, SIDEKICK_DMR_MODEL:'decoy'};
+  const before = await runCli(home, ['doctor'], env);
+  assert.equal(before.status, 0, before.stderr);
+  assert.match(before.stdout, /LM Studio: 1 model\(s\) listed, no model selected.*connect local --runtime lmstudio/);
+  assert.match(before.stdout, /ready_to_try.*decoy.*tool use unverified/);
+  assert.ok([...lm.seen,...decoy.seen].every(r => r.method === 'GET'));
+
+  const connected = await runCli(home, ['connect','local','--runtime','lmstudio'], env);
+  assert.equal(connected.status, 0, connected.stderr);
+  lm.seen.length = decoy.seen.length = 0;
+  const after = await runCli(home, ['doctor'], env);
+  assert.equal(after.status, 0, after.stderr);
+  assert.match(after.stdout, /fixture-model.*last run completed at .*last completed run used tools/);
+  assert.match(after.stdout, /decoy.*tool use unverified/);
+  assert.deepEqual(lm.seen.map(r=>r.method), ['GET']);
+  assert.deepEqual(decoy.seen.map(r=>r.method), ['GET']);
+});
+
 test('connect local reports the bounded model search when candidates remain', async t => {
   const models = ['text-embedding-only', 'first', 'first', 'second', 'third', 'fourth'];
   const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models});
