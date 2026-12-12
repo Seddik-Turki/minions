@@ -52,7 +52,11 @@ export function searchProviderCatalog(query,snapshot) {
     const models=matches(provider) ? entry.models : entry.models.filter(matches);
     if(models.length) unverifiedProviders.push({provider,models,docs:entry.docs});
   }
-  return {namedRoutes,openRouterEndpoints,unverifiedProviders};
+  const research = Object.entries(savedResearch)
+    .filter(([id, entry]) => [id, entry.name, entry.model].some(value => value && matches(value)))
+    .map(([provider, entry]) => ({provider, name:entry.name, checkedAt:entry.checkedAt,
+      inspectArgs:['providers','inspect',provider,'--offline']}));
+  return {namedRoutes,openRouterEndpoints,unverifiedProviders,research};
 }
 
 export async function discoverArena(key) {
@@ -452,7 +456,7 @@ function enableStep(p) {
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
   'fireworks-ai':{
-    checkedAt:'2026-12-12',
+    name:'Fireworks AI', checkedAt:'2026-12-12',
     findings:[
       {claim:'An earlier Fireworks comparison article describes a $1 signup credit.',
         source:'https://fireworks.ai/blog/best-llm-api-providers'},
@@ -463,7 +467,7 @@ const savedResearch={
     caution:'Check the actual grant and billing settings before relying on the older signup offer.'
   },
   togetherai:{
-    checkedAt:'2026-12-12',
+    name:'Together AI', checkedAt:'2026-12-12',
     findings:[
       {claim:'Together says its signup-credit promotions ended. Access requires a purchase of at least $5 in credits and a payment card.',
         source:'https://support.together.ai/articles/7378830629-how-many-free-credits-do-i-get-when-i-sign-up'},
@@ -473,7 +477,7 @@ const savedResearch={
     caution:'The standard signup requires a purchase.'
   },
   'github-models':{
-    checkedAt:'2026-12-12',
+    name:'GitHub Models', checkedAt:'2026-12-12',
     status:'retired',
     findings:[
       {claim:'GitHub retired GitHub Models on July 30, 2026. Access to the inference API, catalog, playground and bring-your-own-key service ended for all customers.',
@@ -482,7 +486,7 @@ const savedResearch={
     caution:'GitHub Copilot is a separate service. Use providers compare --guided to find a hosted worker with Minions setup support.'
   },
   huggingface:{
-    checkedAt:'2026-12-12',
+    name:'Hugging Face', checkedAt:'2026-12-12',
     findings:[
       {claim:'Hugging Face lists zero included monthly Inference Providers credits for Free users. Using the routed API on the Free plan requires purchased credits.',
         source:'https://huggingface.co/docs/inference-providers/pricing'},
@@ -493,7 +497,7 @@ const savedResearch={
     caution:'A new Free account alone does not fund a hosted inference worker.'
   },
   arena:{
-    checkedAt:'2026-12-12',
+    name:'Arena.ai', checkedAt:'2026-12-12',
     model:'coding-router-preview',
     findings:[
       {claim:'Arena offers an authenticated OpenAI-compatible API and a models endpoint. Its coding router reports arena-router as the model and hides the underlying model identity.',
@@ -507,7 +511,7 @@ const savedResearch={
     caution:'A model listing does not establish that a request will be covered by a grant.'
   },
   openai:{
-    checkedAt:'2026-12-12',
+    name:'OpenAI', checkedAt:'2026-12-12',
     findings:[
       {claim:'Eligible ChatGPT Pro and Business subscribers can claim promotional API credits for a linked API organization. Purchased credits can fund requests after the promotional balance runs out.',
         source:'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions'},
@@ -518,7 +522,7 @@ const savedResearch={
     caution:'Check credit grants in the linked API organization. ChatGPT access alone does not establish an API grant.'
   },
   zenmux:{
-    checkedAt:'2026-11-28',
+    name:'ZenMux', checkedAt:'2026-11-28',
     model:'z-ai/glm-4.6v-flash-free',
     findings:[
       {claim:'The model page advertises the model as free and rate-limited, with native function calling.',

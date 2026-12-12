@@ -3657,8 +3657,14 @@ test('provider search separates model and host matches from unverified catalog l
   const raw=await readFile(new URL('./docs/free-provider-catalog.json',import.meta.url));
   const {createHash}=await import('node:crypto');
   assert.equal(report.snapshotSha256,createHash('sha256').update(raw).digest('hex'));
+  for (const [query,id] of [['  TOGETHER AI ','togetherai'],['Arena.ai','arena'],['coding-router-preview','arena'],['github-models','github-models']]) {
+    const {research} = JSON.parse(run(query).stdout);
+    assert.deepEqual(research.map(row=>row.provider),[id]);
+    assert.deepEqual(research[0].inspectArgs,['providers','inspect',id,'--offline']);
+    assert.match(research[0].checkedAt,/^\d{4}-\d{2}-\d{2}$/);
+  }
   const none=JSON.parse(run('nonexistent-search-fixture').stdout);
-  for(const key of ['namedRoutes','openRouterEndpoints','unverifiedProviders']) assert.deepEqual(none[key],[]);
+  for(const key of ['namedRoutes','openRouterEndpoints','unverifiedProviders','research']) assert.deepEqual(none[key],[]);
   for(const args of [[],['  '],['alpha','beta'],['--workspace=x']]) {
     const invalid=run(...args);
     assert.equal(invalid.status,1); assert.equal(invalid.stdout,'');
