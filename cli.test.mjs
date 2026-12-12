@@ -1510,7 +1510,10 @@ test('connect opencode and doctor refuse an OpenCode CLI without the isolation o
     SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:oldBin,SIDEKICK_GROQ_FREE_KEY:'',SIDEKICK_NVIDIA_FREE_KEY:'',
     NODE_OPTIONS:'--import='+pathToFileURL(path.join(root,'offline.mjs')).href};
   const {spawnSync}=await import('node:child_process');
-  const connect=spawnSync(process.execPath,[bin,'connect','opencode','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:60000});
+  const connectArgs=[bin,'connect','opencode','--model','oc-deepseek','--workspace',workspace,'--host','claude','--fallback','FreeOnly'];
+  const connect=spawnSync(process.execPath,connectArgs,{cwd:root,env:childEnv,encoding:'utf8',timeout:60000});
+  assert.deepEqual(JSON.parse(connect.stderr.split('After setup, resume with ').at(-1)).resume,
+    {command:process.execPath,cwd:root,args:connectArgs});
   assert.equal(connect.status,1,connect.stdout);
   assert.match(connect.stderr,/does not list --standalone, --archived in "opencode run --help".*will not use this version.*Nothing was registered\./s);
   assert.deepEqual(await readdir(workspace),[],'nothing registered');
@@ -2528,12 +2531,13 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     const commands = result => JSON.parse(result.stderr.split('use the matching command: ').at(-1)).setupCommands;
     const {onboarding} = JSON.parse(missing.stderr.split('use the matching command: ').at(-1));
     assert.match(onboarding.question,/Would you like me to guide you through keyless OpenCode setup/);
-    const installGuide = 'https://opencode.ai/v1/docs/#install';
+    const installGuide = 'https://opencode.ai/docs/';
     assert.ok(missing.stderr.includes(installGuide));
     const explicit = cli(base,'connect','opencode');
     assert.equal(explicit.status,1);
     assert.ok(explicit.stderr.includes(installGuide));
-    assert.match(explicit.stderr,/--standalone/);
+    assert.deepEqual(JSON.parse(explicit.stderr.split('After setup, resume with ').at(-1)).resume,
+      {command:process.execPath,cwd:home,args:[bin,'connect','opencode','--workspace',home]});
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','cohere-direct']);

@@ -25,7 +25,7 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const binPath = fileURLToPath(import.meta.url);
 const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
 const keyed = providerCatalog.filter(p => p.keyEnv);
-const openCodeInstallHelp = 'OpenCode v1 installation guide: https://opencode.ai/v1/docs/#install. Check that opencode run --help lists --standalone.';
+const openCodeInstallHelp = 'OpenCode installation guide: https://opencode.ai/docs/. Minions checks the installed CLI with opencode run --help.';
 const guidedKeyIds = keyed.filter(p => p.freeTierCheck).map(p => p.id);
 // File names for saved keys; the first three match the earlier PowerShell installer.
 const legacyNames = {nvidia: 'Nvidia', groq: 'Groq', openrouter: 'OpenRouter'};
@@ -1711,11 +1711,13 @@ else switch (command) {
     let namedRoutes=[];
     if(opencode) {
       if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
-      if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode. '+openCodeInstallHelp);
+      const resume = connectCommand(options.model ? ['opencode','--model',options.model] : ['opencode'], options, workspace);
+      const recovery = openCodeInstallHelp+' After setup, resume with '+JSON.stringify({resume});
+      if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode. '+recovery);
       // Before any probe sends it work, the CLI must offer every option the isolated worker relies on.
       const {openCodePreflight}=await import('../cli-worker.mjs');
       const preflight=await openCodePreflight(openCodeBin);
-      if(!preflight.ok) fail(preflight.reason+' Nothing was registered.');
+      if(!preflight.ok) fail(preflight.reason+' Nothing was registered. '+recovery);
     }
     if(opencode || keyed) {
       namedRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
