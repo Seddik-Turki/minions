@@ -117,6 +117,19 @@ Keep the pytest command, its summary and its own process exit code together in t
 
 For a long report, run `free-sidekick triage pytest.log --local` and check the worker's cited line against the summary before changing a test. A real run over a directory containing `checks.py` printed `no tests ran`; explicitly collecting that file found `checks.py::test_exists`. [pytest exit codes](https://docs.pytest.org/en/stable/reference/exit-codes.html) · [pytest discovery conventions](https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery)
 
+**Capture the log and preserve the CI result.** If a Bash step pipes pytest output through `tee`, a successful log write can mask a failed test run when `pipefail` is off. In GitHub Actions, specifying `shell: bash` enables `pipefail`. To record both exit codes and preserve pytest's code even if writing the log also fails, use this as the step body:
+
+```bash
+set -o pipefail
+status=(0 0)
+python -m pytest 2>&1 | tee pytest.log || status=("${PIPESTATUS[@]}")
+printf 'pytest=%s tee=%s\n' "${status[@]}" >&2
+if (( status[0] != 0 )); then exit "${status[0]}"; fi
+exit "${status[1]}"
+```
+
+Keep your CI job's original pytest arguments on the `python -m pytest` line. Use the step output to check both codes before handing `pytest.log` to Minions. For example, `pytest=5 tee=0` preserves the collection result and gives you a log to inspect. With `pytest=0 tee=1`, investigate the log destination first. [GitHub Actions shell behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell)
+
 For a saved [Test Anything Protocol](https://testanything.org/) report, run `free-sidekick triage results.tap --local`. It asks a local worker for one actionable finding with the original line number. Check whether a cited `not ok` line has a `TODO` or `SKIP` directive before treating it as the cause of the failed job. The CLI verifies the quote; the worker interprets its meaning.
 
 Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
