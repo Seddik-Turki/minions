@@ -612,16 +612,31 @@ const savedResearch={
   }
 };
 // Compare published setup requirements before the user selects a provider or shares credentials.
+function researchProviderId(term) {
+  return Object.hasOwn(savedResearch,term) ? term : Object.keys(savedResearch).find(id =>
+    [savedResearch[id].name, ...(savedResearch[id].aliases ?? [])].some(name => name.toLowerCase() === term));
+}
+
+function namedCuratedProvider(term) {
+  return curatedProvider(term) ?? curatedProviders.find(p => {
+    const label = p.label.toLowerCase();
+    return term === label || term === label.split(' (')[0];
+  });
+}
+
+export function inspectionId(input) {
+  const term = input.trim().toLowerCase();
+  // Literal IDs retain their own catalog rows and locally recorded notes.
+  return validProviderId(term) ? term : namedCuratedProvider(term)?.id ?? researchProviderId(term);
+}
+
 export function compareProviders(ids) {
   const guidedOnly = ids.includes('--guided');
   if (guidedOnly && ids.length !== 1) throw Error('Usage: free-sidekick providers compare --guided');
   const choices = guidedOnly || !ids.length ? [...curatedProviders.map(p => p.id), ...Object.keys(savedResearch)] : ids;
   const providers = choices.map(choice => {
     const term = choice.trim().toLowerCase();
-    const provider = curatedProvider(term) ?? curatedProviders.find(p => {
-      const label = p.label.toLowerCase();
-      return term === label || term === label.split(' (')[0];
-    });
+    const provider = namedCuratedProvider(term);
     if (provider) return {
       id:provider.id, name:provider.label, terms:provider.freeTier,
       ...(provider.accessBasis ? {accessBasis:provider.accessBasis} : {}),
@@ -639,9 +654,7 @@ export function compareProviders(ids) {
           connectArgs:['connect', provider.id]}
       } : {})
     };
-    const researchId = Object.hasOwn(savedResearch,term) ? term :
-      Object.keys(savedResearch).find(id => [savedResearch[id].name, ...(savedResearch[id].aliases ?? [])]
-        .some(name => name.toLowerCase() === term));
+    const researchId = researchProviderId(term);
     if (researchId) return {id:researchId, namedWorkerModels:[], publicResearch:savedResearch[researchId]};
     throw Error('Unknown provider for comparison. Run providers compare to list available IDs.');
   });
@@ -722,6 +735,8 @@ async function localResearch(id) {
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const notes=await localResearch(id);
+  const researchId = researchProviderId(id);
+  const publicResearch = researchId && savedResearch[researchId];
   const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;
@@ -757,8 +772,8 @@ export async function providerDossier(id,{offline=false}={}) {
     research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
     research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
     research.push('No selectable route exists: adding one needs a curated provider and route entry and a live probe with the user\'s consent.');
-  } else if ((status==='not_listed' || status==='unknown') && Object.hasOwn(savedResearch,id)) {
-    research.push(...(savedResearch[id].unknown ?? []));
+  } else if ((status==='not_listed' || status==='unknown') && publicResearch) {
+    research.push(...(publicResearch.unknown ?? []));
   } else if(status==='not_listed' || status==='unknown') {
     research.push('Not in the curated providers'+(inventory?' or the public catalog':'')+': find official docs, signup and free-tier terms from the provider itself.');
     research.push('The provider may be listed under another ID; try free-sidekick providers inspect <other-id>.');
@@ -806,7 +821,8 @@ export async function providerDossier(id,{offline=false}={}) {
         'Request-level and account-wide fallback models: whether a failed or exhausted quota silently switches to another, possibly paid, model, and which setting takes precedence'
       ],
       record: 'For each finding, cite the provider page and date checked. Mark unanswered questions unknown.',
-      ...(Object.hasOwn(savedResearch,id)?{publicResearch:savedResearch[id]}:{})
+      ...(publicResearch?{publicResearch}:{}),
+      ...(researchId && researchId!==id ? {inspectArgs:['providers','inspect',researchId,'--offline']} : {})
     }}),
     researchNeeded:research,
     ...(notes?{localResearch:notes}:{}),

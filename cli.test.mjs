@@ -2007,6 +2007,13 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
 
   // Offline with no saved snapshot: curated facts still answer, the catalog is marked unknown, nothing is fetched.
   const offline=inspect('groq','--offline');
+  assert.equal(inspect('Google AI Studio','--offline').id,'gemini');
+  assert.equal(inspect('Vertex AI','--offline').id,'google-vertex');
+  const dotted=inspect('watsonx.ai','--offline');
+  assert.equal(dotted.id,'watsonx.ai');
+  assert.deepEqual(dotted.researchBrief.publicResearch,inspect('ibm-watsonx','--offline').researchBrief.publicResearch);
+  assert.deepEqual(dotted.researchBrief.inspectArgs,['providers','inspect','ibm-watsonx','--offline']);
+  assert.notEqual(run('inspect','Unknown Company','--offline').status,0);
   assert.equal(offline.status,'supported');
   const trial=inspect('cerebras','--offline');
   assert.equal(trial.curated.access,'free_trial_key');

@@ -1022,7 +1022,7 @@ Commands:
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
-  providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
+  providers inspect <id-or-name> [--offline]   Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // Locale extraction takes literal file and key names, including names that look like flags.
@@ -1670,9 +1670,9 @@ else switch (command) {
     // parseArgs reads "--offline groq" as a value; treat that value as the ID.
     if(typeof options.offline==='string') options._.push(options.offline);
     if(options._[0]==='inspect') {
-      const id=String(options._[1]??'').toLowerCase();
-      const {providerDossier,validProviderId}=await import('../discovery.mjs');
-      if(options._.length!==2 || !validProviderId(id)) fail('Usage: free-sidekick providers inspect <provider-id> [--offline]');
+      const {providerDossier,inspectionId}=await import('../discovery.mjs');
+      const id=inspectionId(String(options._[1]??''));
+      if(options._.length!==2 || !id) fail('Usage: free-sidekick providers inspect <provider-id-or-name> [--offline]');
       console.log(JSON.stringify(await providerDossier(id,{offline:options.offline!==undefined}),null,2));
       break;
     }
