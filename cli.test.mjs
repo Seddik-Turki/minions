@@ -165,7 +165,8 @@ test('the rpc test helper rejects promptly when the server exits before replying
 // owned children still running are force-stopped and their close awaited. A child that has not closed
 // within 5 s may still be writing, so the folder is then left in place and the hook fails instead.
 async function ownedTempDir(t, prefix) {
-  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  // Child processes and workspace receipts can expand macOS /var and Windows short paths.
+  const dir = await mkdtemp(path.join(realpathSync.native(tmpdir()), prefix));
   const owned = [];
   t.after(async () => {
     for (const {child} of owned) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -2512,7 +2513,7 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
   }
 });
 test('first-run connect and doctor point to keyless OpenCode before account sign-in',async()=>{
-  const home=await mkdtemp(path.join(tmpdir(),'minions-keyless-hint-'));
+  const home=await mkdtemp(path.join(realpathSync.native(tmpdir()),'minions-keyless-hint-'));
   try {
     const netLog=path.join(home,'network.log');
     await writeFile(path.join(home,'offline.mjs'),
