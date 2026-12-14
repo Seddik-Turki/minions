@@ -615,28 +615,35 @@ function codexConfigText(file, server) {
 }
 
 const installedSkillFiles=['SKILL.md','MODELS.md','REFERENCE.md','plan-chart-growth-review.py'];
+const codexInterfaceFiles=['agents/openai.yaml','assets/minions.svg','assets/minions.png'];
 const skillManifest='.minions-installed.json';
 const usageStamp='.minions-sidekick-usage.sha256';
 
-function installSkill(dir) {
+function installSkill(dir, codex=false) {
   const target = path.join(dir, 'free-sidekick', 'SKILL.md');
   if (existsSync(target) && !/^---\s*\r?\nname:[ \t]*free-sidekick[ \t]*\r?\n/.test(readFileSync(target, 'utf8'))) {
     console.warn(`Skipped ${target}: it contains a different skill.`);
     return null;
   }
-  const folder=path.dirname(target);
+  installManagedFiles('skills/free-sidekick',path.dirname(target),
+    codex ? [...installedSkillFiles,...codexInterfaceFiles] : installedSkillFiles);
+  return target;
+}
+
+function installManagedFiles(source,folder,files) {
   const manifest=path.join(folder,skillManifest);
   let hashes={};
   if(existsSync(manifest)) {
     try { hashes=JSON.parse(readFileSync(manifest,'utf8')); } catch {}
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
-  const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  for(const file of installedSkillFiles) {
+  const digest=data=>createHash('sha256').update(Buffer.isBuffer(data) ? data : data.replace(/\r\n/g,'\n')).digest('hex');
+  for(const file of files) {
     const destination=path.join(folder,file);
-    const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
+    const encoding=file.endsWith('.png') ? null : 'utf8';
+    const next=readFileSync(path.join(packageRoot,source,file),encoding);
     const nextHash=digest(next);
-    const current=existsSync(destination)?digest(readFileSync(destination,'utf8')):null;
+    const current=existsSync(destination)?digest(readFileSync(destination,encoding)):null;
     if(current && current!==nextHash && current!==hashes[file]) {
       console.warn('Preserved locally changed or untracked skill file: '+destination);
       continue;
@@ -645,7 +652,6 @@ function installSkill(dir) {
     hashes[file]=nextHash;
   }
   atomicWrite(manifest,JSON.stringify(hashes,null,2)+'\n');
-  return target;
 }
 
 function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
@@ -662,6 +668,7 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
   }
   atomicWrite(destination,next);
   atomicWrite(stamp,digest(next)+'\n');
+  if(filename==='SKILL.md') installManagedFiles(source,dir,codexInterfaceFiles);
   return destination;
 }
 
@@ -704,6 +711,11 @@ function checkProjectInstallPaths(workspace,hosts,fallback) {
     files.push(claude ? '.mcp.json' : '.codex/config.toml',claude ? 'CLAUDE.md' : 'AGENTS.md',
       promptDir+'/'+(claude ? 'sidekick-usage.md' : 'SKILL.md'),promptDir+'/'+usageStamp);
     for(const name of [...installedSkillFiles,skillManifest]) files.push(skills+'/free-sidekick/'+name);
+    if(!claude) {
+      files.push(promptDir+'/'+skillManifest);
+      for(const name of codexInterfaceFiles)
+        files.push(skills+'/free-sidekick/'+name,promptDir+'/'+name);
+    }
   }
   if(fallback) files.push('.sidekick/fallback-policy');
   for(const relative of files) {
@@ -743,7 +755,7 @@ async function install(options) {
     }
     if (hosts.includes('codex')) {
       written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(workspace,'.agents','skills','sidekick-usage'),'SKILL.md'));
-      written.push(writeHostConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills')));
+      written.push(writeHostConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills'),true));
       upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
     }
     if (options.fallback) {
@@ -761,7 +773,12 @@ async function install(options) {
     if (hosts.includes('codex')) {
       written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(userCodexHome,'skills','sidekick-usage'),'SKILL.md'));
       written.push(installUsagePrompt('codex/prompts', path.join(userCodexHome,'prompts')));
-      written.push(writeHostConfig(codex.file, codex.text), installSkill(path.join(os.homedir(), '.agents', 'skills')));
+      // Keep existing installations in place. New profiles load both skills from CODEX_HOME.
+      const legacySkills=path.join(os.homedir(),'.agents','skills');
+      const profileSkills=path.join(userCodexHome,'skills');
+      const useLegacy=existsSync(path.join(legacySkills,'free-sidekick','SKILL.md')) &&
+        !existsSync(path.join(profileSkills,'free-sidekick','SKILL.md'));
+      written.push(writeHostConfig(codex.file, codex.text), installSkill(useLegacy?legacySkills:profileSkills,true));
       upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {

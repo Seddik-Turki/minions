@@ -1,0 +1,6 @@
+interface:
+  display_name: "Minions Usage"
+  short_description: "Review worker activity, token usage and reported costs"
+  icon_small: "./assets/minions.svg"
+  icon_large: "./assets/minions.png"
+  brand_color: "#FFBD32"

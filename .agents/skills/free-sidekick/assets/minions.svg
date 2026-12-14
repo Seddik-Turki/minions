@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32">
+  <title>Minions</title>
+  <rect width="32" height="32" rx="9" fill="#ffbd32"/>
+  <path d="M16 13V7" stroke="#292033" stroke-width="2.5"/>
+  <circle cx="16" cy="6" r="2.7" fill="#292033"/>
+  <rect x="5" y="11" width="22" height="14" rx="7" fill="#292033"/>
+  <path d="M12 16v4m8-4v4" stroke="#fff6d7" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

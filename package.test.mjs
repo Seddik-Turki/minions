@@ -59,8 +59,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.match(firstRun.stderr,/free-sidekick keys set groq/);
     await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
     const codexHome=path.join(dir,'user-codex');
+    const profile=path.join(dir,'profile');
     const install=(...args)=>execFileSync(process.execPath,[cli,'install',...args],
-      {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
+      {env:{...env,HOME:profile,USERPROFILE:profile,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
     const codexPrompt=path.join(codexHome,'prompts','sidekick-usage.md');
     install('--scope','project','--workspace',dir);
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
@@ -85,6 +86,22 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const usageSkill=await readFile(path.join(installed,'codex','skills','sidekick-usage','SKILL.md'),'utf8');
     for (const parent of [path.join(dir,'.agents'),codexHome])
       assert.equal(await readFile(path.join(parent,'skills','sidekick-usage','SKILL.md'),'utf8'),usageSkill);
+    const projectSkills=path.join(dir,'.agents','skills');
+    for(const skill of ['free-sidekick','sidekick-usage']) {
+      const project=path.join(projectSkills,skill);
+      const user=path.join(codexHome,'skills',skill);
+      const metadata=await readFile(path.join(project,'agents/openai.yaml'),'utf8');
+      assert.match(metadata,/icon_small: "\.\/assets\/minions\.svg"/);
+      assert.match(metadata,/icon_large: "\.\/assets\/minions\.png"/);
+      for(const file of ['agents/openai.yaml','assets/minions.svg','assets/minions.png']) {
+        const expected=await readFile(path.join(root,'.agents/skills',skill,file));
+        for(const folder of [project,user]) assert.deepEqual(await readFile(path.join(folder,file)),expected);
+      }
+    }
+    const customIcon=path.join(projectSkills,'free-sidekick','assets/minions.svg');
+    await writeFile(customIcon,'custom icon');
+    install('--scope','project','--host','codex','--workspace',dir);
+    assert.equal(await readFile(customIcon,'utf8'),'custom icon');
     await writeFile(codexPrompt,'My customized dashboard prompt');
     install('--scope','user','--host','codex');
     assert.equal(await readFile(codexPrompt,'utf8'),'My customized dashboard prompt');
