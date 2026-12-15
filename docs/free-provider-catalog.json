@@ -213,15 +213,41 @@
           "maxCompletionTokens": 900000
         }
       ]
+    },
+    {
+      "model": "z-ai/glm-5.3:free",
+      "providers": [
+        "Decart"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/z-ai/glm-5.3:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 1048576,
+      "endpointLimits": [
+        {
+          "provider": "Decart",
+          "contextLength": 1048576,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 943718
+        }
+      ]
     }
   ],
   "openRouterProviderCoverage": {
     "withoutNamedProvider": [],
     "singleProviderOutages": [
       {
+        "provider": "Decart",
+        "losingLastNamedProvider": [
+          "z-ai/glm-5.3:free"
+        ],
+        "retainingNamedProvider": 10
+      },
+      {
         "provider": "Google",
         "losingLastNamedProvider": [],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Google AI Studio",
@@ -229,19 +255,19 @@
           "google/gemma-4-26b-a4b-it:free",
           "google/gemma-4-31b-it:free"
         ],
-        "retainingNamedProvider": 8
+        "retainingNamedProvider": 9
       },
       {
         "provider": "Liquid",
         "losingLastNamedProvider": [
           "liquid/lfm-3-1.7b:free"
         ],
-        "retainingNamedProvider": 9
+        "retainingNamedProvider": 10
       },
       {
         "provider": "Meta",
         "losingLastNamedProvider": [],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Nvidia",
@@ -251,21 +277,21 @@
           "nvidia/nemotron-3.5-lightning:free",
           "nvidia/nemotron-3.5-super-vl:free"
         ],
-        "retainingNamedProvider": 6
+        "retainingNamedProvider": 7
       },
       {
         "provider": "Recursive",
         "losingLastNamedProvider": [
           "recursive/flint-v1.1:free"
         ],
-        "retainingNamedProvider": 9
+        "retainingNamedProvider": 10
       },
       {
         "provider": "ScaleDown",
         "losingLastNamedProvider": [
           "scaledown/toolcall:free"
         ],
-        "retainingNamedProvider": 9
+        "retainingNamedProvider": 10
       }
     ]
   },
@@ -546,7 +572,9 @@
         "scaledown/toolcall",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
-        "subquadratic/subq-savant-1.4"
+        "subquadratic/subq-savant-1.4",
+        "upstage/solar-mini-4-5-free",
+        "z-ai/glm-5.3:free"
       ]
     },
     "kimi-code-plan-cn": {
