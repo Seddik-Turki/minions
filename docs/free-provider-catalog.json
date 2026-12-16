@@ -196,6 +196,25 @@
       ]
     },
     {
+      "model": "scaledown/toolcall-fast:free",
+      "providers": [
+        "ScaleDown"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall-fast:free/endpoints",
+      "inputModalities": [
+        "text"
+      ],
+      "contextLength": 100000,
+      "endpointLimits": [
+        {
+          "provider": "ScaleDown",
+          "contextLength": 100000,
+          "maxPromptTokens": null,
+          "maxCompletionTokens": 90000
+        }
+      ]
+    },
+    {
       "model": "scaledown/toolcall:free",
       "providers": [
         "ScaleDown"
@@ -242,12 +261,12 @@
         "losingLastNamedProvider": [
           "z-ai/glm-5.3:free"
         ],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Google",
         "losingLastNamedProvider": [],
-        "retainingNamedProvider": 11
+        "retainingNamedProvider": 12
       },
       {
         "provider": "Google AI Studio",
@@ -255,19 +274,19 @@
           "google/gemma-4-26b-a4b-it:free",
           "google/gemma-4-31b-it:free"
         ],
-        "retainingNamedProvider": 9
+        "retainingNamedProvider": 10
       },
       {
         "provider": "Liquid",
         "losingLastNamedProvider": [
           "liquid/lfm-3-1.7b:free"
         ],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Meta",
         "losingLastNamedProvider": [],
-        "retainingNamedProvider": 11
+        "retainingNamedProvider": 12
       },
       {
         "provider": "Nvidia",
@@ -277,18 +296,19 @@
           "nvidia/nemotron-3.5-lightning:free",
           "nvidia/nemotron-3.5-super-vl:free"
         ],
-        "retainingNamedProvider": 7
+        "retainingNamedProvider": 8
       },
       {
         "provider": "Recursive",
         "losingLastNamedProvider": [
           "recursive/flint-v1.1:free"
         ],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 11
       },
       {
         "provider": "ScaleDown",
         "losingLastNamedProvider": [
+          "scaledown/toolcall-fast:free",
           "scaledown/toolcall:free"
         ],
         "retainingNamedProvider": 10
@@ -343,6 +363,7 @@
         "deepseek-v4-pro-0813",
         "deepseek-v4.1-flash",
         "deepseek-v4.1-flash-1017",
+        "deepseek-v4.1-flash-1214",
         "glm-5",
         "glm-5.1",
         "glm-5.2",
@@ -370,6 +391,7 @@
         "deepseek-v4-pro-0813",
         "deepseek-v4.1-flash",
         "deepseek-v4.1-flash-1017",
+        "deepseek-v4.1-flash-1214",
         "glm-5",
         "glm-5.1",
         "glm-5.2",
@@ -550,6 +572,8 @@
         "glm-4-6v-flash:free",
         "glm-4-7-flash:free",
         "muse-ember-1-1:free",
+        "nemotron-3-5-lightning:free",
+        "nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "nemotron-3-ultra-550b-a55b:free",
         "solar-mini-4-5:free"
       ]
@@ -566,9 +590,9 @@
         "nvidia/nemotron-3.5-super-vl:free",
         "openrouter/auto",
         "openrouter/free",
+        "quiverai/arrow-2.5",
         "recursive/flint-v1.1",
         "recursive/flint-v1.1:free",
-        "reflection/beam-contributor",
         "scaledown/toolcall",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
@@ -633,6 +657,7 @@
     "minimax-cn-coding-plan": {
       "docs": "https://platform.minimaxi.com/docs/token-plan/intro",
       "models": [
+        "DeepSeek-Flash",
         "MiniMax-M2",
         "MiniMax-M2.1",
         "MiniMax-M2.5",
@@ -648,6 +673,7 @@
     "minimax-coding-plan": {
       "docs": "https://platform.minimax.io/docs/token-plan/intro",
       "models": [
+        "DeepSeek-Flash",
         "MiniMax-M2",
         "MiniMax-M2.1",
         "MiniMax-M2.5",
@@ -696,7 +722,6 @@
       "docs": "https://docs.api.nvidia.com/nim/",
       "models": [
         "minimaxai/minimax-m3.1-flash",
-        "mistralai/mistral-large-4-1t-a52b",
         "moonshotai/kimi-k3.1-pro",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
         "nvidia/nemotron-3-ultra-550b-a55b",
@@ -704,6 +729,7 @@
         "nvidia/nemotron-3.5-lightning-30b-a3b",
         "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "poolside/laguna-xs-2.1",
+        "qwen/qwen4-35b-a3b",
         "stepfun-ai/step-5-preview",
         "thinkingmachines/inkling-2-mini",
         "thinkingmachines/inkling-2-small",
@@ -958,6 +984,7 @@
       "models": [
         "meta/muse-ember-1.1",
         "nvidia/nemotron-3.5-lightning-free",
+        "quiverai/arrow-2.5",
         "recursive/flint-v1.1",
         "reflection/beam-contributor",
         "scaledown/toolcall",
@@ -971,6 +998,7 @@
         "deepseek-v4-flash",
         "deepseek-v4-pro",
         "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1214",
         "deepseek-v4.1-flash-economy",
         "doubao-seed-2.0-mini",
         "doubao-seed-2.1-lite",
