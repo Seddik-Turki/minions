@@ -66,36 +66,6 @@
       ]
     },
     {
-      "model": "meta/muse-ember-1.1:free",
-      "providers": [
-        "Google",
-        "Meta"
-      ],
-      "source": "https://openrouter.ai/api/v1/models/meta/muse-ember-1.1:free/endpoints",
-      "inputModalities": [
-        "audio",
-        "file",
-        "image",
-        "text",
-        "video"
-      ],
-      "contextLength": 1048576,
-      "endpointLimits": [
-        {
-          "provider": "Google",
-          "contextLength": 1048576,
-          "maxPromptTokens": null,
-          "maxCompletionTokens": 524288
-        },
-        {
-          "provider": "Meta",
-          "contextLength": 1048576,
-          "maxPromptTokens": null,
-          "maxCompletionTokens": 943718
-        }
-      ]
-    },
-    {
       "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "providers": [
         "Nvidia"
@@ -261,12 +231,7 @@
         "losingLastNamedProvider": [
           "z-ai/glm-5.3:free"
         ],
-        "retainingNamedProvider": 11
-      },
-      {
-        "provider": "Google",
-        "losingLastNamedProvider": [],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 10
       },
       {
         "provider": "Google AI Studio",
@@ -274,19 +239,14 @@
           "google/gemma-4-26b-a4b-it:free",
           "google/gemma-4-31b-it:free"
         ],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 9
       },
       {
         "provider": "Liquid",
         "losingLastNamedProvider": [
           "liquid/lfm-3-1.7b:free"
         ],
-        "retainingNamedProvider": 11
-      },
-      {
-        "provider": "Meta",
-        "losingLastNamedProvider": [],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 10
       },
       {
         "provider": "Nvidia",
@@ -296,14 +256,14 @@
           "nvidia/nemotron-3.5-lightning:free",
           "nvidia/nemotron-3.5-super-vl:free"
         ],
-        "retainingNamedProvider": 8
+        "retainingNamedProvider": 7
       },
       {
         "provider": "Recursive",
         "losingLastNamedProvider": [
           "recursive/flint-v1.1:free"
         ],
-        "retainingNamedProvider": 11
+        "retainingNamedProvider": 10
       },
       {
         "provider": "ScaleDown",
@@ -311,7 +271,7 @@
           "scaledown/toolcall-fast:free",
           "scaledown/toolcall:free"
         ],
-        "retainingNamedProvider": 10
+        "retainingNamedProvider": 9
       }
     ]
   },
@@ -461,12 +421,6 @@
         "deepseek-v4.1-flash-1017"
       ]
     },
-    "cloudflare-ai-gateway": {
-      "docs": "https://developers.cloudflare.com/ai-gateway/",
-      "models": [
-        "meta/muse-ember-1.1"
-      ]
-    },
     "cohere": {
       "docs": "https://docs.cohere.com/docs/models",
       "models": [
@@ -479,12 +433,6 @@
       "docs": "https://commandcode.ai/docs/provider",
       "models": [
         "stealth/glyph-cluster:free"
-      ]
-    },
-    "concentrate": {
-      "docs": "https://concentrate.ai/docs",
-      "models": [
-        "muse-ember-1.1"
       ]
     },
     "edenai": {
@@ -571,7 +519,6 @@
       "models": [
         "glm-4-6v-flash:free",
         "glm-4-7-flash:free",
-        "muse-ember-1-1:free",
         "nemotron-3-5-lightning:free",
         "nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "nemotron-3-ultra-550b-a55b:free",
@@ -582,8 +529,6 @@
       "docs": "https://kilo.ai",
       "models": [
         "kilo-auto/free",
-        "meta/muse-ember-1.1",
-        "meta/muse-ember-1.1:free",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "nvidia/nemotron-3.5-lightning:free",
@@ -594,6 +539,7 @@
         "recursive/flint-v1.1",
         "recursive/flint-v1.1:free",
         "scaledown/toolcall",
+        "scaledown/toolcall-fast:free",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
         "subquadratic/subq-savant-1.4",
@@ -982,7 +928,6 @@
     "vercel": {
       "docs": "https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway",
       "models": [
-        "meta/muse-ember-1.1",
         "nvidia/nemotron-3.5-lightning-free",
         "quiverai/arrow-2.5",
         "recursive/flint-v1.1",
