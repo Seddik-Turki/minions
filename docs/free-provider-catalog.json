@@ -385,7 +385,8 @@
         "MiniCPM-V-4.7-35B-A3B",
         "MiniCPM5-2B",
         "Qwen3.8-27B",
-        "Qwen3.8-Flash-Next"
+        "Qwen3.8-Flash-Next",
+        "Qwen4-35B-A3B"
       ]
     },
     "amd-tokenlab": {
@@ -528,6 +529,7 @@
     "kilo": {
       "docs": "https://kilo.ai",
       "models": [
+        "~z-ai/glm-latest:free",
         "kilo-auto/free",
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
         "nvidia/nemotron-3-ultra-550b-a55b:free",
