@@ -572,7 +572,6 @@
         "scaledown/toolcall-fast:free",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
-        "subquadratic/subq-savant-1.4",
         "upstage/solar-mini-4-5-free"
       ]
     },
@@ -958,8 +957,7 @@
         "recursive/flint-v1.1",
         "reflection/beam-contributor",
         "scaledown/toolcall",
-        "stealth/glyph-cluster",
-        "subquadratic/subq-savant-1.4"
+        "stealth/glyph-cluster"
       ]
     },
     "volcengine-coding-plan": {
