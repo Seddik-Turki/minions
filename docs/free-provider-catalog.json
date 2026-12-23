@@ -205,25 +205,6 @@
       ]
     },
     {
-      "model": "scaledown/toolcall-fast:free",
-      "providers": [
-        "ScaleDown"
-      ],
-      "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall-fast:free/endpoints",
-      "inputModalities": [
-        "text"
-      ],
-      "contextLength": 100000,
-      "endpointLimits": [
-        {
-          "provider": "ScaleDown",
-          "contextLength": 100000,
-          "maxPromptTokens": null,
-          "maxCompletionTokens": 90000
-        }
-      ]
-    },
-    {
       "model": "scaledown/toolcall:free",
       "providers": [
         "ScaleDown"
@@ -270,7 +251,7 @@
         "losingLastNamedProvider": [
           "z-ai/glm-5.3:free"
         ],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Google AI Studio",
@@ -278,14 +259,14 @@
           "google/gemma-4-26b-a4b-it:free",
           "google/gemma-4-31b-it:free"
         ],
-        "retainingNamedProvider": 11
+        "retainingNamedProvider": 10
       },
       {
         "provider": "Liquid",
         "losingLastNamedProvider": [
           "liquid/lfm-3-1.7b:free"
         ],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Nvidia",
@@ -295,33 +276,32 @@
           "nvidia/nemotron-3.5-lightning:free",
           "nvidia/nemotron-3.5-super-vl:free"
         ],
-        "retainingNamedProvider": 9
+        "retainingNamedProvider": 8
       },
       {
         "provider": "Particle AI",
         "losingLastNamedProvider": [
           "particle-ai/particle-1:free"
         ],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 11
       },
       {
         "provider": "PrimeIntellect",
         "losingLastNamedProvider": [
           "prime-intellect/intellect-4:free"
         ],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 11
       },
       {
         "provider": "Recursive",
         "losingLastNamedProvider": [
           "recursive/flint-v1.1:free"
         ],
-        "retainingNamedProvider": 12
+        "retainingNamedProvider": 11
       },
       {
         "provider": "ScaleDown",
         "losingLastNamedProvider": [
-          "scaledown/toolcall-fast:free",
           "scaledown/toolcall:free"
         ],
         "retainingNamedProvider": 11
@@ -393,6 +373,7 @@
         "qwen3.7-plus",
         "qwen3.8-flash",
         "qwen3.8-max",
+        "qwen4-35b-a3b",
         "qwen4-max"
       ]
     },
@@ -421,6 +402,7 @@
         "qwen3.7-plus",
         "qwen3.8-flash",
         "qwen3.8-max",
+        "qwen4-35b-a3b",
         "qwen4-max"
       ]
     },
@@ -598,7 +580,6 @@
         "recursive/flint-v1.1:free",
         "reflection/beam-contributor",
         "scaledown/toolcall",
-        "scaledown/toolcall-fast:free",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
         "upstage/solar-mini-4-5-free"
