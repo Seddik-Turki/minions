@@ -641,7 +641,7 @@
       ]
     },
     "minimax-cn-coding-plan": {
-      "docs": "https://platform.minimaxi.com/docs/m-plan/intro",
+      "docs": "https://platform.minimax.cn/docs/m-plan/intro",
       "models": [
         "DeepSeek-Flash",
         "MiniMax-M2",
@@ -985,6 +985,7 @@
     "volcengine-coding-plan": {
       "docs": "https://www.volcengine.com/docs/82379/1928261",
       "models": [
+        "coze-2.2-turbo",
         "deepseek-v4-flash",
         "deepseek-v4-pro",
         "deepseek-v4.1-flash",
@@ -993,12 +994,14 @@
         "doubao-seed-2.0-mini",
         "doubao-seed-2.1-lite",
         "doubao-seed-2.1-pro",
+        "doubao-seed-2.2-turbo",
         "doubao-seed-evolving",
         "glm-5.3",
         "glm-5.3-flash",
         "glm-5.4",
         "kimi-k2.8-preview",
-        "kimi-k3.1-pro"
+        "kimi-k3.1-pro",
+        "kimi-k3.2-flash"
       ]
     },
     "xiaomi-token-plan-ams": {
