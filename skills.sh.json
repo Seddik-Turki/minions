@@ -1,0 +1,13 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "Minions for Codex and Claude Code",
+      "description": "Delegate read-only work to free hosted or local models. Run independent tasks in parallel, check the cited lines and see which model handled each task. After installing, ask your agent to set up Minions in this project and verify a worker.",
+      "skills": [
+        "free-sidekick",
+        "sidekick-usage"
+      ]
+    }
+  ]
+}
