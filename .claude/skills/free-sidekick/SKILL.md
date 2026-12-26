@@ -1,9 +1,30 @@
 ---
 name: free-sidekick
-description: Zero-cost subagents. Use instead of a native subagent (Agent, Explore, spawn_agent) for read-only work on long logs, test output, large source files, screenshots and public GitHub docs. Discover and evaluate new free providers, guide consent-based setup, and adapt when provider terms or models change.
+description: Use Minions in Codex or Claude Code to delegate focused, read-only tasks to free hosted or local models. Use instead of native subagents for logs, source files, screenshots or public GitHub docs, run workers in parallel, check citations and track token usage. Set up or verify Minions and discover free providers.
 ---
 
-# Free sidekicks
+# Minions — free sidekicks
+
+## First use after installing the skill
+
+When the user asks to set up or use [Minions](https://github.com/Seddik-Turki/minions) and its MCP tools are missing, handle setup for them. The skills CLI installs these instructions. The worker runtime and host registration are separate. For an existing registration, check the workspace and host status before reinstalling. For a usage report alone, skip setup.
+
+1. Keep the absolute path of the user's project. Use an existing trusted `free-sidekick` CLI or a known Minions checkout with `bin/free-sidekick.mjs` and the official GitHub origin above (HTTPS or SSH). Check for Node.js 22 or newer.
+2. If the runtime is missing, check for Git and clone into a stable user-owned location outside the project, such as `.local/share/minions` under the user's home directory. Substitute the absolute path for `<checkout>`. Choose an unused location if occupied by unrelated files. Keep the checkout for future MCP launches. Stop if a prerequisite is missing or cloning fails and explain the specific fix.
+
+   ```sh
+   git -c credential.helper= clone https://github.com/Seddik-Turki/minions.git "<checkout>"
+   ```
+
+3. Run the command for the active host only, replacing both paths. For an installed CLI, substitute `free-sidekick` for the Node invocation. If the user specified a provider or local-only work, use the corresponding connect mode under [Setup and provider updates](#setup-and-provider-updates) from the first attempt.
+
+   - Codex CLI or desktop: `node "<checkout>/bin/free-sidekick.mjs" connect --workspace "<project>" --host codex --fallback FreeOnly`
+   - Claude Code: `node "<checkout>/bin/free-sidekick.mjs" connect --workspace "<project>" --host claude --fallback FreeOnly`
+
+4. If setup needs a provider, follow the consent and private credential steps below. Use a private terminal prompt for keys. Keep secrets out of chat and command arguments. Check the connection receipt for `verified: true` and the selected host in `registeredHosts`. If verification fails, run `doctor --workspace "<project>"` and resolve the reported problem before retrying. If the host needs a reload, ask the user to reopen the project and say “Verify Minions here.”
+5. Use `verify_workspace` as described below before claiming an active delegation. For subsequent CLI commands from a checkout, keep using the absolute script path and the original project directory.
+
+## Delegating work
 
 `delegate` hands a bounded, read-only question to a worker on a free route that reads the inputs itself and returns a short finding with file:line citations. The parent still uses its own tokens to delegate and verify the answer.
 
