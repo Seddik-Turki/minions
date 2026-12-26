@@ -1,6 +1,6 @@
 ---
 name: free-sidekick
-description: Use Minions in Codex or Claude Code to delegate focused, read-only tasks to free hosted or local models. Use instead of native subagents for logs, source files, screenshots or public GitHub docs, run workers in parallel, check citations and track token usage. Set up or verify Minions and discover free providers.
+description: Use Minions in Codex or Claude Code to delegate focused, read-only tasks to free hosted or local models. Use instead of native subagents for logs, source files, screenshots or public GitHub docs. Run workers in parallel, check citations and track token usage. Set up or verify Minions and discover free providers.
 ---
 
 # Minions — free sidekicks
@@ -13,10 +13,11 @@ When the user asks to set up or use [Minions](https://github.com/Seddik-Turki/mi
 2. If the runtime is missing, check for Git and clone into a stable user-owned location outside the project, such as `.local/share/minions` under the user's home directory. Substitute the absolute path for `<checkout>`. Choose an unused location if occupied by unrelated files. Keep the checkout for future MCP launches. Stop if a prerequisite is missing or cloning fails and explain the specific fix.
 
    ```sh
-   git -c credential.helper= clone https://github.com/Seddik-Turki/minions.git "<checkout>"
+   git -c credential.helper= clone --no-checkout https://github.com/Seddik-Turki/minions.git "<checkout>"
+   git -C "<checkout>" checkout --detach 1e95f462940732631d9f9fba071b476176a9eca5
    ```
 
-3. Run the command for the active host only, replacing both paths. For an installed CLI, substitute `free-sidekick` for the Node invocation. If the user specified a provider or local-only work, use the corresponding connect mode under [Setup and provider updates](#setup-and-provider-updates) from the first attempt.
+3. Only proceed after a successful checkout or with a trusted existing installation. Explain that connect tests a worker and, on success, persists project MCP configuration and host instructions. Run the command for the active host only, replacing both paths. For an installed CLI, substitute `free-sidekick` for the Node invocation. If the user specified a provider or local-only work, use the corresponding connect mode under [Setup and provider updates](#setup-and-provider-updates) from the first attempt.
 
    - Codex CLI or desktop: `node "<checkout>/bin/free-sidekick.mjs" connect --workspace "<project>" --host codex --fallback FreeOnly`
    - Claude Code: `node "<checkout>/bin/free-sidekick.mjs" connect --workspace "<project>" --host claude --fallback FreeOnly`
