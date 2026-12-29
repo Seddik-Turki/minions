@@ -690,8 +690,7 @@
     "nano-gpt": {
       "docs": "https://docs.nano-gpt.com",
       "models": [
-        "auto-model",
-        "z-ai/glm-5.4-uncensored:free"
+        "auto-model"
       ]
     },
     "nova": {
