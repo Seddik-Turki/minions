@@ -2334,3 +2334,26 @@ test('OpenRouter budget distinguishes exact fits, missing limits and known short
   assert.deepEqual(fallback.unknown.map(row => row.missing), [['modelContextLength'], ['modelContextLength']]);
   assert.ok(![...fallback.fits,...fallback.unknown].some(row => row.provider === 'too-small'));
 });
+
+test('block edits check every original line before returning a complete function', async t => {
+  const worker=await import('./worker.mjs?fixture=block-edit');
+  const file='block.cjs';
+  const before='function twice(n) {\n  return n;\n}';
+  const after='function twice(n) {\n  return n * 2;\n}';
+  const original=before.replaceAll('\n','\r\n');
+  await writeFile(path.join(root,file),original);
+  let round=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    assert.ok(tools.some(t=>t.function.name==='propose_block_edit'));
+    assert.equal(JSON.parse(opts.body).max_tokens,round===0?1000:4096);
+    if(round===2) assert.match(messages.at(-1).content,/Original block differs/);
+    const args=round?{file,line:1,before:round===1?before.replace('return n','return x'):before,after}:{file};
+    const name=round++?'propose_block_edit':'read_file';
+    const call={id:String(round),type:'function',function:{name,arguments:JSON.stringify(args)}};
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[call]}}]});
+  });
+  const result=await worker.delegate({task:'Implement twice',files:[file],editFile:file,proposeEdit:'block',onlyRoute:'groq'});
+  assert.deepEqual(result.proposedEdit,{file,line:1,endLine:3,before,after});
+  assert.equal(await readFile(path.join(root,file),'utf8'),original);
+});

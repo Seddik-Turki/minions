@@ -2,7 +2,13 @@
 
 <p align="center"><img src="assets/mission-crew.jpg" width="400" alt="The Minions crew handling a long printout"></p>
 
-Give Claude Code or Codex a free worker to read a log, inspect a screenshot, or trace a bug. Your agent gets a short answer with citations and decides what to change.
+**Give your coding agent a team.** Assign one free worker the implementation, another the regression tests, and a third the review. Claude Code or Codex coordinates the work, checks each proposal against your source, applies the changes and runs the tests.
+
+## Try a real assignment
+
+> Our retry function waits twice as long as it should on the first attempt. Use Minions in parallel. Have one worker implement capped exponential backoff in `retry.js` and another write tests in `retry.test.js`. The first delay must equal the base. Zero must stay zero even for huge attempt numbers. Review both changes, apply them and run the tests.
+
+Workers can draft complete functions and tests. On OpenCode and supported API routes, `proposeEdit: "block"` checks the original lines before returning a replacement. The lead reviews and applies changes. [See the worker assignment and results](GUIDE.md#delegate-an-implementation).
 
 ## Quickstart
 
@@ -16,12 +22,6 @@ https://github.com/Seddik-Turki/minions
 You need Node.js 22+ and access to a free worker. Enter keys in your terminal. Review the project MCP server when prompted, then ask **“Verify Minions in this project.”** A successful check returns the workspace, worker model and delegation ID.
 
 [Terminal setup](GUIDE.md#terminal-setup) · [Claude Code plugin](GUIDE.md#claude-code-plugin) · [Other MCP clients](GUIDE.md#other-stdio-mcp-clients) · [Supported models](skills/free-sidekick/MODELS.md)
-
-## Try it
-
-> Use Minions to find the first failure in build.log. Quote the line and explain which later errors it caused.
-
-For independent questions, ask your agent to delegate in parallel. For a known error string, search directly first. [Worked examples](GUIDE.md#diagnose-an-empty-pytest-selection) · [Benchmarks](BENCHMARK.md)
 
 Hosted workers receive the inputs you share. For private files, choose a local worker and request local-only delegation. Your main agent uses its own allowance. [Privacy and routing](docs/MANUAL.md)
 

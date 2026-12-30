@@ -68,6 +68,31 @@ After the first verified delegation, check provider coverage on this machine and
 
 A Mistral account can create a Studio API key even when its organization has no free model requests. On a new Free mode organization, HTTP 402 with Mistral code 2314 means the organization lacks API usage. Rotating the key inherits the same billing settings. If you already have Codestral access, confirm the API quota and billing tier in your organization before using it with Minions. [Mistral API usage and limits](https://docs.mistral.ai/admin/billing-usage/usage-limits)
 
+## Delegate an implementation
+
+Give each worker a target, a contract and a way to check success. For the [retry example](README.md#try-a-real-assignment), give your lead agent this brief.
+
+> Assign the implementation and regression tests to separate Minions. Attempt 1 waits the base delay, then each retry doubles up to the cap. Inputs must be safe integers, with attempt at least 1 and nonnegative base and cap. Reject invalid inputs with RangeError. A zero base must stay zero even for huge attempt numbers. Review the two proposals, apply them, then run the tests.
+
+For an existing implementation, the lead can call `delegate` with these arguments.
+
+```json
+{
+  "task": "Implement delay(attempt, base, cap). Double from the base starting at attempt 1 and clamp to cap. Handle huge attempts and zero base. Require safe integers, positive attempt and nonnegative base and cap. Throw RangeError otherwise.",
+  "files": ["retry.js"],
+  "editFile": "retry.js",
+  "proposeEdit": "block",
+  "background": true,
+  "nativeFallback": false
+}
+```
+
+Give the second worker the same contract and the existing test file as its edit target. Collect the IDs with `wait_many`. If a file does not exist yet, request its contents as text. The lead creates it after review.
+
+A block proposal includes `file`, inclusive `line` and `endLine`, `before` and `after`. Minions checks the original lines against the snapshot. Blocks use LF separators and allow up to 16,384 characters per side. Check the working copy again before applying. Use `follow_up` with `proposeEdit: "block"` to request revisions. Workers cannot write to your project or run its tests directly.
+
+**One live trial.** OpenCode DeepSeek V4.1 Flash Free read a synthetic three-line retry function and returned a replacement. The reviewed function passed 13 Node assertions, including the first attempt, clamping, zero base and invalid arguments. The worker reported 21,201 input tokens, 214 output tokens and zero cost for that successful assignment. This trial covered the implementation. The lead supplied and ran the assertions.
+
 ## Free Claude Code
 
 With a configured Minions worker, run `node bin/free-sidekick.mjs fcc --workspace "/path/to/project"`.

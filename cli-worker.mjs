@@ -156,7 +156,7 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-export async function runCliWorker({model, task, items, lineStarts, signal, onStepUsage, timeoutMs = 120000}) {
+export async function runCliWorker({model, task, blockTargets, items, lineStarts, signal, onStepUsage, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
   // Refuse a CLI without the isolation options before any input is staged or task text is passed to it.
@@ -186,7 +186,9 @@ export async function runCliWorker({model, task, items, lineStarts, signal, onSt
       inputs.set(staged, name);
     }
     const prompt = task + '\n\nInput paths and their source names: ' + JSON.stringify(Object.fromEntries(inputs)) +
-      '\nRead only the staged inputs with your read/search tools. Cite each claim as inputs/N.txt:line. You cannot run commands or change files.';
+      (blockTargets ? '\nRead the target with the read tool. You cannot run commands or change files. Return ONLY JSON with file (original name from '+JSON.stringify(blockTargets)+'), line (one-based first line), before (exact original contiguous lines, no line numbers), after (replacement code). Use LF between lines, no trailing newline.' :
+      '\nRead only the staged inputs with your read/search tools. Cite each claim as inputs/N.txt:line. You cannot run commands or change files.');
+    const readFiles=new Set();
     const args = ['run', '--standalone', '--model', model, '--agent', 'sidekick', '--format', 'json', '--archived', prompt];
     const receipt = {tools: [], inputTokens: 0, outputTokens: 0, texts: []};
     // A cancel during the setup above never reaches the abort listener below (it is added after the spawn),
@@ -215,6 +217,12 @@ export async function runCliWorker({model, task, items, lineStarts, signal, onSt
           else if (event.type === 'text' && typeof event.part?.text === 'string') stepTexts.push(event.part.text);
           else if (event.type === 'tool_use' && event.part?.tool) {
             receipt.tools.push(event.part.tool);
+            const state=event.part.state;
+            const target=state?.input?.filePath ?? state?.input?.path;
+            if(blockTargets && event.part.tool==='read' && state?.status==='completed' && typeof target==='string') {
+              const staged=path.relative(dir,path.resolve(dir,target)).split(path.sep).join('/');
+              if(inputs.has(staged)) readFiles.add(inputs.get(staged));
+            }
             if (!['read', 'glob', 'grep', 'list'].includes(event.part.tool)) receipt.unexpectedTools = true;
           } else if (event.type === 'step_finish') {
             const tokens=event.part?.tokens;
@@ -248,7 +256,8 @@ export async function runCliWorker({model, task, items, lineStarts, signal, onSt
         resolve();
       });
     });
-    const answer = receipt.texts.join('\n').trim().replace(/\binputs[\\/](\d+)\.txt:(\d+)\b/g,
+    const raw = receipt.texts.join('\n').trim();
+    const answer = blockTargets ? raw : raw.replace(/\binputs[\\/](\d+)\.txt:(\d+)\b/g,
       (match, number, line) => {
         const source=inputs.get('inputs/' + number + '.txt');
         if(!source) return match;
@@ -258,7 +267,7 @@ export async function runCliWorker({model, task, items, lineStarts, signal, onSt
         return local>0 && Number.isSafeInteger(absolute) ? source+':'+absolute : match;
       });
     if (!answer) throw Error('Worker returned no answer');
-    return {answer, tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
+    return {answer, ...(blockTargets?{readFiles:[...readFiles]}:{}), tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
   } finally {
     await rm(root, {recursive: true, force: true, maxRetries: 3}).catch(() => {});
   }

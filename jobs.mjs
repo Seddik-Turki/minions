@@ -184,7 +184,7 @@ export function createJobs(run=delegate) {
       }
       if(typeof task!=='string' || !task.trim() || task.length>6000) throw Error('Expected a follow-up question of 1–6000 characters');
       if(!Number.isSafeInteger(afterTurn) || afterTurn<1) throw Error('Supply the turn number from the completed result');
-      if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
+      if(typeof proposeEdit!=='boolean' && proposeEdit!=='block') throw Error('Expected a boolean proposeEdit or "block"');
       if(typeof reuseModel!=='boolean') throw Error('Expected a boolean reuseModel');
       // Replaying the same request after a lost response must not spend another call.
       if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit && previous.reuseModel===reuseModel) return formatResult(view(previous),compact);

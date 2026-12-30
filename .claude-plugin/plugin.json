@@ -1,7 +1,7 @@
 {
   "name": "free-sidekick",
   "version": "0.3.0",
-  "description": "Give Claude Code free workers for reading source files, logs, screenshots and public documentation. Workers return findings with citations.",
+  "description": "Delegate implementation, tests and code review to free workers from Claude Code or Codex.",
   "author": {
     "name": "Minions (Side-Kicks)"
   },

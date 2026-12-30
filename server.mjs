@@ -95,13 +95,13 @@ async function verifyWorkspace(args) {
   }
 }
 const tools=[
-  {name:'delegate',description:'Minions worker delegation. For a request to use Minions locally, set onlyRoute to local. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
+  {name:'delegate',description:'Minions worker delegation. For a request to use Minions locally, set onlyRoute to local. Assign implementation, testing, design or review. Use proposeEdit: "block" for a source-checked function or test proposal. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,deadlineMs,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
     images:{type:'array',maxItems:3,items:{type:'string'},description:'Relative PNG or JPEG paths. Selects a vision model automatically.'}, terminalOutput:{type:'string',maxLength:250000,description:'Raw captured terminal output. For long runs pass a log path in files.'},
     publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Choose a unique key once per assignment. Repeat it with the same arguments on a retry to reuse the original work in this MCP session.'},
     requires:{type:'array',items:{type:'string'},description:'Omit for publicDocs, source, screenshots and logs. The harness fetches publicDocs and supplies their text to the worker. Use web only when the task requires open-ended web discovery.'},
-    proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
+    proposeEdit:{anyOf:[{type:'boolean'},{type:'string',enum:['block']}],description:'Use "block" to implement a function or tests in an existing file, true for one line. Returns a source-checked proposedEdit for lead review. Does not write files.'},
     editFile:{type:'string',description:'Optional single edit target for proposeEdit. Use a path listed in files. Other supplied files remain available for inspection.'},
     excludeModels:{type:'array',items:{type:'string'},description:'For a second opinion, exclude exact served.model IDs from earlier answers.'},
     prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute,nativeFallback,confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
@@ -123,7 +123,7 @@ tools.push(
   {name:'spawn',description:'Start an independent free worker and return its ID immediately. Use for parallel work while the parent continues.',inputSchema:tools[0].inputSchema},
   {name:'wait',description:'Get the latest result or progress. Pass turn to retrieve that exact retained result, including full attempts after a follow-up. timeoutMs 0 polls immediately.',inputSchema:{type:'object',required:['delegationId'],properties:{compact,delegationId:handle,turn:{type:'integer',minimum:1},timeoutMs:{type:'integer',minimum:0,maximum:60000}}}},
   {name:'wait_many',description:'Wait for any of up to eight parallel workers to finish. Returns every requested status in input order. Pass only still-running IDs on the next wait. timeoutMs 0 polls immediately.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{compact,delegationIds:{type:'array',items:handle,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000}}}},
-  {name:'follow_up',description:'Ask a related question within the original file and cost scope. The worker sees the previous answer and proposed edit. Defaults to an explanation. Set proposeEdit to request a replacement line this turn.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{delegationId:handle,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:tools[0].inputSchema.properties.proposeEdit,reuseModel:{type:'boolean',description:'Prefer the provider and model that answered the previous turn, including after failover. Original exact-route and cost restrictions still apply.'},compact}}},
+  {name:'follow_up',description:'Ask a related question within the original file and cost scope. The worker sees the previous answer and proposed edit. Defaults to an explanation. Set proposeEdit to true for a line or block for a function or test.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{delegationId:handle,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:tools[0].inputSchema.properties.proposeEdit,reuseModel:{type:'boolean',description:'Prefer the provider and model that answered the previous turn, including after failover. Original exact-route and cost restrictions still apply.'},compact}}},
   {name:'cancel',description:'Stop a worker by ID.',inputSchema:{type:'object',required:['delegationId'],properties:{delegationId:handle,turn:{type:'integer',minimum:1}}}}
 );
 // Hosts resend every tool definition on every model request, so the default surface is small:
@@ -133,19 +133,19 @@ const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspa
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
-    task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,compact,deadlineMs,timeoutMs:initialWait,
-    terminalOutput:{type:'string',maxLength:250000,description:'Short raw capture; save long output to a file and pass it in files.'},
+    task:{type:'string',maxLength:6000,description:'Assignment.'},files,compact,deadlineMs,timeoutMs:initialWait,
+    terminalOutput:{type:'string',maxLength:250000,description:'Capture.'},
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
-    background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
-    prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,nativeFallback,
+    background:{type:'boolean',description:'Collect with wait_many.'},
+    prefer:{type:'string',description:'Try first, other providers may take over.'},onlyRoute,nativeFallback,
     confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
-    proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
+    proposeEdit:{anyOf:[{type:'boolean'},{enum:['block'],type:'string'}]},editFile:{type:'string'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},
-  {name:'wait_many',description:'Results or status of background workers.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{
+  {name:'wait_many',description:'Collect workers.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{
     delegationIds:{type:'array',items:id,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000},compact}}},
-  {name:'follow_up',description:'Ask a related question on the same inputs.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{
-    delegationId:id,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:{type:'boolean'},compact}}},
+  {name:'follow_up',description:'Continue an assignment.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{
+    delegationId:id,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:{anyOf:[{type:'boolean'},{enum:['block'],type:'string'}]},compact}}},
   {name:'review_answer',description:'Score a checked answer.',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{
     delegationId:id,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}}
 ];
@@ -206,7 +206,7 @@ async function respond(msg){
     case 'tools/list':{
       if(lean){
         const roster=await modelRoster({compact:true});
-        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions delegates to free workers. Set onlyRoute to local for local-only requests. Use instead of a native subagent; verify citations. '+roster}:tool)};
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Minions. Use instead of a native subagent for code, tests or review. Set onlyRoute to local for privacy. proposeEdit: "block" or true for one line. '+roster}:tool)};
       } else {
         const snapshot=await catalog();
         const detailed=await modelRoster({},snapshot);

@@ -138,6 +138,17 @@ function cliAvailable(platform) {
   if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
   return Boolean(endpoints[platform]?.cli) && agentCliState(platform)==='found';
 }
+function checkedBlock(source,{file,line,before,after}) {
+  if(!Number.isSafeInteger(line) || line<1 || typeof before!=='string' || typeof after!=='string' ||
+     !before || before===after || before.length>16384 || after.length>16384 || /[\r\0]/.test(before+after))
+    throw Error('Use a one-based line, nonempty before and changed LF-separated text up to 16384 characters per block');
+  const lines=physicalLines(source);
+  const endLine=line+before.split('\n').length-1;
+  if(endLine>lines.length || lines.slice(line-1,endLine).join('\n')!==before)
+    throw Error('Original block differs from source. Check the first line, spacing and line breaks.');
+  return {file,line,endLine,before,after};
+}
+
 async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
@@ -162,7 +173,7 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
     onUsage?.(route.platform,route.model,input,output);
   }
   let result,failure;
-  try { result=await runner({model:route.model,task:question,items:input.items,lineStarts:input.lineStarts,signal,onStepUsage:recordUsage}); }
+  try { result=await runner({model:route.model,task:question,blockTargets:input.blockEdit?[...input.editFiles]:undefined,items:input.items,lineStarts:input.lineStarts,signal,onStepUsage:recordUsage}); }
   catch(error) { failure=error; }
   // These routes are used only because OpenCode serves them free. A positive step cost is OpenCode's own report,
   // visible only once that step has finished; it is not a billing record. The CLI is stopped at that step
@@ -180,6 +191,16 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(runner!==runCliWorker) recordUsage(result.inputTokens,result.outputTokens);
   receipt.tools.push(...result.tools);
   if(result.unexpectedTools) receipt.unexpectedTools=true;
+  if(input.blockEdit) {
+    const text=result.answer.replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i,'$1');
+    let proposal;
+    try { proposal=JSON.parse(text); } catch { throw Error('Worker returned no structured block edit'); }
+    if(!input.editFiles.has(proposal?.file) || result.unexpectedTools || !result.readFiles?.includes(proposal.file))
+      throw Error('Worker must read the authorized edit target');
+    receipt.proposedEdit=checkedBlock(input.items.get(proposal.file),proposal);
+    const {file,line,endLine}=receipt.proposedEdit;
+    return `Proposed replacement for ${file}:${line}-${endLine}`;
+  }
   return result.answer;
 }
 const probeReads={
@@ -884,11 +905,15 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if(input.editFiles) {
     editTool=structuredClone(proposeLineTool);
     editTool.function.parameters.properties.file={type:'string',enum:[...input.editFiles]};
+    if(input.blockEdit) {
+      editTool.function.name='propose_block_edit';
+      editTool.function.description='Replace a contiguous source block. Set line to its first line. Copy before verbatim without line numbers. Use LF between lines. Return complete replacement code in after.';
+    }
     availableTools.push(editTool);
     allowFollowUpTools=true;
   }
   const syntaxHint=(hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
-    (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
+    (input.blockEdit?' Read the target then implement the task with propose_block_edit.':input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const shortExcerpts=!pictures.length && items.size>1 && input.lineStarts.size===items.size &&
     [...items.values()].every(text=>text.length<=8000 && physicalLines(text).length<=80);
   const excerptRead=shortExcerpts ? fn('read_file','Read one complete linked passage with its original line numbers.',{file:{type:'string',enum:filenames}},['file']) : null;
@@ -930,7 +955,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:excerptRead && round===0?[excerptRead]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
-    if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
+    if(readyForEdit) messages[0]={role:'system',content:input.blockEdit?'Implement the assignment using propose_block_edit. Copy the original block exactly, preserving indentation and omitting line numbers.':'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
     if(isLocalRuntime(route.platform) && !pictures.length) {
       const prompt=[task];
@@ -944,7 +969,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained || completeTriageRead ? {} : {tools:roundTools}),...(completeTriageRead || direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained || completeTriageRead ? {} : {tools:roundTools}),...(completeTriageRead || direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:readyForEdit && input.blockEdit?4096:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -1039,7 +1064,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       let result;
       try {
         const args=JSON.parse(call.function.arguments);
-        if(call.function.name==='propose_line_edit' && input.editFiles) {
+        if(input.editFiles && call.function.name===editTool.function.name) {
           const {file,before,after}=args;
           const line=typeof args.line==='string' && /^[1-9]\d*$/.test(args.line)?Number(args.line):args.line;
           if(!input.editFiles.has(file)) throw Error('Choose an allowed edit file: '+JSON.stringify([...input.editFiles]));
@@ -1047,6 +1072,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(!Number.isSafeInteger(line) || line<1) throw Error('Set line to the one-based source line number');
           if(typeof before!=='string' || typeof after!=='string') throw Error('Include both before and after as strings');
           if(before===after) throw Error('The replacement equals the original. Provide the changed source line');
+          if(input.blockEdit) {
+            const proposal=checkedBlock(items.get(file),{file,line,before,after});
+            receipt.tools.push(call.function.name);
+            receipt.proposedEdit=proposal;
+            return `Proposed replacement for ${file}:${line}-${proposal.endLine}`;
+          }
           if(before.length>4096 || after.length>4096 || /[\r\n\0]/.test(after)) throw Error('Supply a single replacement line up to 4096 characters without newline or null characters');
           const original=physicalLines(items.get(file))[line-1];
           if(original===undefined) throw Error('Line number exceeds the source length');
@@ -1177,7 +1208,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   images=[...new Set([...images,...files.filter(f=>typeof f==='string' && /\.(png|jpe?g)$/i.test(f))])];
   if(images.length>3) throw Error('Maximum three images');
   files=files.filter(f=>!images.includes(f));
-  if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
+  if(typeof proposeEdit!=='boolean' && proposeEdit!=='block') throw Error('Expected a boolean proposeEdit or "block"');
   if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {
     throw Error('Use editFile with proposeEdit and a local source path listed in files');
   }
@@ -1249,7 +1280,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     else reason='Configure and verify the FreeLLMAPI profile '+selected.profile+' to enable route '+onlyRoute+'.';
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason,attempts};
   }
-  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)) &&
+  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && (!proposeEdit || r.transport!=='cli' || (proposeEdit==='block' && r.platform==='opencode')) && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)) &&
     (!confidential || noTraining(r)));
   const previousRoute=previousModel && candidates.find(r=>r.platform===previousModel.provider && r.model===previousModel.model);
   const preferredRoute=previousRoute?.id??prefer;
@@ -1271,7 +1302,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(candidates.length && requires.includes('vision') && !images.length) return {delegationId,name,status:'needs_input',reason:'Supply the original PNG or JPEG path in images',attempts};
   const items=candidates.length ? await snapshot(files,images) : null;
   if(items && triageLog) items.triageLog=true;
-  if(items) items.editFiles=editFiles;
+  if(items) {
+    items.editFiles=editFiles;
+    items.blockEdit=proposeEdit==='block';
+  }
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
   const remaining=[...candidates];

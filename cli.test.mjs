@@ -4037,3 +4037,28 @@ test('short help leads with setup and keeps the full reference accessible', () =
   assert.match(help('fcc','--help'), /--dry-run/);
   assert.equal(help('help','fcc'), help('fcc','-h'));
 });
+
+test('OpenCode block edits require a completed read of the exact staged target',async t=>{
+  const file='retry.js', before='function delay() {\n  return 0;\n}', after='function delay() {\n  return 1;\n}';
+  const {workspace,child}=await serveInTempWorkspace(t,'minions-cli-edit-',async dir=>{
+    const mock=path.join(dir,'opencode.mjs');
+    await writeFile(mock,openCodeHelp+`import path from 'node:path';
+      const emit=(type,part)=>console.log(JSON.stringify({type,part}));
+      const wrong=process.argv.at(-1).startsWith('Wrong');
+      emit('step_start',{});
+      emit('tool_use',{tool:'read',state:{status:'completed',input:{path:path.resolve('inputs',wrong?'2.txt':'1.txt')}}});
+      emit('text',{text:${JSON.stringify(JSON.stringify({file,line:1,before,after}))}});
+      emit('step_finish',{reason:'stop',cost:0,tokens:{input:12,output:15}});`);
+    return {SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:mock};
+  });
+  await writeFile(path.join(workspace,file),before);
+  await writeFile(path.join(workspace,'other.js'),before);
+  for(const [id,task] of [[1,'Implement delay'],[2,'Wrong file']]){
+    const reply=await rpc(child,{jsonrpc:'2.0',id,method:'tools/call',params:{name:'delegate',
+      arguments:{task,files:[file,'other.js'],onlyRoute:'oc-deepseek',proposeEdit:'block',editFile:file,nativeFallback:false}}});
+    const value=JSON.parse(reply.result.content[0].text);
+    if(id===1) assert.deepEqual(value.proposedEdit,{file,line:1,endLine:3,before,after});
+    else assert.equal(value.status,'unavailable');
+  }
+  assert.equal(await readFile(path.join(workspace,file),'utf8'),before);
+});
