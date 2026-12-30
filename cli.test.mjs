@@ -1362,7 +1362,7 @@ test('subcommand help flags print help before any command runs',async()=>{
       NODE_OPTIONS:'--import='+pathToFileURL(guard).href};
     for(const args of [['connect','openrouter','--help','--workspace',workspace],['install','--workspace',workspace,'-h']]) {
       const output=execFileSync(process.execPath,[bin,...args],{env:childEnv,cwd:root,encoding:'utf8',stdio:'pipe',timeout:10000});
-      assert.match(output,/^free-sidekick: zero-cost subagents/);
+      assert.match(output,/^Minions command reference/);
       assert.match(output,/connect openrouter --workspace DIR/);
       assert.deepEqual(await readdir(workspace),[],args.join(' ')+' wrote project files');
       assert.deepEqual(await readdir(home),[],args.join(' ')+' wrote user files');
@@ -3989,11 +3989,11 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     await mkdir(path.join(project, '.sidekick'), {recursive:true});
     await writeFile(path.join(project, '.sidekick', 'fallback-policy'), 'AllowNative');
     const name = process.platform === 'win32' ? 'fcc-claude.exe' : 'fcc-claude';
-    await writeFile(path.join(project, name), '');
+    await writeFile(path.join(project, name), '', {mode:0o755});
     const nested = path.join(project, '.sidekick');
-    await writeFile(path.join(nested, name), '');
+    await writeFile(path.join(nested, name), '', {mode:0o755});
     const run = (...args) => spawnSync(process.execPath, [bin, 'fcc', '--workspace', project, ...args],
-      {env:{...env, PATH: [nested, project, root].join(path.delimiter)}, cwd:root, encoding:'utf8'});
+      {env:{...env, UV_TOOL_BIN_DIR:nested, PATH: [nested, project, root].join(path.delimiter)}, cwd:root, encoding:'utf8'});
     assert.match(run().stderr, /Install fcc-claude/);
     assert.match(run('--fallback', 'AllowNative').stderr, /Usage:/);
     const preview = JSON.parse(run('--dry-run').stdout);
@@ -4007,7 +4007,10 @@ test('fcc isolates the project, disables native handoff and forwards the launche
       ";console.log((await applyFallbackPolicy({status:'native_fallback'})).status)";
     assert.equal(execFileSync(server.command, ['--input-type=module','-e',check],
       {env:{...env,...server.env,SIDEKICK_ROOT:project},cwd:project,encoding:'utf8'}).trim(), 'unavailable');
-    await writeFile(path.join(root, name), '');
+    await writeFile(path.join(root, name), '', {mode:0o755});
+    const stale = spawnSync(process.execPath, [bin,'fcc','--workspace',project,'--dry-run'],
+      {env:{...env,PATH:nested,UV_TOOL_BIN_DIR:root},cwd:root,encoding:'utf8'});
+    assert.equal(JSON.parse(stale.stdout).launcher, path.join(root,name));
     const mock = path.join(root,'mock.mjs');
     await writeFile(mock, `import cp from 'node:child_process';
       import {syncBuiltinESMExports} from 'node:module';
@@ -4022,4 +4025,15 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     assert.deepEqual(JSON.parse(launched.stdout), {file:path.join(root,name),args:preview.args,options:{cwd:project,stdio:'inherit'}});
     assert.deepEqual((await readdir(project)).sort(), ['.sidekick',name]);
   } finally { await rm(root, {recursive:true, force:true}); }
+});
+
+test('short help leads with setup and keeps the full reference accessible', () => {
+  const help = (...args) => execFileSync(process.execPath,[bin,...args],{env,encoding:'utf8'});
+  const brief = help('--help');
+  assert.ok(brief.split('\n').length <= 12);
+  assert.match(brief, /connect --workspace/);
+  assert.equal(help('help'), brief);
+  assert.match(help('help','all'), /terraform-changes/);
+  assert.match(help('fcc','--help'), /--dry-run/);
+  assert.equal(help('help','fcc'), help('fcc','-h'));
 });

@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {realpathSync, existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
+import {accessSync, constants, realpathSync, existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -1007,7 +1007,27 @@ async function doctor(options) {
 }
 
 // ---------- Entry ----------
-const helpText = `free-sidekick: zero-cost subagents for Claude Code and Codex.
+const quickHelp = `Minions for Claude Code and Codex
+
+  free-sidekick connect --workspace DIR   Verify a worker and register this project
+  free-sidekick fcc --workspace DIR       Launch Free Claude Code with Minions
+  free-sidekick doctor --workspace DIR    Check provider and host setup
+  free-sidekick usage                     Show recent worker usage
+
+Ask your agent to verify Minions in this project. Hosted workers receive the inputs you share.
+Use free-sidekick fcc --help for launcher setup or free-sidekick help all for every command.`;
+
+const fccHelp = `free-sidekick fcc [--workspace DIR] [--dry-run]
+
+Install Free Claude Code from https://github.com/Alishahryar1/free-claude-code
+Choose a free parent model, check billing and clear fallback models in FCC.
+Run free-sidekick connect to test a worker without registering a project.
+Use --dry-run to preview the launcher and MCP arguments offline.
+
+Only Minions loads as an external MCP server. Native worker fallback is off.
+Ask "Verify Minions in this project" and review the requested workspace before approval.`;
+
+const helpText = `Minions command reference for Claude Code and Codex
 
 First run:
   free-sidekick fcc [--workspace DIR] [--dry-run]   Open Free Claude Code with only Minions as external MCP
@@ -1074,7 +1094,10 @@ const helpRequested = command === 'help' || isHelpFlag(command) || (!literalLoca
 const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
 const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover'
   ? (rest[0] === 'arena' ? [...discoveryFlags,'prompt-key'] : discoveryFlags) : undefined);
-if (helpRequested) console.log(helpText);
+if (helpRequested) {
+  const topic = command === 'help' ? rest[0] : command;
+  console.log(topic === 'fcc' ? fccHelp : !topic || isHelpFlag(topic) ? quickHelp : helpText);
+}
 else switch (command) {
   case 'fcc': {
     if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run'].includes(k)) ||
@@ -1089,7 +1112,10 @@ else switch (command) {
     const name = process.platform === 'win32' ? 'fcc-claude.exe' : 'fcc-claude';
     // Resolve before changing cwd so a project's launcher cannot shadow the installed one.
     const project = realpathSync(workspace);
-    const launcher = (process.env.PATH ?? '').split(path.delimiter)
+    // A running terminal may predate the FCC installer's PATH update.
+    const uvBin = process.env.UV_TOOL_BIN_DIR || process.env.XDG_BIN_HOME ||
+      (process.env.XDG_DATA_HOME ? path.join(process.env.XDG_DATA_HOME, '..', 'bin') : path.join(os.homedir(), '.local', 'bin'));
+    const launcher = [...(process.env.PATH ?? '').split(path.delimiter), uvBin]
       .filter(dir => path.isAbsolute(dir))
       .map(dir => path.join(dir, name)).find(file => {
         try {
@@ -1097,6 +1123,7 @@ else switch (command) {
             const rel = path.relative(project, candidate);
             return rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel);
           };
+          accessSync(file, constants.X_OK);
           return statSync(file).isFile() && outside(realpathSync(path.dirname(file))) && outside(realpathSync(file));
         } catch { return false; }
       });
@@ -1104,7 +1131,7 @@ else switch (command) {
       console.log(JSON.stringify({workspace, launcher: launcher ?? null, args}, null, 2));
       break;
     }
-    if (!launcher) fail('Install fcc-claude on PATH from https://github.com/Alishahryar1/free-claude-code and configure a free parent model with no fallbacks.');
+    if (!launcher) fail('Install fcc-claude from https://github.com/Alishahryar1/free-claude-code and configure a free parent model with no fallbacks.');
     console.error('Free Claude Code controls parent billing. Minions disables native fallback. Ask “Verify Minions in this project.”');
     const result = spawnSync(launcher, args, {cwd: workspace, stdio: 'inherit'});
     if (result.error) fail('Cannot start fcc-claude: ' + result.error.code);

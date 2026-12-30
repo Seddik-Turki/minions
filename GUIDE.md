@@ -1,12 +1,6 @@
 # Minions setup and examples
 
-**Give your coding agent a crew.** Claude Code or Codex assigns independent missions to free workers, keeps working, and collects short answers with evidence. A sidekick can trace a failure, check a screenshot, or follow a function across files. The main agent decides what matters and makes the change.
-
-![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
-
-**Compared with a native subagent: 72% fewer host tokens with the same build-log score, and 50% fewer on the timer bug, with a fix that preserved the helper.** One run per arm on each task. The bars count host-reported input and output tokens. Free workers used another 2,027 tokens on the log and 2,776 on the retry bug. **Compared with the parent reading the files itself, the savings were smaller or absent.** On the retry task a direct read also preserved the helper and used 71,985 host tokens, so Side-Kicks used 33% fewer. On the same build log a direct read used 48,067 host tokens and scored 3/3, while delegation used 48,182 and scored 2/3. Later Claude Opus 5.5 pairs on a 480-line log, a 5,000-line log and a three-file trace scored equally, but delegation used 135%, 34% and 1% more host tokens. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
-
-[Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md) · [Research build](https://github.com/Seddik-Turki/minions/tree/codex/batch-reply-validator#ask-your-coding-agent)
+[Quickstart](#quickstart) · [Free Claude Code](#free-claude-code) · [Terminal setup](#terminal-setup) · [Models](skills/free-sidekick/MODELS.md) · [Manual](docs/MANUAL.md) · [Benchmarks](BENCHMARK.md)
 
 ## Quickstart
 
@@ -78,9 +72,11 @@ A Mistral account can create a Studio API key even when its organization has no 
 
 With a configured Minions worker, run `node bin/free-sidekick.mjs fcc --workspace "/path/to/project"`.
 This starts the installed `fcc-claude` launcher with Minions as the only external MCP server for this session.
-Use `--dry-run` to inspect the launcher and arguments offline. A null launcher means it was not found on PATH.
+Use `--dry-run` to inspect the launcher and arguments offline. Minions checks PATH first, then the configured uv tool directory or its default. If the launcher is null, check `uv tool dir --bin` and add the directory containing `fcc-claude` to PATH.
 The session disables native worker fallback even if the project allows it. It does not change saved settings.
 The parent uses your FCC model and billing configuration. Check free eligibility and clear fallback models before starting.
+
+Ask **“Verify Minions in this project.”** Review the `verify_workspace` permission request. A successful check names the workspace, worker and delegation ID. If no worker is available, see [terminal setup](#terminal-setup).
 
 ### Persistent project setup
 

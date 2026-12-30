@@ -1,1 +1,9 @@
 /LICENSE text eol=lf
+
+# Keep unused artwork in Git without shipping it in source downloads.
+/assets/logo.svg export-ignore
+/assets/results.svg export-ignore
+/assets/mission-banner.png export-ignore
+/assets/mission-results.svg export-ignore
+/assets/social-preview.html export-ignore
+/assets/social-preview.png export-ignore
