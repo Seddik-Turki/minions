@@ -731,6 +731,7 @@
         "big-pickle",
         "cat-jam-free",
         "crouton-alpha-free",
+        "crux-alpha-free",
         "deepseek-v4-flash-free",
         "deepseek-v4.1-flash-free",
         "exo-free",
@@ -942,17 +943,14 @@
       "docs": "https://app.umans.ai/offers/code/docs",
       "models": [
         "umans-coder",
-        "umans-deepseek-v4-flash-0731",
         "umans-deepseek-v4.1-flash",
         "umans-deepseek-v4.1-flash-1017",
         "umans-ergo",
         "umans-flash",
         "umans-glm-5.3",
-        "umans-glm-5.3-flash",
         "umans-glm-5.4",
         "umans-kimi-k3",
-        "umans-kimi-k3.1-pro",
-        "umans-qwen3.6-35b-a3b"
+        "umans-kimi-k3.1-pro"
       ]
     },
     "unorouter": {
