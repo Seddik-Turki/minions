@@ -74,6 +74,30 @@ After the first verified delegation, check provider coverage on this machine and
 
 A Mistral account can create a Studio API key even when its organization has no free model requests. On a new Free mode organization, HTTP 402 with Mistral code 2314 means the organization lacks API usage. Rotating the key inherits the same billing settings. If you already have Codestral access, confirm the API quota and billing tier in your organization before using it with Minions. [Mistral API usage and limits](https://docs.mistral.ai/admin/billing-usage/usage-limits)
 
+## Free Claude Code
+
+With a configured Minions worker, run `node bin/free-sidekick.mjs fcc --workspace "/path/to/project"`.
+This starts the installed `fcc-claude` launcher with Minions as the only external MCP server for this session.
+Use `--dry-run` to inspect the launcher and arguments offline. A null launcher means it was not found on PATH.
+The session disables native worker fallback even if the project allows it. It does not change saved settings.
+The parent uses your FCC model and billing configuration. Check free eligibility and clear fallback models before starting.
+
+### Persistent project setup
+
+Use this option to keep other MCP servers available.
+
+We tested [Free Claude Code](https://github.com/Alishahryar1/free-claude-code) with NVIDIA Nemotron Ultra as both the parent and the Minions worker. The worker read a random marker from a test file and the parent returned the exact marker and delegation ID.
+
+1. In Free Claude Code, configure a tool-capable model with free access and leave the fallback list empty. Check the provider’s billing settings.
+2. From a separate Minions checkout, run these commands for an [NVIDIA Build](https://build.nvidia.com/explore/discover) worker. Enter your key at the private prompt.
+
+   ```sh
+   node bin/free-sidekick.mjs keys set nvidia
+   node bin/free-sidekick.mjs connect nvidia --model nemotron --workspace "/path/to/your/project" --host claude --fallback FreeOnly
+   ```
+
+3. Start `fcc-claude` in your project, approve the `free-sidekick` server and ask it to delegate a test file read. Check the citation against the file. `FreeOnly` applies to Minions workers. Free Claude Code controls the parent model separately.
+
 ## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
 
 > The build failed after the timer change. Send one sidekick to find the first error in the build log and another to trace the timer units. While they work, check the caller. Bring back the lines that explain the failure.

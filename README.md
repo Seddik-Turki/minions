@@ -27,16 +27,12 @@ Hosted workers receive the inputs you share. For private files, choose a local w
 
 ## Free Claude Code
 
-We tested [Free Claude Code](https://github.com/Alishahryar1/free-claude-code) with NVIDIA Nemotron Ultra as both the parent and the Minions worker. The worker read a random marker from a test file and the parent returned the exact marker and delegation ID.
+Configure a free parent model in [Free Claude Code](https://github.com/Alishahryar1/free-claude-code), clear its fallback list and check provider billing. With a Minions worker configured, run this from the Minions checkout.
 
-1. In Free Claude Code, configure a tool-capable model with free access and leave the fallback list empty. Check the provider’s billing settings.
-2. From a separate Minions checkout, run these commands for an [NVIDIA Build](https://build.nvidia.com/explore/discover) worker. Enter your key at the private prompt.
+```sh
+node bin/free-sidekick.mjs fcc --workspace "/path/to/project"
+```
 
-   ```sh
-   node bin/free-sidekick.mjs keys set nvidia
-   node bin/free-sidekick.mjs connect nvidia --model nemotron --workspace "/path/to/your/project" --host claude --fallback FreeOnly
-   ```
-
-3. Start `fcc-claude` in your project, approve the `free-sidekick` server and ask it to delegate a test file read. Check the citation against the file. `FreeOnly` applies to Minions workers. Free Claude Code controls the parent model separately.
+Ask **“Verify Minions in this project.”** This session loads only Minions as external MCP and disables native worker fallback. [Preview or keep other servers](GUIDE.md#free-claude-code)
 
 [Usage](GUIDE.md#check-your-minions-usage) · [Setup and examples](GUIDE.md) · [Daily provider catalog](docs/free-provider-catalog.json) · [MIT license](LICENSE)

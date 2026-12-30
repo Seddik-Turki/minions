@@ -3981,3 +3981,45 @@ test('guided key-provider connect reads the marker only through the chosen provi
     }
   }
 });
+
+test('fcc isolates the project, disables native handoff and forwards the launcher exit status', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'minions-fcc-'));
+  try {
+    const project = path.join(root, 'space & project');
+    await mkdir(path.join(project, '.sidekick'), {recursive:true});
+    await writeFile(path.join(project, '.sidekick', 'fallback-policy'), 'AllowNative');
+    const name = process.platform === 'win32' ? 'fcc-claude.exe' : 'fcc-claude';
+    await writeFile(path.join(project, name), '');
+    const nested = path.join(project, '.sidekick');
+    await writeFile(path.join(nested, name), '');
+    const run = (...args) => spawnSync(process.execPath, [bin, 'fcc', '--workspace', project, ...args],
+      {env:{...env, PATH: [nested, project, root].join(path.delimiter)}, cwd:root, encoding:'utf8'});
+    assert.match(run().stderr, /Install fcc-claude/);
+    assert.match(run('--fallback', 'AllowNative').stderr, /Usage:/);
+    const preview = JSON.parse(run('--dry-run').stdout);
+    assert.equal(preview.launcher, null);
+    assert.deepEqual(preview.args.slice(0,2), ['--strict-mcp-config','--mcp-config']);
+    const servers = JSON.parse(preview.args[2]).mcpServers;
+    assert.deepEqual(Object.keys(servers), ['free-sidekick']);
+    const server = servers['free-sidekick'];
+    assert.deepEqual(server.args, [bin,'serve','--workspace',project]);
+    const check = "import {applyFallbackPolicy} from " + JSON.stringify(new URL('./worker.mjs',import.meta.url).href) +
+      ";console.log((await applyFallbackPolicy({status:'native_fallback'})).status)";
+    assert.equal(execFileSync(server.command, ['--input-type=module','-e',check],
+      {env:{...env,...server.env,SIDEKICK_ROOT:project},cwd:project,encoding:'utf8'}).trim(), 'unavailable');
+    await writeFile(path.join(root, name), '');
+    const mock = path.join(root,'mock.mjs');
+    await writeFile(mock, `import cp from 'node:child_process';
+      import {syncBuiltinESMExports} from 'node:module';
+      cp.spawnSync = (file,args,options) => {
+        console.log(JSON.stringify({file,args,options}));
+        return {status:17};
+      };
+      syncBuiltinESMExports();`);
+    const launched = spawnSync(process.execPath, ['--import',pathToFileURL(mock).href,bin,'fcc','--workspace',project],
+      {env:{...env,PATH:[nested,root].join(path.delimiter)},cwd:root,encoding:'utf8'});
+    assert.equal(launched.status, 17, launched.stderr);
+    assert.deepEqual(JSON.parse(launched.stdout), {file:path.join(root,name),args:preview.args,options:{cwd:project,stdio:'inherit'}});
+    assert.deepEqual((await readdir(project)).sort(), ['.sidekick',name]);
+  } finally { await rm(root, {recursive:true, force:true}); }
+});

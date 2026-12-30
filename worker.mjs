@@ -1093,6 +1093,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   throw Error('Worker round budget reached');
 }
 async function projectFallbackPolicy() {
+  if (process.env.SIDEKICK_FREE_ONLY === '1') return 'FreeOnly';
   const files=[path.join(process.env.SIDEKICK_ROOT??process.cwd(),'.sidekick','fallback-policy'),
     path.join(os.homedir(),'.free-sidekick','fallback-policy')];
   for(const file of files) {

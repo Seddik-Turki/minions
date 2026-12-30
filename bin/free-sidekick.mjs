@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
+import {realpathSync, existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -1010,6 +1010,7 @@ async function doctor(options) {
 const helpText = `free-sidekick: zero-cost subagents for Claude Code and Codex.
 
 First run:
+  free-sidekick fcc [--workspace DIR] [--dry-run]   Open Free Claude Code with only Minions as external MCP
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
@@ -1075,6 +1076,41 @@ const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, comman
   ? (rest[0] === 'arena' ? [...discoveryFlags,'prompt-key'] : discoveryFlags) : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'fcc': {
+    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run'].includes(k)) ||
+        (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace)) ||
+        (options['dry-run'] !== undefined && options['dry-run'] !== true))
+      fail('Usage: free-sidekick fcc [--workspace DIR] [--dry-run]');
+    const workspace = workspaceFrom({workspace: options.workspace ?? process.cwd()});
+    if (!statSync(workspace).isDirectory()) fail('Expected a project directory.');
+    const server = {...projectServer(workspace), env: {SIDEKICK_FREE_ONLY: '1'}};
+    const config = {mcpServers: {'free-sidekick': server}};
+    const args = ['--strict-mcp-config', '--mcp-config', JSON.stringify(config)];
+    const name = process.platform === 'win32' ? 'fcc-claude.exe' : 'fcc-claude';
+    // Resolve before changing cwd so a project's launcher cannot shadow the installed one.
+    const project = realpathSync(workspace);
+    const launcher = (process.env.PATH ?? '').split(path.delimiter)
+      .filter(dir => path.isAbsolute(dir))
+      .map(dir => path.join(dir, name)).find(file => {
+        try {
+          const outside = candidate => {
+            const rel = path.relative(project, candidate);
+            return rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel);
+          };
+          return statSync(file).isFile() && outside(realpathSync(path.dirname(file))) && outside(realpathSync(file));
+        } catch { return false; }
+      });
+    if (options['dry-run']) {
+      console.log(JSON.stringify({workspace, launcher: launcher ?? null, args}, null, 2));
+      break;
+    }
+    if (!launcher) fail('Install fcc-claude on PATH from https://github.com/Alishahryar1/free-claude-code and configure a free parent model with no fallbacks.');
+    console.error('Free Claude Code controls parent billing. Minions disables native fallback. Ask “Verify Minions in this project.”');
+    const result = spawnSync(launcher, args, {cwd: workspace, stdio: 'inherit'});
+    if (result.error) fail('Cannot start fcc-claude: ' + result.error.code);
+    process.exitCode = result.status ?? 1;
+    break;
+  }
   case '--version': {
     if (rest.length) fail('Usage: free-sidekick --version');
     const manifest = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
