@@ -1050,7 +1050,7 @@ First run:
   free-sidekick demo --screenshot                     Write a synthetic PNG in the current project for a vision check
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
-  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok] Print client-specific stdio settings
+  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -1263,7 +1263,7 @@ else switch (command) {
     break;
   }
   case 'mcp-config': {
-    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot','--grok'].includes(arg);
+    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot','--grok','--gemini'].includes(arg);
     const clients = rest.filter(isClientFlag);
     const workspaceIndex = rest.indexOf('--workspace');
     const client = clients[0]?.slice(2);
@@ -1273,13 +1273,15 @@ else switch (command) {
       !rest[workspaceIndex + 1].startsWith('--');
     if (!valid || clients.length > 1 || typeof options.workspace !== 'string' ||
         !options.workspace.trim() || (client && options[client] !== true))
-      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok]');
+      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini]');
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
     const server = projectServer(workspace);
     const launch = [server.command, ...server.args];
     if (client === 'opencode-v1' && launch.some(value => /\{(?:env|file):/.test(value)))
       fail('OpenCode expands {env:...} and {file:...} in launch paths. Use paths without those sequences.');
+    if (client === 'gemini' && launch.some(value => /\$(?:\w+|\{)|%[^%\\\/]+%/.test(value)))
+      fail('Gemini CLI expands $VAR, ${VAR} and %VAR% in launch paths. Use paths without those sequences.');
     if (['hermes','openclaw','vscode','grok'].includes(client) && launch.some(value => value.includes('${'))) {
       const name = {hermes:'Hermes',openclaw:'OpenClaw',vscode:'VS Code',grok:'Grok'}[client];
       fail(name+' expands ${...} in launch paths. Use paths without that sequence.');

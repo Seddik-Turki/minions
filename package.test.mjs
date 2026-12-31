@@ -18,6 +18,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
+    assert.ok(plugin.network.hosts.includes('generativelanguage.googleapis.com'));
     const readme=await readFile(path.join(installed,'README.md'),'utf8');
     for(const [,link] of readme.matchAll(/\]\(([^)]+)\)/g)) {
       const target=link.split('#')[0];
@@ -155,11 +156,22 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(vscodeConfig,{servers:{'free-sidekick':{type:'stdio',...exported}}});
     assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--vscode'],
       {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /VS Code expands/.test(error.stderr));
-    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes'],['--copilot','--vscode'],['--grok','--copilot']]) {
+    const geminiConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--gemini'],
+      {env:isolated,cwd:installed,encoding:'utf8'}));
+    assert.deepEqual(geminiConfig,{mcpServers:{'free-sidekick':exported}});
+    for (const badName of ['literal-$HOME','literal-%HOME%']) {
+      const badDir=path.join(dir,badName);
+      await mkdir(badDir);
+      assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',badDir,'--gemini'],
+        {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Gemini CLI expands/.test(error.stderr));
+    }
+    assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--gemini'],
+      {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Gemini CLI expands/.test(error.stderr));
+    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes'],['--copilot','--vscode'],['--grok','--copilot'],['--gemini','--vscode'],['--gemini','--gemini']]) {
       assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,...flags],
         {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0);
     }
-    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,copilotEntry,grokEntry,openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
+    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,copilotEntry,grokEntry,geminiConfig.mcpServers['free-sidekick'],openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});
