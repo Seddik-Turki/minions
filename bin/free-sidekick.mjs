@@ -1038,6 +1038,7 @@ First run:
   free-sidekick locale-entries-in FILE POINTER KEY... Extract messages from one nested JSON module
   free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
+  free-sidekick check-edit FILE       Compare a proposal on stdin with the current lines, without writing
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick match-issue ISSUE CANDIDATE... [--local]  Review a shortlist of possible duplicates
@@ -1347,6 +1348,30 @@ else switch (command) {
       if (entry.link === true) linkedLocations++;
     }
     console.log(JSON.stringify({package: name, optionalDeclarations, recordedLocations, linkedLocations}));
+    break;
+  }
+  case 'check-edit': {
+    const [file]=rest;
+    if(rest.length!==1 || !file || file.startsWith('-') || process.stdin.isTTY)
+      fail('Usage: free-sidekick check-edit FILE < receipt.json');
+    let input;
+    try { input=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
+    catch { fail('Expected a JSON receipt or proposed edit on stdin.'); }
+    const edit=input && Object.hasOwn(input,'proposedEdit') ? input.proposedEdit : input;
+    if(edit?.file!==file || path.isAbsolute(file) || file.split(/[\\/]/).includes('..') || file.includes(':'))
+      fail('Use the exact project-relative file named in the proposal.');
+    let source;
+    try {
+      const target=realpathSync(file);
+      const relative=path.relative(realpathSync('.'),target);
+      if(path.isAbsolute(relative) || relative==='..' || relative.startsWith('..'+path.sep) || !statSync(target).isFile())
+        fail('Expected a file inside the project.');
+      source=readFileSync(target,'utf8');
+    } catch { fail('Cannot read the target file.'); }
+    const {checkProposal}=await import('./check-edit.mjs');
+    const status=checkProposal(source,edit);
+    console.log(JSON.stringify({status}));
+    process.exitCode=status==='current' ? 0 : status==='stale' ? 3 : 1;
     break;
   }
   case 'terraform-changes': {

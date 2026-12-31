@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkProposal } from './bin/check-edit.mjs';
+
+test('CRLF source', () => assert.equal(checkProposal('a\r\nb\r\n', { line: 2, before: 'b', after: 'B' }), 'current'));
+test('CR lines', () => assert.equal(checkProposal('a\rb', { line: 2, before: 'b', after: 'c' }), 'current'));
+test('stale mismatch or missing', () => {
+  assert.equal(checkProposal('a\nb', { line: 2, before: 'x', after: 'y' }), 'stale');
+  assert.equal(checkProposal('a', { line: 2, before: 'a', after: 'b' }), 'stale');
+});
+test('invalid CR in before', () => assert.equal(checkProposal('a', { line: 1, before: 'a\r', after: 'b' }), 'invalid'));
+test('invalid range length', () => assert.equal(checkProposal('a', { line: 1, before: 'a\nb', after: 'x' }), 'invalid'));
+test('empty source has zero lines', () => assert.equal(checkProposal('', { line: 1, before: '', after: 'x' }), 'stale'));
+test('no-op rejected', () => assert.equal(checkProposal('a', { line: 1, before: 'a', after: 'a' }), 'invalid'));
+test('duplicate lines use exact range', () => {
+  const source = 'a\na\n';
+  assert.equal(checkProposal(source, { line: 2, before: 'a', after: 'b' }), 'current');
+  assert.equal(checkProposal(source, { line: 3, before: 'a', after: 'b' }), 'stale');
+});
+
+test('only absent endLine defaults to line', () => {
+  for (const endLine of [undefined, null, 0, 1.5, '1', Infinity])
+    assert.equal(checkProposal('a', { line: 1, endLine, before: 'a', after: 'b' }), 'invalid');
+});
+
+test('never relocate an edit to identical text elsewhere', () => {
+  const edit = { line: 2, endLine: 3, before: '  a\nb', after: 'x' };
+  assert.equal(checkProposal('x\r\n  a\r\nb\r\n', edit), 'current');
+  assert.equal(checkProposal('  a\nb\n  a\nb\n', edit), 'stale');
+  assert.equal(checkProposal('x\na\nb\n', edit), 'stale');
+});
+
+test('line and block checks enforce worker proposal limits', () => {
+  const line = { line: 1, before: 'a', after: 'a\nb' };
+  const block = { ...line, endLine: 1 };
+  assert.equal(checkProposal('a', line), 'invalid');
+  assert.equal(checkProposal('a', block), 'current');
+  assert.equal(checkProposal('\n', { ...block, before: '' }), 'invalid');
+  assert.equal(checkProposal('\n', { ...line, before: '', after: 'x' }), 'current');
+  for (const [edit, limit] of [[line, 4096], [block, 16384]]) {
+    const max = 'x'.repeat(limit);
+    assert.equal(checkProposal('a', { ...edit, after: max }), 'current');
+    assert.equal(checkProposal('a', { ...edit, after: max + 'x' }), 'invalid');
+    assert.equal(checkProposal(max + 'x', { ...edit, before: max + 'x', after: 'y' }), 'invalid');
+  }
+});

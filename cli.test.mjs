@@ -4062,3 +4062,24 @@ test('OpenCode block edits require a completed read of the exact staged target',
   }
   assert.equal(await readFile(path.join(workspace,file),'utf8'),before);
 });
+
+test('check-edit verifies the named project file without writing it', async t => {
+  const {dir}=await ownedTempDir(t,'minions-check-edit-');
+  const file='retry.js', target=path.join(dir,file);
+  const edit={file,line:1,endLine:2,before:'a\nb',after:'c'};
+  const run=(value,name=file)=>spawnSync(process.execPath,[bin,'check-edit',name],
+    {cwd:dir,env,encoding:'utf8',input:JSON.stringify(value)});
+  await writeFile(target,'a\r\nb\r\n');
+  const ok=run({proposedEdit:edit});
+  assert.equal(ok.status,0,ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout),{status:'current'});
+  assert.equal(await readFile(target,'utf8'),'a\r\nb\r\n');
+  await writeFile(target,'x\na\nb\n');
+  const stale=run(edit);
+  assert.equal(stale.status,3);
+  assert.deepEqual(JSON.parse(stale.stdout),{status:'stale'});
+  assert.equal(run({...edit,file:'other.js'}).status,1);
+  assert.equal(run({...edit,line:0}).status,1);
+  assert.equal(run({...edit,file:target},target).status,1);
+  assert.equal(run({...edit,file:'../retry.js'},'../retry.js').status,1);
+});

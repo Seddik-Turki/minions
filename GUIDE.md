@@ -89,7 +89,9 @@ For an existing implementation, the lead can call `delegate` with these argument
 
 Give the second worker the same contract and the existing test file as its edit target. Collect the IDs with `wait_many`. If a file does not exist yet, request its contents as text. The lead creates it after review.
 
-A block proposal includes `file`, inclusive `line` and `endLine`, `before` and `after`. Minions checks the original lines against the snapshot. Blocks use LF separators and allow up to 16,384 characters per side. Check the working copy again before applying. Use `follow_up` with `proposeEdit: "block"` to request revisions. Workers cannot write to your project or run its tests directly.
+A block proposal includes `file`, inclusive `line` and `endLine`, `before` and `after`. Minions checks the original lines against the snapshot. Blocks use LF separators and allow up to 16,384 characters per side. Use `follow_up` with `proposeEdit: "block"` to request revisions. Workers cannot write to your project or run its tests directly.
+
+Before applying a line or block, run `free-sidekick check-edit retry.js < receipt.json` from the project root with the exact file name in the proposal. Supply the JSON receipt or its `proposedEdit` object. A match (exit 0) covers only the specified lines. If they changed (exit 3), request a fresh proposal. Invalid input or an unreadable file exits 1. This command never applies edits.
 
 **One live trial.** OpenCode DeepSeek V4.1 Flash Free read a synthetic three-line retry function and returned a replacement. The reviewed function passed 13 Node assertions, including the first attempt, clamping, zero base and invalid arguments. The worker reported 21,201 input tokens, 214 output tokens and zero cost for that successful assignment. This trial covered the implementation. The lead supplied and ran the assertions.
 
