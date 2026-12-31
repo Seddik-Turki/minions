@@ -577,7 +577,6 @@
         "recursive/flint-v1.1",
         "recursive/flint-v1.1:free",
         "reflection/beam-contributor",
-        "scaledown/toolcall",
         "scaledown/toolcall:free",
         "stealth/glyph-cluster",
         "upstage/solar-mini-4-5-free"
@@ -969,7 +968,6 @@
         "nvidia/nemotron-3.5-lightning-free",
         "recursive/flint-v1.1",
         "reflection/beam-contributor",
-        "scaledown/toolcall",
         "stealth/glyph-cluster"
       ]
     },
