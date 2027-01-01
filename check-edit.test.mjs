@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkProposal, previewProposal } from './bin/check-edit.mjs';
+import {mkdtempSync, writeFileSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import { checkProposal, previewProposal, editPatch } from './bin/check-edit.mjs';
 
 test('CRLF source', () => assert.equal(checkProposal('a\r\nb\r\n', { line: 2, before: 'b', after: 'B' }), 'current'));
 test('CR lines', () => assert.equal(checkProposal('a\rb', { line: 2, before: 'b', after: 'c' }), 'current'));
@@ -69,4 +73,37 @@ test('preview uses first file separator on an unterminated final line', () => {
   const edit = {line:4, endLine:4, before:'OLD', after:'$&\n$1'};
   assert.equal(checkProposal(source, edit), 'current');
   assert.equal(previewProposal(source, edit), 'a\r\nb\nc\r$&\r\n$1');
+});
+
+const apply = (file, source, updated, edit) => {
+  const dir = mkdtempSync(join(tmpdir(), 'edit-patch-'));
+  try {
+    writeFileSync(join(dir, file), source);
+    const patch = editPatch(file, source, updated, edit);
+    execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', '-'], {cwd: dir, input: patch});
+    assert.equal(readFileSync(join(dir, file), 'utf8'), updated);
+    return patch;
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+};
+test('applies real git patch and preserves no final newline', () => {
+  const source = 'a\nb\nc', updated = 'a\nB\nc';
+  const patch = apply('x.txt', source, updated, {line: 2});
+  assert.match(patch, /\\ No newline at end of file/);
+});
+
+test('patch handles block growth, empty file and changed unterminated lines', () => {
+  apply('x.txt','a\r\nb\r\nc\r\n','a\r\nB\r\nc\r\n',{line:2});
+  apply('a.txt','old','new',{line:1});
+  apply('a.txt','old','',{line:1});
+  apply('a.txt','a\nb\nc\n','new\nlast\nc\n',{line:1,endLine:2});
+  apply('a.txt','a\nb\nc','a\nend\n',{line:2,endLine:3});
+  apply('a.txt','a\nb\nc','a\nb\n',{line:3});
+  apply('a.txt','a\nb\nc','a\nb\nc\nd\ne',{line:3});
+});
+
+test('patch limits context and excludes unrelated source', () => {
+  const source='private\n1\n2\n3\n4\n5\n6\n7\nprivate\n';
+  const patch=apply('x.txt',source,source.replace('4','four'),{line:5});
+  assert.doesNotMatch(patch,/private/);
+  assert.match(patch,/@@ -2,7 \+2,7 @@/);
 });

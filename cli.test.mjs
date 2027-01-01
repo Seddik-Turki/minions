@@ -4089,3 +4089,34 @@ test('check-edit verifies the named project file without writing it', async t =>
   await writeFile(target,Buffer.from([0xff]));
   assert.equal(run(edit,file,'--preview').status,1);
 });
+
+test('check-edit --patch exports an applicable change only for a current receipt', async t => {
+  const {dir}=await ownedTempDir(t,'minions-patch-');
+  const file='retry helper.js';
+  const target=path.join(dir,file);
+  const edit={file,line:2,endLine:3,before:'a\nb',after:'x\ny\nz'};
+  const run=value=>spawnSync(process.execPath,[bin,'check-edit',value.file,'--patch'],
+    {cwd:dir,env,encoding:'utf8',input:JSON.stringify({proposedEdit:value})});
+  const original='head\r\na\r\nb\r\nlast';
+  await writeFile(target,original);
+  const malformed=run({...edit,after:'\ud800'});
+  assert.equal(malformed.status,1);
+  assert.equal(malformed.stdout,'');
+  const patch=run(edit);
+  assert.equal(patch.status,0,patch.stderr);
+  assert.equal(await readFile(target,'utf8'),original);
+  for(const args of [['--check'],[]]) {
+    const git=spawnSync('git',['-c','core.autocrlf=false','apply',...args,'-'],
+      {cwd:dir,env,input:patch.stdout,encoding:'utf8'});
+    assert.equal(git.status,0,git.stderr);
+  }
+  assert.equal(await readFile(target,'utf8'),'head\r\nx\r\ny\r\nz\r\nlast');
+  const stale=run(edit);
+  assert.equal(stale.status,3);
+  assert.equal(stale.stdout,'');
+  for(const invalid of [{...edit,line:0},{...edit,file:'../evil'},{...edit,file:'.git/config'}]){
+    const result=run(invalid);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
+});

@@ -95,6 +95,18 @@ Before applying a line or block, run `free-sidekick check-edit retry.js < receip
 
 Use `free-sidekick check-edit retry.js --preview < receipt.json` to review the result locally. Only a current proposal returns a `preview` field containing the **entire** updated UTF-8 file. Keep that output private. An empty replacement leaves a blank line.
 
+### Apply a reviewed proposal with Git
+
+From the project root, export a patch for a current proposal. Use a new output file and inspect it before applying. These commands use Bash or cmd.exe redirection.
+
+```sh
+free-sidekick check-edit retry.js --patch < receipt.json > review.patch
+git -c core.autocrlf=false apply --check review.patch
+git -c core.autocrlf=false apply review.patch
+```
+
+Stop on any error. Export again if the file changes because Git can relocate a hunk. The patch includes up to three surrounding lines on either side. Keep it local. Only the last command changes the target. Check the diff and run the project tests.
+
 **One live trial.** OpenCode DeepSeek V4.1 Flash Free read a synthetic three-line retry function and returned a replacement. The reviewed function passed 13 Node assertions, including the first attempt, clamping, zero base and invalid arguments. The worker reported 21,201 input tokens, 214 output tokens and zero cost for that successful assignment. This trial covered the implementation. The lead supplied and ran the assertions.
 
 ## Free Claude Code
