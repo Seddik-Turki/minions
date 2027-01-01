@@ -68,6 +68,12 @@ After the first verified delegation, check provider coverage on this machine and
 
 A Mistral account can create a Studio API key even when its organization has no free model requests. On a new Free mode organization, HTTP 402 with Mistral code 2314 means the organization lacks API usage. Rotating the key inherits the same billing settings. If you already have Codestral access, confirm the API quota and billing tier in your organization before using it with Minions. [Mistral API usage and limits](https://docs.mistral.ai/admin/billing-usage/usage-limits)
 
+## Automatic worker fallback
+
+Leave routing open or set `prefer` to try a specific worker first. After a timeout or rate limit Minions tries a different eligible free provider before another model from the affected provider. If all have failed, it favors fewer failures, then the least recent failure. The original time budget, privacy filters and capability requirements still apply.
+
+Use `onlyRoute` to pin a worker. Use `nativeFallback: false` to return `unavailable` when free routes run out. Inspect `attempts` with `compact: false` to see the failure and the serving provider. This protects worker delegations. The FCC parent has its own limits.
+
 ## Delegate an implementation
 
 Give each worker a target, a contract and a way to check success. For the [retry example](README.md#try-a-real-assignment), give your lead agent this brief.

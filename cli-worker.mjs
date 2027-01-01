@@ -132,6 +132,7 @@ function openCodeFailure(event) {
   const diagnostic = [event.name, event.type, event.code, event.data?.code, message].filter(Boolean).join(' ');
   let reason = 'upstream_error';
   if (status === 429) reason = 'rate_limited';
+  else if (status === 408 || status === 504) reason = 'timeout';
   else if (status === 413) reason = 'context_too_large';
   else if (!(status >= 500)) {
     if (/rate[ _-]?limit|too many requests|quota[ _-](?:exceeded|exhausted)|resource[ _-]exhausted/i.test(diagnostic))

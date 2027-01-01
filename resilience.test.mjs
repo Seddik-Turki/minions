@@ -157,6 +157,77 @@ test('an unreadable history file does not fail a delegation', async t => {
   assert.ok((await worker.modelRoster()).startsWith('Free models now:'));
 });
 
+const {providerRotation}=await freshWorker('provider-rotation');
+
+const routes = [{ platform: 'a' }, { platform: 'b' }, { platform: 'c' }];
+const rank = (a, b) => routes.indexOf(a) - routes.indexOf(b);
+const order = (r) => [...routes].sort(r.compare).map((x) => x.platform);
+test('timeout counts as a failure', () => { const r = providerRotation(rank); r.failed('b', 'timeout'); assert.deepEqual(order(r), ['a', 'c', 'b']); });
+test('rate_limited counts as a failure', () => { const r = providerRotation(rank); r.failed('b', 'rate_limited'); assert.deepEqual(order(r), ['a', 'c', 'b']); });
+test('mixed failures sort by count then least recent failure', () => {
+  const r = providerRotation(rank);
+  r.failed('c', 'timeout');
+  r.failed('b', 'timeout');
+  r.failed('b', 'rate_limited');
+  r.failed('a', 'timeout');
+  assert.deepEqual(order(r), ['c', 'a', 'b']);
+});
+test('original ranking is preserved without failures', () => assert.deepEqual(order(providerRotation(rank)), ['a', 'b', 'c']));
+test('ignored reasons do not affect ranking', () => {
+  const r = providerRotation(rank);
+  for (const reason of ['network', 'quota', 'other']) r.failed('b', reason);
+  assert.deepEqual(order(r), ['a', 'b', 'c']);
+});
+
+test('a timeout demotes every sibling only for the affected delegation', () => {
+  const a1={platform:'a',priority:1}, a2={platform:'a',priority:2}, b={platform:'b',priority:3};
+  const rank=(x,y)=>x.priority-y.priority;
+  const first=providerRotation(rank), second=providerRotation(rank);
+  first.failed('a','timeout');
+  assert.deepEqual([a2,b,a1].sort(first.compare),[b,a1,a2]);
+  assert.deepEqual([a2,b,a1].sort(second.compare),[a1,a2,b]);
+});
+
+for (const [fault,reason] of [['deadline','timeout'],[408,'timeout'],[504,'timeout'],[429,'rate_limited']]) {
+  test(fault+' rotates to a different free provider and preserves the original input', async t => {
+    const worker=await freshWorker('rotate-'+fault);
+    // Give the sibling the highest normal rank. A different provider must still go first.
+    for(const r of worker.routes) r.fits=r.platform==='nvidia' ? ['terminal'] : [];
+    worker.routes.sort((a,b)=>Number(b.platform==='nvidia')-Number(a.platform==='nvidia'));
+    const hosts=[];
+    withFetch(t,async (url,opts)=>{
+      const host=new URL(url).hostname;
+      hosts.push(host);
+      if (hosts.length===1) {
+        if(fault==='deadline') throw new DOMException('deadline','TimeoutError');
+        return Response.json({}, {status:fault,headers:{'Retry-After':'120'}});
+      }
+      return goodReply(JSON.parse(opts.body));
+    });
+    const result=await worker.delegate({task:'First error?',files:['build.log'],prefer:'nemotron',nativeFallback:false});
+    assert.equal(result.status,'completed');
+    assert.equal(result.switched,true);
+    assert.equal(result.attempts[0].reason,reason);
+    assert.equal(result.attempts[0].platform,'nvidia');
+    assert.equal(result.served.provider,'groq');
+    assert.notEqual(hosts[0],hosts[1]);
+    assert.match(result.answer,/E42/);
+  });
+}
+
+test('timeout on a pinned provider never transmits to a fallback', async t => {
+  const worker=await freshWorker('rotate-pinned');
+  let calls=0;
+  withFetch(t,async ()=>{
+    calls++;
+    throw new DOMException('deadline','TimeoutError');
+  });
+  const result=await worker.delegate({task:'First error?',files:['build.log'],onlyRoute:'groq',nativeFallback:false});
+  assert.equal(calls,1);
+  assert.equal(result.status,'unavailable');
+  assert.equal(result.attemptReason,'timeout');
+});
+
 test('a Retry-After longer than six hours is honored while another route serves', async t => {
   let clock = Date.now();
   t.mock.method(Date, 'now', () => clock);
@@ -446,6 +517,8 @@ test('OpenCode classifies provider error events by status and diagnostic fields'
     [{data:{statusCode:429, message:'temporarily unavailable'}}, 'rate_limited'],
     [{data:{message:'Failed to generate response'}, rateLimitRemaining:10}, 'upstream_error'],
     [{data:{statusCode:503, message:'Service Unavailable'}}, 'upstream_error'],
+    [{data:{statusCode:408, message:'Request timeout'}}, 'timeout'],
+    [{data:{statusCode:504, message:'Gateway timeout'}}, 'timeout'],
     [{data:{statusCode:404, message:'Model example not found'}}, 'model_unavailable'],
     [{data:{message:'context limit exceeded: 200000 tokens'}}, 'context_too_large'],
     [{message:'Quota exhausted'}, 'rate_limited']

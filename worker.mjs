@@ -990,7 +990,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           : typeof code==='string' && /^[a-z_]{3,40}$/.test(code);
         if(recognized) receipt.providerCode=code;
       }
-      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
+      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',408:'timeout',413:'context_too_large',429:'rate_limited',504:'timeout'})[r.status] || 'upstream_error';
       if(receipt.providerCode==='context_length_exceeded') error.reason='context_too_large';
       if(receipt.providerCode==='consent_required') {
         // The account owner must approve this model's upstream providers once; retrying sooner cannot help.
@@ -1309,12 +1309,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
   const remaining=[...candidates];
-  const limitedProviders=new Set();
-  function compareRemaining(a,b) {
-    // A 429 may apply to one model or a shared account. Try another
-    // eligible vendor first, keeping sibling models available for fallback.
-    return Number(limitedProviders.has(a.platform))-Number(limitedProviders.has(b.platform)) || rank(a,b);
-  }
+  // Reorder only this delegation's eligible routes. Never expand a pin or privacy boundary.
+  const rotation=providerRotation(rank);
   // The whole failover chain must finish inside the host's tool timeout (Codex: 360 s),
   // otherwise the parent sees a transport error instead of a usable status.
   const budgetEnd=Date.now()+envMs('SIDEKICK_DELEGATE_BUDGET_MS',240000);
@@ -1365,7 +1361,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // A cancel during that read (or the previous attempt's history write) ends the delegation here: it must not
     // add skip receipts to a cancelled job or finish as an ordinary unavailable result.
     signal?.throwIfAborted();
-    const r=remaining.sort(compareRemaining).shift();
+    const r=remaining.sort(rotation.compare).shift();
     if(Date.now()>budgetEnd-5000) {
       for(const route of [r,...remaining.splice(0)]) {
         const skipped={platform:route.platform,route:route.profile,model:route.model,error:'time_budget'};
@@ -1431,8 +1427,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       }
       receipt.error=e.message;
       receipt.reason=e.reason || (e.name==='TimeoutError'?'timeout':'worker_error');
+      rotation.failed(r.platform,receipt.reason);
       if(receipt.reason==='rate_limited') {
-        limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {
           const now=Date.now();
           const retry=retryDeadline(e.retryAfter,now);
@@ -1517,3 +1513,21 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
 
 
 
+
+export function providerRotation(rank) {
+  const stats = new Map();
+  let seq = 0;
+  function failed(platform, reason) {
+    if (reason !== 'timeout' && reason !== 'rate_limited') return;
+    const s = stats.get(platform) || { count: 0, last: 0 };
+    stats.set(platform, { count: s.count + 1, last: ++seq });
+  }
+  function compare(a, b) {
+    const sa = stats.get(a.platform) || { count: 0, last: 0 };
+    const sb = stats.get(b.platform) || { count: 0, last: 0 };
+    if (sa.count !== sb.count) return sa.count - sb.count;
+    if (sa.last !== sb.last) return sa.last - sb.last;
+    return rank(a, b);
+  }
+  return { failed, compare };
+}
