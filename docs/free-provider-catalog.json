@@ -874,6 +874,12 @@
         "nemotron-3.5-lightning-30b-a3b"
       ]
     },
+    "sandbase": {
+      "docs": "https://www.sandbase.ai/docs/model-api-reference/llm-models",
+      "models": [
+        "deepseek/deepseek-v4.1-flash-1214:free"
+      ]
+    },
     "scnet-token-plan": {
       "docs": "https://www.scnet.cn/ac/openapi/doc/2.0/moduleapi/plans/token-plan.html",
       "models": [
