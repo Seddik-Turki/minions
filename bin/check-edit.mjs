@@ -20,3 +20,14 @@ export function checkProposal(source, edit) {
   if (endLine > lines.length) return 'stale';
   return lines.slice(line - 1, endLine).join('\n') === before ? 'current' : 'stale';
 }
+
+// Caller must first verify this exact source with checkProposal.
+export function previewProposal(source, edit) {
+  const raw = source.split(/(\r\n|\r|\n)/);
+  // Captured separators occupy odd indices. Keep the last targeted separator.
+  const start = 2 * (edit.line - 1);
+  const end = 2 * ((edit.endLine ?? edit.line) - 1);
+  const style = raw[start + 1] || raw[1] || '\n';
+  const bom = start === 0 && source.startsWith('\uFEFF') && !edit.after.startsWith('\uFEFF') ? '\uFEFF' : '';
+  return raw.slice(0, start).join('') + bom + edit.after.replace(/\n/g, style) + raw.slice(end + 1).join('');
+}

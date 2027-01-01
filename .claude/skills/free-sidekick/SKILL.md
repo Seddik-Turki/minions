@@ -7,7 +7,7 @@ description: Delegate implementation, tests, design and code review to free work
 
 Give workers independent deliverables and acceptance criteria. For a feature, assign implementation and regression tests in parallel, then ask a reviewer to check edge cases. Use only authorized files.
 
-For structured changes use `delegate` with `proposeEdit: "block"`, `files` and an `editFile` from that list. Ask for one contiguous replacement per worker. Verify the returned inclusive line range and before text against the current file, review the code, apply accepted edits and run the tests yourself. Workers have no direct workspace write access. For text-only routes request code in the answer.
+For structured changes use `delegate` with `proposeEdit: "block"`, `files` and an `editFile` from that list. Ask for one contiguous replacement per worker. From the project root, pipe the JSON receipt into `free-sidekick check-edit FILE`. Request a fresh proposal if stale. Add `--preview` for local review only (returns the whole file). Verify the current lines, apply accepted edits and run tests yourself. Workers have no direct workspace write access. For text-only routes request code in the answer.
 
 **Try it in your project** with Node.js 22+, Git and access to a free worker. After installing the skill, ask your agent:
 

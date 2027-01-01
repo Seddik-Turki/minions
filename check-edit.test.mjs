@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkProposal } from './bin/check-edit.mjs';
+import { checkProposal, previewProposal } from './bin/check-edit.mjs';
 
 test('CRLF source', () => assert.equal(checkProposal('a\r\nb\r\n', { line: 2, before: 'b', after: 'B' }), 'current'));
 test('CR lines', () => assert.equal(checkProposal('a\rb', { line: 2, before: 'b', after: 'c' }), 'current'));
@@ -43,4 +43,30 @@ test('line and block checks enforce worker proposal limits', () => {
     assert.equal(checkProposal('a', { ...edit, after: max + 'x' }), 'invalid');
     assert.equal(checkProposal(max + 'x', { ...edit, before: max + 'x', after: 'y' }), 'invalid');
   }
+});
+
+test('mixed newline styles', () => {
+  assert.equal(previewProposal('a\r\nb\nc\rd', { line: 2, endLine: 3, after: 'X\nY' }), 'a\r\nX\nY\rd');
+});
+test('final line', () => {
+  assert.equal(previewProposal('a\nb\nc', { line: 3, after: 'Z' }), 'a\nb\nZ');
+});
+test('empty replacement', () => {
+  assert.equal(previewProposal('a\nb\nc\n', { line: 2, after: '' }), 'a\n\nc\n');
+});
+test('literal dollars', () => {
+  assert.equal(previewProposal('a\nb\nc', { line: 2, after: "$$$&$1$`$'" }), "a\n$$$&$1$`$'\nc");
+});
+
+test('preview preserves BOM, line endings and untouched final text', () => {
+  assert.equal(previewProposal('\uFEFFold\r\nlast', {line:1, after:'x\ny'}), '\uFEFFx\r\ny\r\nlast');
+  assert.equal(previewProposal('a\rb', {line:2, after:'x\ny'}), 'a\rx\ry');
+  assert.equal(previewProposal('a', {line:1, after:'x\ny'}), 'x\ny');
+});
+
+test('preview uses first file separator on an unterminated final line', () => {
+  const source = 'a\r\nb\nc\rOLD';
+  const edit = {line:4, endLine:4, before:'OLD', after:'$&\n$1'};
+  assert.equal(checkProposal(source, edit), 'current');
+  assert.equal(previewProposal(source, edit), 'a\r\nb\nc\r$&\r\n$1');
 });

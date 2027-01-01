@@ -4067,12 +4067,14 @@ test('check-edit verifies the named project file without writing it', async t =>
   const {dir}=await ownedTempDir(t,'minions-check-edit-');
   const file='retry.js', target=path.join(dir,file);
   const edit={file,line:1,endLine:2,before:'a\nb',after:'c'};
-  const run=(value,name=file)=>spawnSync(process.execPath,[bin,'check-edit',name],
+  const run=(value,name=file,...flags)=>spawnSync(process.execPath,[bin,'check-edit',name,...flags],
     {cwd:dir,env,encoding:'utf8',input:JSON.stringify(value)});
   await writeFile(target,'a\r\nb\r\n');
   const ok=run({proposedEdit:edit});
   assert.equal(ok.status,0,ok.stderr);
   assert.deepEqual(JSON.parse(ok.stdout),{status:'current'});
+  assert.deepEqual(JSON.parse(run(edit,file,'--preview').stdout),{status:'current',preview:'c\r\n'});
+  assert.equal(run(edit,file,'--apply').status,1);
   assert.equal(await readFile(target,'utf8'),'a\r\nb\r\n');
   await writeFile(target,'x\na\nb\n');
   const stale=run(edit);
@@ -4082,4 +4084,8 @@ test('check-edit verifies the named project file without writing it', async t =>
   assert.equal(run({...edit,line:0}).status,1);
   assert.equal(run({...edit,file:target},target).status,1);
   assert.equal(run({...edit,file:'../retry.js'},'../retry.js').status,1);
+  assert.deepEqual(JSON.parse(run(edit,file,'--preview').stdout),{status:'stale'});
+  assert.deepEqual(JSON.parse(run({...edit,line:0},file,'--preview').stdout),{status:'invalid'});
+  await writeFile(target,Buffer.from([0xff]));
+  assert.equal(run(edit,file,'--preview').status,1);
 });

@@ -1038,7 +1038,7 @@ First run:
   free-sidekick locale-entries-in FILE POINTER KEY... Extract messages from one nested JSON module
   free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
-  free-sidekick check-edit FILE       Compare a proposal on stdin with the current lines, without writing
+  free-sidekick check-edit FILE [--preview]  Compare a proposal on stdin with the current lines, without writing
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick match-issue ISSUE CANDIDATE... [--local]  Review a shortlist of possible duplicates
@@ -1353,9 +1353,9 @@ else switch (command) {
     break;
   }
   case 'check-edit': {
-    const [file]=rest;
-    if(rest.length!==1 || !file || file.startsWith('-') || process.stdin.isTTY)
-      fail('Usage: free-sidekick check-edit FILE < receipt.json');
+    const [file,flag]=rest;
+    if(rest.length>2 || (flag!==undefined && flag!=='--preview') || !file || file.startsWith('-') || process.stdin.isTTY)
+      fail('Usage: free-sidekick check-edit FILE [--preview] < receipt.json');
     let input;
     try { input=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
     catch { fail('Expected a JSON receipt or proposed edit on stdin.'); }
@@ -1368,11 +1368,13 @@ else switch (command) {
       const relative=path.relative(realpathSync('.'),target);
       if(path.isAbsolute(relative) || relative==='..' || relative.startsWith('..'+path.sep) || !statSync(target).isFile())
         fail('Expected a file inside the project.');
-      source=readFileSync(target,'utf8');
-    } catch { fail('Cannot read the target file.'); }
-    const {checkProposal}=await import('./check-edit.mjs');
+      source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(readFileSync(target));
+    } catch { fail('Cannot read the target as UTF-8 text.'); }
+    const {checkProposal,previewProposal}=await import('./check-edit.mjs');
     const status=checkProposal(source,edit);
-    console.log(JSON.stringify({status}));
+    const result={status};
+    if(flag==='--preview' && status==='current') result.preview=previewProposal(source,edit);
+    console.log(JSON.stringify(result));
     process.exitCode=status==='current' ? 0 : status==='stale' ? 3 : 1;
     break;
   }

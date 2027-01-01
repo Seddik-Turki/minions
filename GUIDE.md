@@ -93,6 +93,8 @@ A block proposal includes `file`, inclusive `line` and `endLine`, `before` and `
 
 Before applying a line or block, run `free-sidekick check-edit retry.js < receipt.json` from the project root with the exact file name in the proposal. Supply the JSON receipt or its `proposedEdit` object. A match (exit 0) covers only the specified lines. If they changed (exit 3), request a fresh proposal. Invalid input or an unreadable file exits 1. This command never applies edits.
 
+Use `free-sidekick check-edit retry.js --preview < receipt.json` to review the result locally. Only a current proposal returns a `preview` field containing the **entire** updated UTF-8 file. Keep that output private. An empty replacement leaves a blank line.
+
 **One live trial.** OpenCode DeepSeek V4.1 Flash Free read a synthetic three-line retry function and returned a replacement. The reviewed function passed 13 Node assertions, including the first attempt, clamping, zero base and invalid arguments. The worker reported 21,201 input tokens, 214 output tokens and zero cost for that successful assignment. This trial covered the implementation. The lead supplied and ran the assertions.
 
 ## Free Claude Code
