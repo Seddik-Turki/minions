@@ -33,6 +33,6 @@ Configure a free parent model in [Free Claude Code](https://github.com/Alishahry
 node bin/free-sidekick.mjs fcc --workspace "/path/to/project"
 ```
 
-Ask **“Verify Minions in this project.”** This session loads only Minions as external MCP and disables native worker fallback. [Preview or keep other servers](GUIDE.md#free-claude-code)
+Ask **“Verify Minions in this project.”** This session loads only Minions as external MCP and disables native worker fallback. [Launch options and parent recovery](GUIDE.md#free-claude-code)
 
 [Usage](GUIDE.md#check-your-minions-usage) · [Setup and examples](GUIDE.md) · [Daily provider catalog](docs/free-provider-catalog.json) · [MIT license](LICENSE)

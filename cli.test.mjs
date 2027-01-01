@@ -3998,6 +3998,10 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     assert.match(run('--fallback', 'AllowNative').stderr, /Usage:/);
     const preview = JSON.parse(run('--dry-run').stdout);
     assert.equal(preview.launcher, null);
+    assert.equal(preview.parentModels,undefined);
+    assert.deepEqual(JSON.parse(run('--free-parent','--dry-run').stdout).parentModels,
+      ['zai_api/glm-4.7-flash','zai_api/glm-4.5-flash']);
+    assert.notEqual(run('--free-parent','paid','--dry-run').status,0);
     assert.deepEqual(preview.args.slice(0,2), ['--strict-mcp-config','--mcp-config']);
     const servers = JSON.parse(preview.args[2]).mcpServers;
     assert.deepEqual(Object.keys(servers), ['free-sidekick']);

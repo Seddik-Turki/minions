@@ -9,7 +9,8 @@ import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,assessOpenRouterBudget,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
-const jobs=createJobs();
+const resultsDir=process.env.SIDEKICK_FCC_RESULTS;
+const jobs=createJobs(delegate,resultsDir ? (await import('./bin/free-parent.mjs')).saveResults(resultsDir) : undefined);
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const resources=[

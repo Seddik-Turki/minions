@@ -1017,10 +1017,11 @@ const quickHelp = `Minions for Claude Code and Codex
 Ask your agent to verify Minions in this project. Hosted workers receive the inputs you share.
 Use free-sidekick fcc --help for launcher setup or free-sidekick help all for every command.`;
 
-const fccHelp = `free-sidekick fcc [--workspace DIR] [--dry-run]
+const fccHelp = `free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]
 
 Install Free Claude Code from https://github.com/Alishahryar1/free-claude-code
-Choose a free parent model, check billing and clear fallback models in FCC.
+By default, choose a free parent and clear fallback models in FCC.
+Use --free-parent with a Z.ai key for isolated Flash fallback and local worker receipts.
 Run free-sidekick connect to test a worker without registering a project.
 Use --dry-run to preview the launcher and MCP arguments offline.
 
@@ -1030,7 +1031,7 @@ Ask "Verify Minions in this project" and review the requested workspace before a
 const helpText = `Minions command reference for Claude Code and Codex
 
 First run:
-  free-sidekick fcc [--workspace DIR] [--dry-run]   Open Free Claude Code with only Minions as external MCP
+  free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]   Open Free Claude Code with only Minions as external MCP
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
@@ -1101,10 +1102,11 @@ if (helpRequested) {
 }
 else switch (command) {
   case 'fcc': {
-    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run'].includes(k)) ||
+    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run','free-parent'].includes(k)) ||
+        (options['free-parent']!==undefined && options['free-parent']!==true) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace)) ||
         (options['dry-run'] !== undefined && options['dry-run'] !== true))
-      fail('Usage: free-sidekick fcc [--workspace DIR] [--dry-run]');
+      fail('Usage: free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]');
     const workspace = workspaceFrom({workspace: options.workspace ?? process.cwd()});
     if (!statSync(workspace).isDirectory()) fail('Expected a project directory.');
     const server = {...projectServer(workspace), env: {SIDEKICK_FREE_ONLY: '1'}};
@@ -1129,10 +1131,16 @@ else switch (command) {
         } catch { return false; }
       });
     if (options['dry-run']) {
-      console.log(JSON.stringify({workspace, launcher: launcher ?? null, args}, null, 2));
+      console.log(JSON.stringify({workspace, launcher: launcher ?? null, args,...(options['free-parent']?{parentModels:['zai_api/glm-4.7-flash','zai_api/glm-4.5-flash']}: {})}, null, 2));
       break;
     }
     if (!launcher) fail('Install fcc-claude from https://github.com/Alishahryar1/free-claude-code and configure a free parent model with no fallbacks.');
+    if(options['free-parent']) {
+      const {launchFreeParent}=await import('./free-parent.mjs');
+      try { process.exitCode=await launchFreeParent(launcher,args,workspace); }
+      catch(error){ fail(error.message); }
+      break;
+    }
     console.error('Free Claude Code controls parent billing. Minions disables native fallback. Ask “Verify Minions in this project.”');
     const result = spawnSync(launcher, args, {cwd: workspace, stdio: 'inherit'});
     if (result.error) fail('Cannot start fcc-claude: ' + result.error.code);

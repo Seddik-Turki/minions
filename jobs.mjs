@@ -4,7 +4,7 @@ import {delegate} from './worker.mjs';
 
 // A handle identifies a conversation within this MCP process. Each new turn
 // gets its own state so a late wait/cancel cannot affect its successor.
-export function createJobs(run=delegate) {
+export function createJobs(run=delegate,onCompleted) {
   const jobs=new Map();
   const usageByModel=new Map();
   const rateLimits=new Map();
@@ -121,6 +121,10 @@ export function createJobs(run=delegate) {
       if(deadlineError && job.controller.signal.reason===deadlineError) {
         result={delegationId:job.id,turn:job.turn,name:job.name,status:'cancelled',reasonCode:'deadline_exceeded',
           reason:deadlineError.message,deadlineMs:args.deadlineMs,attempts:job.attempts};
+      }
+      if(result.status==='completed' && onCompleted) {
+        try { onCompleted(result); }
+        catch { console.error('Minions could not save the completed worker result.'); }
       }
       job.result=result;
       job.expiry=setTimeout(()=>jobs.delete(job.id),900000);

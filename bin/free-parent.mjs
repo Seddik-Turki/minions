@@ -1,0 +1,118 @@
+import {spawn,spawnSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {mkdtempSync,readFileSync,rmSync,realpathSync,statSync,writeFileSync} from 'node:fs';
+import {createServer} from 'node:net';
+import {once} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
+import {parseEnv} from 'node:util';
+import os from 'node:os';
+import path from 'node:path';
+
+export function freeParent(env) {
+  const src = env && typeof env === 'object' ? env : {};
+  const allowed = ['PATH','SYSTEMROOT','COMSPEC','PATHEXT','TEMP','TMP','WINDIR','LANG'];
+  const out = {};
+  let rawKey;
+  for (const [k, v] of Object.entries(src)) {
+    const up = k.toUpperCase();
+    if (allowed.includes(up) && typeof v === 'string') out[up] = v;
+    if (up === 'ZAI_API_KEY') rawKey = v;
+  }
+  const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+  if (!key || /[\0\r\n\u2028\u2029]/.test(rawKey)) throw new Error('Invalid ZAI_API_KEY');
+  return Object.assign(out, { ZAI_API_KEY: key, HOST: '127.0.0.1', FCC_OPEN_BROWSER: 'false', MODEL: 'zai_api/glm-4.7-flash', MODEL_FALLBACKS: JSON.stringify([{ model: 'zai_api/glm-4.5-flash' }]) });
+}
+
+async function availablePort() {
+  const socket=createServer();
+  socket.listen(0,'127.0.0.1');
+  await once(socket,'listening');
+  const port=socket.address().port;
+  socket.close();
+  await once(socket,'close');
+  return String(port);
+}
+
+// FCC can auto-start a proxy from the client environment during a startup race.
+export function parentClient(env,settings,shared) {
+  const client={...env};
+  for(const name of Object.keys(client)) {
+    if(/^(MODEL(?:_.*)?|ZAI_API_KEY|ANTHROPIC_AUTH_TOKEN|HOST|PORT|PROXY_AUTH_ENABLED|CLAUDE_CODE_MAX_OUTPUT_TOKENS)$/i.test(name))
+      delete client[name];
+  }
+  for(const tier of ['MODEL','MODEL_FABLE','MODEL_OPUS','MODEL_SONNET','MODEL_HAIKU'])
+    client[tier]=settings.MODEL;
+  return {...client,...shared,MODEL_FALLBACKS:settings.MODEL_FALLBACKS,CLAUDE_CODE_MAX_OUTPUT_TOKENS:'8192'};
+}
+
+export async function launchFreeParent(launcher,args,workspace) {
+  const binary=path.join(path.dirname(launcher),process.platform==='win32'?'fcc-server.exe':'fcc-server');
+  if(!statSync(binary,{throwIfNoEntry:false})?.isFile()) throw Error('Install fcc-server alongside fcc-claude.');
+  const relative=path.relative(realpathSync(workspace),realpathSync(binary));
+  if(!path.isAbsolute(relative) && relative!=='..' && !relative.startsWith('..'+path.sep))
+    throw Error('Refusing to run a workspace copy of fcc-server.');
+  let key=process.env.ZAI_API_KEY;
+  if(!key) {
+    try { key=parseEnv(readFileSync(path.join(os.homedir(),'.fcc','.env'),'utf8')).ZAI_API_KEY; }
+    catch { throw Error('Configure ZAI_API_KEY privately in FCC.'); }
+  }
+  const settings=freeParent({...process.env,ZAI_API_KEY:key});
+  const shared={PORT:await availablePort(),HOST:settings.HOST,ANTHROPIC_AUTH_TOKEN:randomUUID(),PROXY_AUTH_ENABLED:'true'};
+  const receipts=mkdtempSync(path.join(os.tmpdir(),'minions-results-'));
+  const config=JSON.parse(args[2]);
+  config.mcpServers['free-sidekick'].env.SIDEKICK_FCC_RESULTS=receipts;
+  args[2]=JSON.stringify(config);
+  const home=mkdtempSync(path.join(os.tmpdir(),'minions-fcc-'));
+  let server,client;
+  let stopping=false;
+  const terminate=child=>{
+    if(!child?.pid || child.exitCode!==null || child.signalCode) return;
+    if(process.platform==='win32') {
+      // The Windows entry points launch Python children which hold the profile open.
+      const killed=spawnSync(path.join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:5000});
+      if(killed.status!==0) child.kill();
+    } else child.kill();
+  };
+  const stop=()=>{stopping=true;terminate(client);terminate(server);};
+  process.once('SIGINT',stop);
+  process.once('SIGTERM',stop);
+  try {
+    const env={...settings,...shared,HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home};
+    server=spawn(binary,[],{env,cwd:home,stdio:'ignore',windowsHide:true});
+    await once(server,'spawn');
+    let ready=false;
+    for(let i=0;i<200 && server.exitCode===null && !server.signalCode;i++) {
+      try {
+        const response=await fetch('http://127.0.0.1:'+shared.PORT+'/health',{signal:AbortSignal.timeout(500),redirect:'error'});
+        if(response.ok){ready=true;break;}
+      } catch {}
+      await delay(200);
+    }
+    if(!ready || stopping || server.exitCode!==null || server.signalCode) throw Error('Isolated FCC server failed to start.');
+    console.error('FCC GLM-4.7-Flash -> GLM-4.5-Flash. Private worker results (delete after review): '+receipts);
+    const clientEnv=parentClient(process.env,settings,shared);
+    client=spawn(launcher,args,{cwd:workspace,stdio:'inherit',env:clientEnv});
+    server.once('exit',()=>terminate(client));
+    const [code]=await once(client,'exit');
+    return code ?? 1;
+  } finally {
+    process.off('SIGINT',stop);
+    process.off('SIGTERM',stop);
+    if(server?.pid && server.exitCode===null && !server.signalCode) {
+      const closed=once(server,'close');
+      terminate(server);
+      await Promise.race([closed,delay(5000,null,{ref:false})]);
+      server.unref();
+    }
+    try { rmSync(home,{recursive:true,force:true,maxRetries:8}); }
+    catch { console.error('Could not remove temporary FCC profile: '+home); }
+  }
+}
+
+export function saveResults(directory) {
+  return ({delegationId,turn,answer,served,proposedEdit})=>{
+    // Both identifiers are assigned inside createJobs, never taken from tool arguments.
+    writeFileSync(path.join(directory,delegationId+'-'+turn+'.json'),
+      JSON.stringify({delegationId,turn,answer,served,proposedEdit}),{flag:'wx',mode:0o600});
+  };
+}

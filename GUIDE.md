@@ -121,7 +121,13 @@ With a configured Minions worker, run `node bin/free-sidekick.mjs fcc --workspac
 This starts the installed `fcc-claude` launcher with Minions as the only external MCP server for this session.
 Use `--dry-run` to inspect the launcher and arguments offline. Minions checks PATH first, then the configured uv tool directory or its default. If the launcher is null, check `uv tool dir --bin` and add the directory containing `fcc-claude` to PATH.
 The session disables native worker fallback even if the project allows it. It does not change saved settings.
-The parent uses your FCC model and billing configuration. Check free eligibility and clear fallback models before starting.
+By default the parent uses your FCC model and billing configuration. Check free eligibility and clear fallback models before starting.
+
+### Recover a worker answer after a parent rate limit
+
+With a Z.ai key already configured in FCC or in `ZAI_API_KEY`, run `free-sidekick fcc --free-parent --workspace .`. This starts a separate local FCC server with GLM-4.7-Flash and a single GLM-4.5-Flash backup. It requests an 8,192-token output limit for compatibility. Check [Z.ai pricing](https://docs.z.ai/guides/overview/pricing) before use. Both models share one provider and can be limited together.
+
+The launcher prints a temporary results directory. Each completed delegation turn saves one JSON file with its answer, serving model and any proposed edit before the parent gets the result. If the parent still fails, open that file locally or feed it to `check-edit` instead of repeating the assignment. Treat the files as private source material and delete them after review. Temporary files may be cleared by the OS. This does not restore an entire Claude conversation.
 
 Ask **“Verify Minions in this project.”** Review the `verify_workspace` permission request. A successful check names the workspace, worker and delegation ID. If no worker is available, see [terminal setup](#terminal-setup).
 

@@ -1,0 +1,68 @@
+import './test-support/isolated-profile.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {createJobs} from './jobs.mjs';
+import {freeParent,saveResults,parentClient} from './bin/free-parent.mjs';
+const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
+const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
+test('exact allowlist', () => {
+  assert.deepEqual(freeParent(env), expected);
+});
+test('unsafe overrides', () => {
+  const out = freeParent({...env, HOST:'0.0.0.0', FCC_OPEN_BROWSER:'true', MODEL:'evil-model', MODEL_FALLBACKS:'["evil"]', ZAI_TIER:'pro', MODEL_TIER:'pro', FALLBACK_MODELS:'evil', EXTRA_KEY:'x'});
+  assert.deepEqual(out, expected);
+});
+test('credential isolation', () => {
+  const out = freeParent(env);
+  assert.notEqual(out, env);
+  assert.equal('SECRET' in out, false); assert.equal('ANTHROPIC_API_KEY' in out, false);
+});
+test('missing key', () => {
+  assert.throws(() => freeParent({}), /ZAI_API_KEY/);
+  assert.throws(() => freeParent({ZAI_API_KEY:'   '}), /ZAI_API_KEY/);
+  for(const key of ['hidden\nline','hidden\n','\rhidden','hidden\0','\u2028hidden'])
+    assert.throws(() => freeParent({ZAI_API_KEY:key}), {message:'Invalid ZAI_API_KEY'});
+});
+
+test('persist completed work once before delivery, including a separate follow-up',async t=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'fcc-proof-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  let calls=0;
+  const proposedEdit={file:'demo.js',line:1,before:'x',after:'y'};
+  const jobs=createJobs(async (args,{delegationId})=>{
+    calls++;
+    return {delegationId,status:'completed',served:{provider:'example'},answer:args.task,proposedEdit,attempts:[{error:'private'}]};
+  },saveResults(dir));
+  const request={task:'first',requestKey:'once'};
+  const first=await jobs.delegate(request);
+  const read=turn=>JSON.parse(readFileSync(path.join(dir,first.delegationId+'-'+turn+'.json'),'utf8'));
+  assert.deepEqual(read(1),{delegationId:first.delegationId,turn:1,answer:'first',served:{provider:'example'},proposedEdit});
+  await jobs.delegate(request);
+  assert.equal(calls,1);
+  const handle=jobs.follow_up({delegationId:first.delegationId,afterTurn:1,task:'next'});
+  await jobs.wait(handle);
+  assert.equal(read(2).answer,'next');
+  assert.equal(read(1).answer,'first');
+  assert.equal(readdirSync(dir).length,2);
+});
+
+test('unavailable worker produces no completed receipt',async ()=>{
+  let saved=false;
+  const jobs=createJobs(async()=>({status:'unavailable',attempts:[]}),()=>{saved=true;});
+  await jobs.delegate({task:'offline'});
+  assert.equal(saved,false);
+});
+
+test('FCC client cannot inherit a paid auto-start model or tier',()=>{
+  const settings=freeParent(env);
+  const client=parentClient({...env,Model:'paid',MODEL_OPUS:'paid',model_fallbacks:'paid'},settings,{PORT:'4321'});
+  assert.equal(client.PORT,'4321');
+  assert.equal(client.CLAUDE_CODE_MAX_OUTPUT_TOKENS,'8192');
+  assert.equal(client.MODEL_FALLBACKS,settings.MODEL_FALLBACKS);
+  assert.equal(client.MODEL_OPUS,settings.MODEL);
+  assert.ok(!Object.values(client).includes('paid'));
+  assert.equal(client.ZAI_API_KEY,undefined);
+});
