@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOK = path.join(here, 'bin', 'capture-output.mjs');
 const BIG = 50 * 1024; // above both the 16 KiB capture threshold and, over five calls, the 40,000-byte reminder threshold
 
@@ -357,7 +357,7 @@ test('a severity line already visible in the stderr tail appears only once', asy
 });
 
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
-  const {firstSevereLine} = await import('./bin/capture-output.mjs');
+  const {firstSevereLine} = await import('../bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
   const log = ['Error handling is fine', limit + '!', limit, ''].join('\r\n');
   assert.equal(Buffer.byteLength(limit), 512);
@@ -417,7 +417,7 @@ test('the usage notice appears once per session after three completed delegation
 });
 
 test('usage notice helpers read only finished turns and receipt sizes', async () => {
-  const {completedTurns, captureBytesRemoved, savingsStep, SAVINGS_NOTICE_AFTER} = await import('./bin/delegation-reminder.mjs');
+  const {completedTurns, captureBytesRemoved, savingsStep, SAVINGS_NOTICE_AFTER} = await import('../bin/delegation-reminder.mjs');
   const text = value => [{type: 'text', text: JSON.stringify(value)}];
   assert.equal(completedTurns(text({delegationId: 'a', status: 'completed'})).length, 1);
   assert.deepEqual(completedTurns(text({delegationId: 'a', turn: 1, status: 'completed'})), completedTurns(text({delegationId: 'a', status: 'completed'})),
@@ -444,8 +444,8 @@ test('usage notice helpers read only finished turns and receipt sizes', async ()
 });
 
 test('usage summary contract: measured figures from history and capture metadata, estimates labelled and gated', async t => {
-  const {usageSummary, formatUsage} = await import('./usage.mjs');
-  const {captureBytesRemoved} = await import('./bin/delegation-reminder.mjs');
+  const {usageSummary, formatUsage} = await import('../src/usage.mjs');
+  const {captureBytesRemoved} = await import('../bin/delegation-reminder.mjs');
   const workspace = await tempDir(t, 'minions-usage-contract-ws-');
   const state = await tempDir(t, 'minions-usage-contract-state-');
   // A real capture through the combined hook writes the capture's size record for session S.

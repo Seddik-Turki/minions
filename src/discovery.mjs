@@ -4,8 +4,8 @@ import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 
 const catalogUrl='https://openrouter.ai/api/v1/models';
-const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
-const curatedProviders=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+const routes=JSON.parse(await readFile(new URL('../routes.json',import.meta.url),'utf8'));
+const curatedProviders=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
 
 const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
 // Tool support is proven only by an actual array that contains the exact string 'tools'. A string such as

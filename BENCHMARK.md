@@ -30,7 +30,7 @@ Both arms scored 3/3 on the [11-line log](demo/asset-build.log). Each identified
 
 The native trace showed a child Read and two additional parent Read calls. The Sidekick trace showed one parent delegation. The preferred DeepSeek route returned HTTP 429, and NVIDIA Nemotron 3 Ultra completed the assignment. Claude Code reported 71.7% fewer input plus output tokens for the Sidekick arm in this pair. The table excludes the separate worker calls. Each arm ran once through the configured free gateway.
 
-Including worker attempts, the Sidekick arm used **50,118 reported tokens** against **169,836** for the native arm, a 70.5% reduction. Groq used 440 tokens before its follow-up request was rejected. NVIDIA used 1,587 tokens to finish the task. The DeepSeek and Cohere attempts recorded zero tokens. The [build-log receipt](build-log-pilot.json) includes both final answers, host usage, tool calls and usage by worker route. These totals sum the counts reported by each provider, whose tokenizers can differ.
+Including worker attempts, the Sidekick arm used **50,118 reported tokens** against **169,836** for the native arm, a 70.5% reduction. Groq used 440 tokens before its follow-up request was rejected. NVIDIA used 1,587 tokens to finish the task. The DeepSeek and Cohere attempts recorded zero tokens. The [build-log receipt](bench/receipts/build-log-pilot.json) includes both final answers, host usage, tool calls and usage by worker route. These totals sum the counts reported by each provider, whose tokenizers can differ.
 
 ## Other live checks
 
@@ -46,7 +46,7 @@ The interrupted guided run returned compact receipts for five worker turns. Matc
 
 Two fresh read-only Codex sessions received the same synthetic retry fixture through the local FreeLLMAPI parent profile. The Sidekick session reported 111,078 parent input plus output tokens and 20,112 additional worker tokens. The parent first asked a worker to return file contents while requesting an edit. Groq Qwen proposed adding the contents as a comment. The parent then specified the timer repair, and NVIDIA Laguna returned the correct change on line 4. These totals include both delegations and failed routes.
 
-The initial direct-read prompt produced a native `spawn_agent` and `wait`. That session reported 200,820 host tokens and returned the same correct change. Both final proposals passed the timer and conversion-helper checks on temporary copies. The native trace does not itemize child tokens separately. The gateway selected the underlying parent model, and the transcript identifies the configured profile only. [Codex receipts](codex-retry-edit-pilot.json)
+The initial direct-read prompt produced a native `spawn_agent` and `wait`. That session reported 200,820 host tokens and returned the same correct change. Both final proposals passed the timer and conversion-helper checks on temporary copies. The native trace does not itemize child tokens separately. The gateway selected the underlying parent model, and the transcript identifies the configured profile only. [Codex receipts](bench/receipts/codex-retry-edit-pilot.json)
 
 A second direct run disabled both native and MCP delegation. It started a turn but had produced no completed shell call or final result when stopped after three minutes. Direct-read token use remains unknown. To reproduce either configuration, run `./scripts/Benchmark-Codex.ps1 -RouterScript <ClaudeRouter.ps1> -LogDirectory <results-directory> -Arm free` or use `-Arm direct` for the second configuration.
 
@@ -54,7 +54,7 @@ The direct run's stderr later showed repeated shell calls rejected by policy. Tw
 
 ### Structured code edit
 
-With `-Case retry-edit`, each Claude Code arm received the same two-file timer bug and had to return the filename, line, original text and replacement. The parent relayed the free worker's structured proposal exactly. All three arms produced the same change to line 4 of `retry.cjs`. Applying each answer to a temporary copy gave the scheduler 25 milliseconds and preserved the helper's conversion to 25,000 microseconds. [Answers, calls and usage receipts](retry-edit-pilot.json)
+With `-Case retry-edit`, each Claude Code arm received the same two-file timer bug and had to return the filename, line, original text and replacement. The parent relayed the free worker's structured proposal exactly. All three arms produced the same change to line 4 of `retry.cjs`. Applying each answer to a temporary copy gave the scheduler 25 milliseconds and preserved the helper's conversion to 25,000 microseconds. [Answers, calls and usage receipts](bench/receipts/retry-edit-pilot.json)
 
 | First substantive result | Direct parent read | Native delegation | Free Sidekick |
 |---|---:|---:|---:|
@@ -89,7 +89,7 @@ Both answers located the missing SVG on line 7 and the skipped packaging stage o
 
 #### Cross-file retry diagnosis
 
-The [three-arm receipt](retry-delay-pilot.json) includes the answers, tool calls, durations, token counts and the native run's later acknowledgement. Each entry corresponds to one transcript. The first result in each entry supplies the host counts below.
+The [three-arm receipt](bench/receipts/retry-delay-pilot.json) includes the answers, tool calls, durations, token counts and the native run's later acknowledgement. Each entry corresponds to one transcript. The first result in each entry supplies the host counts below.
 
 | First substantive Claude Code result | Direct parent read | Native child | Free Sidekick |
 |---|---:|---:|---:|
@@ -135,7 +135,7 @@ The same command accepts Codex `exec --json` output. Each completed Codex turn c
 
 Each transcript's `workerUsage` adds the reported worker input and output tokens across distinct delegation turns, including failed attempts. Repeated polls and replayed results count once. A detailed receipt can supply usage missing from an earlier compact receipt. `turnsWithIncompleteUsage` counts turns with missing details, partial usage or work still running at the end of the trace. `unmatchedCalls` counts recorded worker calls without a recognizable receipt. Interpret the sums as observed usage when either count is positive. These fields cover only what the worker reports to the parent.
 
-Allow the anonymous quota to reset between repeated free runs. Check each stream for the tool invocation and check the child result against the source before scoring. The runtime logs worker tokens separately. The [pilot receipt](pilot.json) includes per-request gateway counts and the measurement windows so the totals can be recomputed.
+Allow the anonymous quota to reset between repeated free runs. Check each stream for the tool invocation and check the child result against the source before scoring. The runtime logs worker tokens separately. The [pilot receipt](bench/receipts/pilot.json) includes per-request gateway counts and the measurement windows so the totals can be recomputed.
 
 ## Direct read versus delegation on a 480-line log
 

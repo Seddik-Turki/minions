@@ -178,6 +178,7 @@ export async function runCliWorker({model, task, blockTargets, items, lineStarts
   const inputs = new Map();
   try {
     await Promise.all([mkdir(dir), mkdir(profile)]);
+    const realDir = realpathSync(dir);
     const env = isolatedEnv(profile, {OPENCODE_CONFIG_CONTENT: JSON.stringify(lockedConfig)});
     await writeFile(path.join(dir, 'opencode.json'), JSON.stringify(lockedConfig));
     await mkdir(path.join(dir, 'inputs'));
@@ -221,8 +222,10 @@ export async function runCliWorker({model, task, blockTargets, items, lineStarts
             const state=event.part.state;
             const target=state?.input?.filePath ?? state?.input?.path;
             if(blockTargets && event.part.tool==='read' && state?.status==='completed' && typeof target==='string') {
-              const staged=path.relative(dir,path.resolve(dir,target)).split(path.sep).join('/');
-              if(inputs.has(staged)) readFiles.add(inputs.get(staged));
+              let resolved=null;
+              try { resolved=realpathSync(path.resolve(dir,target)); } catch {}
+              const staged=resolved ? path.relative(realDir,resolved).split(path.sep).join('/') : null;
+              if(staged && inputs.has(staged)) readFiles.add(inputs.get(staged));
             }
             if (!['read', 'glob', 'grep', 'list'].includes(event.part.tool)) receipt.unexpectedTools = true;
           } else if (event.type === 'step_finish') {

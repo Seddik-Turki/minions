@@ -20,7 +20,7 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
     {type:'turn.started'},{type:'item.started',item:{...item,tool:'follow_up'}},{type:'turn.failed'}
   ];
   await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
   const [completed,failed]=report.results;
   assert.equal(completed.answer,'verified');
@@ -34,7 +34,7 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
 test('confirmed answer reviews are reported per call on both hosts without changing worker usage',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'minions-review-report-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const summarize=async(name,events)=>{
     const file=join(dir,name);
     await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
@@ -106,7 +106,7 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
     call('partial',{}),reply('partial','ok')];
   const file=join(dir,'trace.jsonl');
   await writeFile(file,trace.map(e=>JSON.stringify(e)).join('\n'));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const output=execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'});
   assert.ok(!output.includes(input.file));
   const [{results}]=JSON.parse(output);
@@ -133,7 +133,7 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
     start,done(cmd),{type:'turn.failed'},start,done(cmd)];
   const file=join(dir,'trace.jsonl');
   await writeFile(file,records.map(e=>JSON.stringify(e)).join('\n'));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [{results}]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'}));
   const [both,error,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
   const mcpBytes=Buffer.byteLength(JSON.stringify(mcp.arguments));
@@ -169,7 +169,7 @@ test('benchmark totals count attempts once across polls, replays and follow-ups'
   exchange('delegate',{});
   events.push({type:'result',subtype:'success'});
   await writeFile(file,events.map(event=>JSON.stringify(event)).join('\n'));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
   assert.deepEqual(report.results[0].calls.at(-1).workerReceipts[0].proposedEdit,proposedEdit);
   assert.deepEqual(report.workerUsage,{observedTurns:4,outcomes:{completed:2,cancelled:1,native_fallback:1},reportedInputTokens:17,reportedOutputTokens:6,turnsWithIncompleteUsage:2,unmatchedCalls:1});
@@ -185,7 +185,7 @@ test('partial Codex report recovers compact receipts only for matching finished 
   await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
   const row={delegationId:'known',turn:2,model:'fixture',inputTokens:13,outputTokens:7,usageComplete:true};
   await writeFile(history,[row,{...row,turn:1},{...row,delegationId:'other'},{...row,kind:'answer_review'}].map(e=>JSON.stringify(e)).join('\n'));
-  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [report]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial','--worker-history',history,file],{encoding:'utf8'}));
   assert.equal(report.results[0].status,'incomplete');
   assert.equal(report.results[0].answer,null);
@@ -194,7 +194,7 @@ test('partial Codex report recovers compact receipts only for matching finished 
 });
 
 test('paired log scores use the selected ticket even if the explanation names another', async () => {
-  const {selectedTicket} = await import('./bench/paired-log-score.mjs');
+  const {selectedTicket} = await import('../bench/paired-log-score.mjs');
   for (const first of ['1234abcd', '`1234abcd`', '**1234abcd**']) {
     assert.equal(selectedTicket('\n' + first + '\r\nSee <terminal>:45, then deadbeef.'), '1234abcd');
   }
@@ -204,8 +204,8 @@ test('paired log scores use the selected ticket even if the explanation names an
   }
 });
 test('fixed request trace grades the cause and supporting lines independently', async () => {
-  const {score} = await import('./bench/request-trace-score.mjs');
-  const rows = (await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).split(/\r?\n/);
+  const {score} = await import('../bench/request-trace-score.mjs');
+  const rows = (await readFile(new URL('../bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).split(/\r?\n/);
   const cause = 'auth_upstream_timeout';
   assert.match(rows[7], /request=7f3a cause=auth_upstream_timeout /);
   assert.match(rows[8], /request=7f3a response=504/);
@@ -222,7 +222,7 @@ test('fixed request trace grades the cause and supporting lines independently', 
 });
 
 test('vision controls share dimensions and encode the challenge only in image pixels', async () => {
-  const {visionPng, WIDTH, HEIGHT}=await import('./bench/vision-fixture.mjs');
+  const {visionPng, WIDTH, HEIGHT}=await import('../bench/vision-fixture.mjs');
   const {inflateSync}=await import('node:zlib');
   // An independent bitwise CRC-32 (no zlib.crc32, which needs Node 22.2), pinned to published check values:
   // the standard '123456789' vector and the fixed CRC of every PNG IEND chunk.
@@ -262,11 +262,11 @@ test('vision controls share dimensions and encode the challenge only in image pi
 });
 
 test('paired capture scoring includes lookup failures and raw replay in parent traffic', async t => {
-  const {receipt} = await import('./bin/capture-output.mjs');
-  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const {receipt} = await import('../bin/capture-output.mjs');
+  const {compareCapture} = await import('../bench/compare-capture.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'minions-capture-pair-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
-  const trace = await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8');
+  const trace = await readFile(new URL('../bench/fixtures/request-trace.txt', import.meta.url), 'utf8');
   const raw = trace.trimEnd() + '\n' + 'INFO health probe succeeded\n'.repeat(900);
   const id = '2026-11-28T10-15-02-117Z-3f9a1c2b7d4e';
   const path = 'minions-captures/' + id + '.stdout';
@@ -289,7 +289,7 @@ test('paired capture scoring includes lookup failures and raw replay in parent t
   ];
   const replay = exchange('4', 'Bash', {command:'free-sidekick captures raw ' + id + ' stdout'}, raw);
   const end = {type:'result', subtype:'success', result:JSON.stringify({cause:'auth_upstream_timeout', lines:[8]})};
-  const script = fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../scripts/Summarize-Benchmark.mjs', import.meta.url));
   const files = [];
   for (const events of [original, lookup, [...lookup, ...replay]]) {
     const file = join(dir, files.length + '.jsonl');
@@ -313,7 +313,7 @@ test('paired capture scoring includes lookup failures and raw replay in parent t
 });
 
 test('three-arm capture comparison reports pairwise deltas, joint quality and observed worker calls', async () => {
-  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const {compareCapture} = await import('../bench/compare-capture.mjs');
   const passing = JSON.stringify({cause:'auth_upstream_timeout', lines:[8]});
   const turn = ({resultTextBytes, totalBytes, inputTokens, calls, answer = passing}) => ({
     status:'success', answer, inputTokens, outputTokens:5, cacheReadTokens:7, cacheCreationTokens:2,
@@ -354,7 +354,7 @@ test('three-arm capture comparison reports pairwise deltas, joint quality and ob
 });
 
 test('Codex paired usage counts uncached input per turn and preserves missing usage', async () => {
-  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const {compareCapture} = await import('../bench/compare-capture.mjs');
   const turn = (inputTokens, cacheReadTokens) => ({
     status:'success', inputTokens, cacheReadTokens, outputTokens:3,
     codexItemTraffic:{complete:true, resultTextBytes:0, totalBytes:0}
@@ -372,9 +372,9 @@ test('Codex paired usage counts uncached input per turn and preserves missing us
 });
 
 test('matched-run fixtures keep the evidence where the scorer expects it, and cited lines are scored after any offset', async () => {
-  const {fixtureNames, lineOffset, paddedTrace} = await import('./bench/fixtures/padded-trace.mjs');
-  const {order, scoreAt} = await import('./bench/matched-direct-vs-minions.mjs');
-  const original = (await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).trimEnd().split('\n');
+  const {fixtureNames, lineOffset, paddedTrace} = await import('../bench/fixtures/padded-trace.mjs');
+  const {order, scoreAt} = await import('../bench/matched-direct-vs-minions.mjs');
+  const original = (await readFile(new URL('../bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).trimEnd().split('\n');
   assert.deepEqual(fixtureNames, ['small', 'large', 'late']);
   for (const name of fixtureNames) {
     const text = paddedTrace(name);

@@ -1,4 +1,4 @@
-import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnswer} from './bin/history.mjs';
+import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnswer} from '../bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -6,8 +6,8 @@ import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter,openRouterFreeModelId as freeModelId} from './discovery.mjs';
-import {runCodexWorker} from './bin/codex-account.mjs';
-import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
+import {runCodexWorker} from '../bin/codex-account.mjs';
+import {runAccountWorker, antigravityBinary} from '../bin/antigravity-worker.mjs';
 import {ollamaBase} from './ollama.mjs';
 import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
@@ -31,11 +31,11 @@ const envMs = (name, fallback) => {
 const localCooldowns = new Map();
 // Route ID -> ISO time of a reported OpenCode charge in this process (history keeps it across restarts).
 const localBlocks = new Map();
-export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
+export const routes = JSON.parse(await readFile(new URL('../routes.json', import.meta.url),'utf8'));
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 // Direct providers come from providers.json, so adding a free provider is a data change.
 // Anonymous providers send no key, which guarantees their zero-cost tier; they are opt-in.
-export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8'));
+export const providers = JSON.parse(await readFile(new URL('../providers.json', import.meta.url),'utf8'));
 const endpoints = Object.fromEntries(providers.map(p => [p.id, {...p, key: p.keyEnv}]));
 if(process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && antigravityBinary()) {
   routes.push({id:'antigravity-flash',profile:'antigravity-flash',model:'gemini-3.8-flash-low',platform:'antigravity',

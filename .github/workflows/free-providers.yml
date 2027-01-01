@@ -8,7 +8,7 @@ on:
     paths:
       - '.github/workflows/free-providers.yml'
       - 'scripts/refresh-provider-catalog.mjs'
-      - 'discovery.mjs'
+      - 'src/discovery.mjs'
       - 'routes.json'
       - 'providers.json'
 permissions:

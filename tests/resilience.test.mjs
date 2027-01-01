@@ -15,7 +15,7 @@ Object.assign(process.env, {SIDEKICK_ROOT: root, SIDEKICK_ROUTES: '', SIDEKICK_O
   SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia'});
 delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 await writeFile(path.join(root, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
-const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
+const server = fileURLToPath(new URL('../src/server.mjs', import.meta.url));
 let fixture = 0;
 // First lines of every fake OpenCode CLI: answer the worker's "run --help" preflight with the options it
 // requires, before the fake records a run or reads a prompt.
@@ -23,7 +23,7 @@ const openCodeHelp = "if (process.argv.includes('--help')) { console.log(" +
   JSON.stringify('Usage: opencode run [message..]\n  --standalone\n  --model, -m\n  --agent\n  --format\n  --archived') + "); process.exit(0); }\n";
 async function freshWorker(memoryName) {
   process.env.SIDEKICK_MEMORY = path.join(root, memoryName);
-  return import('./worker.mjs?resilience=' + (++fixture));
+  return import('../src/worker.mjs?resilience=' + (++fixture));
 }
 // A provider that answers correctly: one read_file call, then a cited answer.
 function goodReply(body) {
@@ -149,7 +149,7 @@ test('an unreadable history file does not fail a delegation', async t => {
   const dir = path.join(root, 'history-is-a-directory');
   await mkdir(dir);
   process.env.SIDEKICK_MEMORY = dir; // appendFile/readFile on a directory both fail
-  const worker = await import('./worker.mjs?resilience=history-dir');
+  const worker = await import('../src/worker.mjs?resilience=history-dir');
   withFetch(t, async (url, opts) => goodReply(JSON.parse(opts.body)));
   const result = await worker.delegate({task: 'First error?', files: ['build.log'], nativeFallback: false});
   assert.equal(result.status, 'completed');
@@ -491,7 +491,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.equal(result.attempts.at(-1).inputTokens, 15);
   assert.equal(result.attempts.at(-1).modelIdentitySource,'requested_route');
   assert.equal(result.attempts.at(-1).openCodeReportedCost,0);
-  const {createJobs}=await import('./jobs.mjs');
+  const {createJobs}=await import('../src/jobs.mjs');
   const jobs=createJobs(worker.delegate);
   const args={task:'First error? partial usage',files:['build.log'],onlyRoute:'oc-deepseek'};
   const partial=await jobs.delegate(args);
@@ -504,7 +504,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
 });
 test('OpenCode classifies provider error events by status and diagnostic fields', async t => {
-  const {runCliWorker} = await import('./cli-worker.mjs');
+  const {runCliWorker} = await import('../src/cli-worker.mjs');
   const bin = path.join(root, 'error-opencode.mjs');
   await writeFile(bin, openCodeHelp + "const error=JSON.parse(process.argv.at(-1).split(String.fromCharCode(10))[0]); console.log(JSON.stringify({type:'error',error}));");
   const previous = process.env.SIDEKICK_OPENCODE_BIN;
@@ -641,7 +641,7 @@ test('a selected Ollama worker stays on loopback, reads evidence and rejects a c
 });
 
 test('Antigravity rejects missing reads and handles depleted plan quota',async()=>{
-  const {parseAccountRun}=await import('./bin/antigravity-worker.mjs');
+  const {parseAccountRun}=await import('../bin/antigravity-worker.mjs');
   const result=JSON.stringify({event:'result',result:{status:'SUCCESS',response:'unverified'}});
   assert.throws(()=>parseAccountRun(result,'',true,true),/no verified file read/);
   const limited=JSON.stringify({event:'result',result:{status:'ERROR',error:'RESOURCE_EXHAUSTED'}});
@@ -679,7 +679,7 @@ test('a pinned OpenCode route explains an explicit opt-out separately from a mis
 });
 test('a follow-up on an exactly pinned hosted route stays on that route when the provider fails', async t => {
   const worker = await freshWorker('pinned-follow-up');
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const jobs = createJobs(worker.delegate);
   const hosts = [];
   let groqDown = false;
@@ -716,7 +716,7 @@ test('a follow-up on an exactly pinned hosted route stays on that route when the
 });
 test('compact receipts name the earliest retry time, its route and whether the provider sent it', async t => {
   const worker = await freshWorker('retry-visibility');
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const jobs = createJobs(worker.delegate);
   const nvidiaRoutes = new Set(worker.routes.filter(r => r.platform === 'nvidia').map(r => r.profile));
   // Groq sends Retry-After: 120 s; NVIDIA sends a bare 429, so its time is Minions' 60 s recheck estimate.
@@ -760,7 +760,7 @@ test('retry receipts use selectable route IDs and keep a 30-day Retry-After exac
   const worker = await freshWorker('retry-route-ids');
   const route = worker.routes.find(r => r.id === 'cerebras-gptoss');
   assert.notEqual(route.profile, route.id);
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const jobs = createJobs(worker.delegate);
   // Thirty days requested; the provider's minimum wait is kept, not shortened.
   let calls = 0;
@@ -899,7 +899,7 @@ async function visionWithdrawalRun(t, memory, retryAfter) {
     const headers = [retryAfter].flat();
     return new Response('{}', {status: 429, headers: {'retry-after': headers[Math.min(calls.get(model), headers.length) - 1]}});
   });
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const result = await createJobs(worker.delegate).delegate({task: 'Colors?', images: ['panel.png'], prefer: 'groq-vision', nativeFallback: false, compact: true});
   return {result, calls, groqVision: route('groq-vision').model, others: others.map(id => route(id).model)};
 }
@@ -1040,7 +1040,7 @@ if(charged) { e({type:'step_finish',part:{reason:'tool-calls',cost:0.002,tokens:
   assert.equal(charges(), 1, 'only the charged attempt is saved; skips do not renew the block');
   // A fresh process reads the block from history, skips the route and says how to lift it.
   const probe = path.join(fakeDir, 'delegate.mjs');
-  await writeFile(probe, `const worker = await import(${JSON.stringify(pathToFileURL(path.resolve('worker.mjs')).href)});
+  await writeFile(probe, `const worker = await import(${JSON.stringify(pathToFileURL(path.resolve('src/worker.mjs')).href)});
 console.log(JSON.stringify(await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'})));`);
   const fresh = () => JSON.parse(execFileSync(process.execPath, [probe], {encoding: 'utf8', env: process.env}).trim().split('\n').at(-1));
   const blocked = fresh();
@@ -1111,7 +1111,7 @@ test('without readable history, an in-memory rate-limit cooldown still applies',
   const dir = path.join(root, 'cooldown-history-dir');
   await mkdir(dir, {recursive: true});
   process.env.SIDEKICK_MEMORY = dir; // reads and writes both fail
-  const worker = await import('./worker.mjs?resilience=history-dir-cooldown');
+  const worker = await import('../src/worker.mjs?resilience=history-dir-cooldown');
   let calls = 0;
   withFetch(t, async () => { calls++; return new Response('{}', {status: 429, headers: {'retry-after': '3600'}}); });
   const first = await worker.delegate({task: 'Summarize the plan', onlyRoute: 'groq'});
@@ -1156,7 +1156,7 @@ test('without readable history an in-flight job still honors a sibling limit', a
   const dir = path.join(root, 'sibling-history-dir');
   await mkdir(dir, {recursive: true});
   process.env.SIDEKICK_MEMORY = dir; // shared reset state cannot be read
-  const worker = await import('./worker.mjs?resilience=sibling-history-dir');
+  const worker = await import('../src/worker.mjs?resilience=sibling-history-dir');
   const {jobA, aCalls} = await inFlightRun(t, worker, async () => {});
   assert.equal(jobA.attempts[0].cooldownBasis, 'parallel-worker', JSON.stringify(jobA.attempts));
   assert.equal(aCalls(), 1, 'job A stopped instead of sending its next request');
@@ -1223,7 +1223,7 @@ setTimeout(()=>{}, 20000);`);
     seen.add(body.model);
     return seen.size >= 4 ? goodReply(body) : new Response('{}', {status: 500});
   });
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const jobs = createJobs((...call) => { workerRuns++; return worker.delegate(...call); });
   const args = {task: 'First error?', files: ['build.log'], prefer: 'oc-deepseek', nativeFallback: false, compact: true, requestKey: 'charge-replay'};
   const reopen = async () => { seen.clear(); for (const id of ['oc-deepseek', 'oc-nemotron', 'nemotron', 'groq', 'groq-vision', 'laguna']) await worker.resetCooldown(id); };
@@ -1272,7 +1272,7 @@ setTimeout(()=>{}, 20000);`);
   assert.equal(full.openCodeReportedCharges, undefined, 'full results keep their attempts unchanged');
 });
 test('a skipped blocked route reads blocked_until_reset in compact previousAttempts', async () => {
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   const skip = {route: 'sidekick-oc-deepseek', model: 'm', error: 'blocked_until_reset', reason: 'paid_usage_reported', remediation: 'free-sidekick reset oc-deepseek'};
   const charged = {route: 'sidekick-oc-nemotron', model: 'n', error: 'OpenCode reported a positive cost (0.5)', reason: 'paid_usage_reported', openCodeReportedCharge: 0.5, routeId: 'oc-nemotron'};
   const jobs = createJobs(async () => ({status: 'completed', switched: true, answer: 'ok', attempts: [skip, charged, {route: 'groq', model: 'g', requests: 2}]}));
@@ -1297,7 +1297,7 @@ test('a skipped blocked route reads blocked_until_reset in compact previousAttem
   assert.deepEqual(Object.keys(plain).sort(), ['answer', 'attemptCount', 'status', 'switched', 'turn']);
 });
 test('a compact follow_up and its replay keep charge notices and run the worker once per turn', async () => {
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   let runs = 0;
   const charged = {route: 'sidekick-oc-deepseek', model: 'm', error: 'raw provider text', reason: 'paid_usage_reported', openCodeReportedCharge: 0.002, routeId: 'oc-deepseek'};
   const jobs = createJobs(async (assignment, {delegationId}) => {
@@ -1333,7 +1333,7 @@ test('a cancel between failover attempts ends as cancelled, without skip receipt
     .join('\n') + '\n');
   let fetches = 0;
   withFetch(t, async () => { fetches++; return new Response('{}', {status: 500}); });
-  const {createJobs} = await import('./jobs.mjs');
+  const {createJobs} = await import('../src/jobs.mjs');
   let cancel, cancelled = false;
   const reportedAfterCancel = [];
   const jobs = createJobs((args, context) => worker.delegate(args, {...context, onAttempt: attempt => {
@@ -1408,7 +1408,7 @@ test('capability notes recorded for a discovered OpenRouter free model still app
   assert.deepEqual(pinned.missingCapabilities, ['code']);
 });
 test('an OpenCode CLI without the isolation options is refused before any input or prompt reaches it', async t => {
-  const {openCodePreflight} = await import('./cli-worker.mjs');
+  const {openCodePreflight} = await import('../src/cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-old-opencode-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const ran = path.join(dir, 'ran.txt');
@@ -1423,7 +1423,7 @@ test('an OpenCode CLI without the isolation options is refused before any input 
   process.env.SIDEKICK_OPENCODE_BIN = bin;
   process.env.SIDEKICK_OPENCODE_CLI = '1';
   t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
-  const {runCliWorker} = await import('./cli-worker.mjs');
+  const {runCliWorker} = await import('../src/cli-worker.mjs');
   await assert.rejects(
     runCliWorker({model:'test-model', task:'First error?', items:new Map([['build.log','private fixture']])}),
     error => error.reason === 'model_unavailable' && /does not list --standalone, --archived/.test(error.message)
@@ -1483,7 +1483,7 @@ test('a turned-off OpenCode CLI is never started, not even for the check', async
   assert.equal(existsSync(log), false);
 });
 test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
-  const {openCodePreflight} = await import('./cli-worker.mjs');
+  const {openCodePreflight} = await import('../src/cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-hung-opencode-'));
   t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 5}));
   const pids = path.join(dir, 'pids.txt');
@@ -1506,7 +1506,7 @@ test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a t
   }
 });
 test('a Windows npm global install is found through its package executable, never a script shim', {skip: process.platform !== 'win32'}, async t => {
-  const {findOpenCode} = await import('./cli-worker.mjs');
+  const {findOpenCode} = await import('../src/cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-npm-opencode-'));
   const saved = Object.fromEntries(['PATH', 'SIDEKICK_OPENCODE_BIN', 'LOCALAPPDATA', 'USERPROFILE', 'HOME'].map(key => [key, process.env[key]]));
   t.after(async () => {

@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
-import {currentSession, observations} from './bin/history.mjs';
-import {captureUsage} from './bin/capture-output.mjs';
+import {currentSession, observations} from '../bin/history.mjs';
+import {captureUsage} from '../bin/capture-output.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync,utimesSync,statSync,symlinkSync,mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {createJobs} from './jobs.mjs';
-import {listSessions,sessionPrefix,freeParent,saveResults,parentClient} from './bin/free-parent.mjs';
+import {createJobs} from '../src/jobs.mjs';
+import {listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
 const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
 const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
 test('exact allowlist', () => {

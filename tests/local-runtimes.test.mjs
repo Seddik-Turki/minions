@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/free-sidekick.mjs', import.meta.url));
 let counter = 0;
 
 // A fake OpenAI-compatible runtime. `kind` only changes the shape of its model list and the way it refuses
@@ -71,7 +71,7 @@ function forbidHosted(t) {
 }
 async function freshWorker() {
   process.env.SIDEKICK_MEMORY = path.join(tmpdir(), 'local-runtimes-memory-' + process.pid + '-' + (++counter));
-  return import('./worker.mjs?local-runtimes=' + counter);
+  return import('../src/worker.mjs?local-runtimes=' + counter);
 }
 const ask = {task: 'Read the code', terminalOutput: 'code 777', confidential: true};
 
@@ -164,7 +164,7 @@ test('a runtime that stalls after sending headers times out instead of hanging',
   const stalled = await startRuntime(t, {kind: 'lmstudio', hang: 'chat'});
   const lists = await startRuntime(t, {kind: 'llamacpp', hang: 'models'});
   setEnv(t, {SIDEKICK_LMSTUDIO_URL: stalled.url, SIDEKICK_LLAMACPP_URL: lists.url, SIDEKICK_LOCAL_PROBE_MS: '300'});
-  const runtimes = await import('./local-runtimes.mjs');
+  const runtimes = await import('../src/local-runtimes.mjs');
   // The probe's deadline covers reading the body, not only the headers.
   let started = Date.now();
   await assert.rejects(runtimes.probeToolUse('lmstudio', 'fixture-model'), /did not answer the tool-use probe \(timed out\)/);

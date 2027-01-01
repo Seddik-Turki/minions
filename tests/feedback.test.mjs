@@ -6,9 +6,9 @@ import {mkdtemp, mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {AREAS, buildIssue, createFeedback, defaultRepo, prefillUrl, runFeedback, sanitize} from './feedback.mjs';
+import {AREAS, buildIssue, createFeedback, defaultRepo, prefillUrl, runFeedback, sanitize} from '../src/feedback.mjs';
 
-const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/free-sidekick.mjs', import.meta.url));
 const fields = {title: 'Delegate fails with fetch failed on slow links', summary: 'Every route failed on the first request, then succeeded on retry.',
   expected: 'The first request should succeed.', evidence: 'status=unavailable reasonCode=all_routes_failed\nroute groq: fetch failed',
   fix: 'Give connection attempts longer to finish.', area: 'delegation', host: 'claude'};
@@ -67,7 +67,7 @@ test('buildIssue is deterministic, sectioned, bounded and bound to the exact tex
 });
 
 test('the issue form fields match what the prefilled link sets', async () => {
-  const form = await readFile(new URL('./.github/ISSUE_TEMPLATE/minions-feedback.yml', import.meta.url), 'utf8');
+  const form = await readFile(new URL('../.github/ISSUE_TEMPLATE/minions-feedback.yml', import.meta.url), 'utf8');
   const ids = [...form.matchAll(/^\s+id:\s*(\S+)/gm)].map(match => match[1]);
   const link = prefillUrl(buildIssue(fields, {repo: 'o/r'}));
   const params = new URL(link.url).searchParams;
@@ -78,7 +78,7 @@ test('the issue form fields match what the prefilled link sets', async () => {
   assert.equal(params.get('template'), 'minions-feedback.yml');
   assert.ok(form.includes(Object.values(AREAS).at(-1)) && Object.values(AREAS).every(label => form.includes(label)), 'every area is a dropdown option');
   assert.match(form, /type: checkboxes[\s\S]*required: true/, 'the reporter confirms the text themselves');
-  const config = await readFile(new URL('./.github/ISSUE_TEMPLATE/config.yml', import.meta.url), 'utf8');
+  const config = await readFile(new URL('../.github/ISSUE_TEMPLATE/config.yml', import.meta.url), 'utf8');
   assert.match(config, /blank_issues_enabled: true/);
   const huge = prefillUrl(buildIssue({...fields, summary: 'word '.repeat(700), evidence: 'e'.repeat(5000)}, {repo: 'o/r'}));
   assert.equal(huge.complete, false);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
-  const root=fileURLToPath(new URL('.',import.meta.url));
+  const root=fileURLToPath(new URL('..',import.meta.url));
   const dir=await mkdtemp(path.join(tmpdir(),'minions-packed-'));
   const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
   try {

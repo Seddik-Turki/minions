@@ -1,4 +1,4 @@
-import {discoverOpenRouter} from '../discovery.mjs';
+import {discoverOpenRouter} from '../src/discovery.mjs';
 
 try {
   console.log(JSON.stringify(await discoverOpenRouter(),null,2));

@@ -12,7 +12,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const packageInfo = () => { try { return JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8')); } catch { return {}; } };
+const packageInfo = () => { try { return JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8')); } catch { return {}; } };
 export const defaultRepo = () => /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(packageInfo().repository?.url ?? '')?.[1] ?? 'Seddik-Turki/minions';
 const validRepo = repo => typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repo);
 const TEMPLATE = 'minions-feedback.yml';

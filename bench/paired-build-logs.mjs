@@ -8,7 +8,7 @@ const root = await mkdtemp(path.join(os.tmpdir(), 'minions-paired-logs-'));
 try {
   process.env.SIDEKICK_MEMORY = path.join(root, 'history.ndjson');
   process.env.SIDEKICK_ROOT = root;
-  const {delegate} = await import('../worker.mjs');
+  const {delegate} = await import('../src/worker.mjs');
   for (const [pair, line] of [45, 172, 276].entries()) {
     const tickets = new Set();
     while (tickets.size < 3) tickets.add(randomUUID().slice(0, 8));

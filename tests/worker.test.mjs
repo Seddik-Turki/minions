@@ -24,7 +24,7 @@ test('MCP reports route changes before the final answer only when the caller req
   function exchange(token) {
     const params={...request.params,_meta:{progressToken:token}};
     const input=JSON.stringify({...request,params})+'\n';
-    const output=execFileSync(process.execPath,['--import',pathToFileURL(mock).href,fileURLToPath(new URL('./server.mjs',import.meta.url))],{
+    const output=execFileSync(process.execPath,['--import',pathToFileURL(mock).href,fileURLToPath(new URL('../src/server.mjs',import.meta.url))],{
       input,encoding:'utf8',env:{...process.env,SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'progress-'+String(token)),
         SIDEKICK_ROUTES:'',SIDEKICK_GROQ_FREE_KEY:'fixture',SIDEKICK_NVIDIA_FREE_KEY:'fixture',SIDEKICK_OPENROUTER_FREE_KEY:''}
     });
@@ -43,7 +43,7 @@ delete process.env.SIDEKICK_GROQ_FREE_KEY;
 delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
 delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 Object.assign(process.env,{SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'events'),SIDEKICK_ROUTES:'deepseek,cohere'});
-const {delegate,catalog,routes,remember,listWorkspace}=await import('./worker.mjs');
+const {delegate,catalog,routes,remember,listWorkspace}=await import('../src/worker.mjs');
 test('workspace discovery returns eligible names and enforces the snapshot boundary',async()=>{
   for(const name of ['sample-visible.js','.sample-private','sample-private.key','secret.sample']) await writeFile(path.join(dir,name),'fixture');
   assert.deepEqual(await listWorkspace({query:'SAMPLE'}),{entries:[{path:'sample-visible.js',type:'file'}],truncated:false});
@@ -95,7 +95,7 @@ test('429 falls through to a tool-using free worker, records its evidence and ho
 
 
 test('probe proof requires a matching answer and a read from the worker that served it',async()=>{
-  const {verifiedProbe}=await import('./worker.mjs');
+  const {verifiedProbe}=await import('../src/worker.mjs');
   const proof=(provider,tools,extras={})=>({status:'completed',served:{provider,model:'example'},answer:'marker-42',
     attempts:[{platform:provider,model:'example',tools,...extras}]});
   for(const [provider,tools] of [['antigravity',['view_file']],['codex',['read_input']],['opencode',['glob','grep']],['groq',['search_text']]])

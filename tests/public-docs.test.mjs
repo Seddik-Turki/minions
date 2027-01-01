@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discoverDocs} from './public-docs.mjs';
+import {discoverDocs} from '../src/public-docs.mjs';
 
 test('discovery uses the commit tree and returns readable, pinned documentation',async()=>{
   const commit='a'.repeat(40),tree='b'.repeat(40);

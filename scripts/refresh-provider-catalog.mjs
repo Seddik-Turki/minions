@@ -1,5 +1,5 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
-import { advertisedFreeModels, discoverOpenRouter, openRouterProviderCoverage } from '../discovery.mjs';
+import { advertisedFreeModels, discoverOpenRouter, openRouterProviderCoverage } from '../src/discovery.mjs';
 
 const [directory, gateway] = await Promise.all([advertisedFreeModels(), discoverOpenRouter()]);
 if (gateway.lookupErrors.length) throw new Error('Incomplete OpenRouter endpoint lookup. Retry the refresh.');

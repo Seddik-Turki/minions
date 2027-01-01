@@ -13,7 +13,7 @@ if ($ProbeOpenRouterModel) {
     if ($Configure -or $Probe -or $ProbeRoute) { throw 'Select a single probe mode' }
     $env:SIDEKICK_ROOT=(Resolve-Path -LiteralPath $Workspace).Path
     if (!$env:SIDEKICK_MEMORY) { $env:SIDEKICK_MEMORY=Join-Path $env:SIDEKICK_ROOT '.sidekick/observations.ndjson' }
-    & node (Join-Path $package 'server.mjs') --probe-openrouter $ProbeOpenRouterModel
+    & node (Join-Path $package 'src' 'server.mjs') --probe-openrouter $ProbeOpenRouterModel
     exit $LASTEXITCODE
 }
 $routeCatalog = Get-Content -Raw -LiteralPath (Join-Path $package 'routes.json') | ConvertFrom-Json
@@ -90,9 +90,9 @@ Remove-Item Env:FREELLMAPI_ADMIN_TOKEN -ErrorAction SilentlyContinue
 $env:SIDEKICK_GATEWAY = $ClaudeRouterUrl
 $env:SIDEKICK_ROOT = (Resolve-Path -LiteralPath $Workspace).Path
 if (!$env:SIDEKICK_MEMORY) { $env:SIDEKICK_MEMORY = Join-Path $env:SIDEKICK_ROOT '.sidekick/observations.ndjson' }
-if ($ProbeRoute) { & node (Join-Path $package 'server.mjs') --probe $ProbeRoute }
-elseif ($Probe) { & node (Join-Path $package 'server.mjs') --probe }
-else { & node (Join-Path $package 'server.mjs') }
+if ($ProbeRoute) { & node (Join-Path $package 'src' 'server.mjs') --probe $ProbeRoute }
+elseif ($Probe) { & node (Join-Path $package 'src' 'server.mjs') --probe }
+else { & node (Join-Path $package 'src' 'server.mjs') }
 exit $LASTEXITCODE
 
 

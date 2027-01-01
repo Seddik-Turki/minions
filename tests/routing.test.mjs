@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
-import {createJobs} from './jobs.mjs';
-import {discoverArena,discoverKilo,discoverOpenRouter,probeKilo} from './discovery.mjs';
+import {createJobs} from '../src/jobs.mjs';
+import {discoverArena,discoverKilo,discoverOpenRouter,probeKilo} from '../src/discovery.mjs';
 test('Arena discovery lists accessible IDs without inferring funding or tool support',async t=>{
   let calls=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -37,7 +37,7 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 // A real OpenCode install must not be used by tests.
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
-const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+const {delegate,catalog}=await import('../src/worker.mjs?fixture=direct');
 test('Kilo discovery checks explicit prices, tools and optional image input before listing an ID',async t=>{
   const row={id:'org/text:free',isFree:true,pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
   const image={...row,id:'org/image:free',architecture:{input_modalities:['image','text']}};
@@ -106,7 +106,7 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');
   t.after(()=>{delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=explicit-candidate');
+  const worker=await import('../src/worker.mjs?fixture=explicit-candidate');
   const model='fixture/coder:free';
   const args={task:'Read the marker',terminalOutput:'verified sample',onlyRoute:model};
   const pricing={prompt:'0',completion:'0'};
@@ -153,7 +153,7 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
 });
 test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID candidates',async t=>{
-  const {openRouterFreeModelId}=await import('./discovery.mjs');
+  const {openRouterFreeModelId}=await import('../src/discovery.mjs');
   const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
   delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
   t.after(()=>{if(original!==undefined) process.env.SIDEKICK_OPENROUTER_FREE_KEY=original;});
@@ -260,7 +260,7 @@ async function liveVisionWorker(t,fixture) {
   });
   process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
   process.env.SIDEKICK_MEMORY=path.join(root,fixture+'-memory');
-  const worker=await import('./worker.mjs?fixture='+fixture);
+  const worker=await import('../src/worker.mjs?fixture='+fixture);
   const others=worker.routes.map(r=>r.model);
   worker.routes.push({id:'fixture-seer',transport:'direct-or-gateway',profile:'fixture-seer',platform:'openrouter',model:seer,
     tier:'free-model',capabilities:['text','tools','vision'],source:'https://openrouter.ai/'+seer});
@@ -382,7 +382,7 @@ test('an OpenRouter key enables the pinned free models directly and the gateway 
     process.env.SIDEKICK_ROUTES=previousRoutes;
     process.env.SIDEKICK_MEMORY=previousMemory;
   });
-  const worker=await import('./worker.mjs?fixture=openrouter');
+  const worker=await import('../src/worker.mjs?fixture=openrouter');
   let requests=0;
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     requests++;
@@ -408,7 +408,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'doc-range-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
-  const worker=await import('./worker.mjs?fixture=doc-range');
+  const worker=await import('../src/worker.mjs?fixture=doc-range');
   const base='https://github.com/example/docs/blob/main/guide.md';
   const file=base+'#L3-L4';
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
@@ -482,7 +482,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
 test('early GitHub passages fit the byte budget even when the changelog does not',async t=>{
-  const worker=await import('./worker.mjs?fixture=large-changelog');
+  const worker=await import('../src/worker.mjs?fixture=large-changelog');
   const base='https://github.com/example/docs/blob/main/changes.md';
   const raw='https://raw.githubusercontent.com/example/docs/main/changes.md';
   const first=base+'#L1',third=raw+'#L3';
@@ -563,7 +563,7 @@ test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old
   for(const [i,entry] of cases.entries()){
     [status,header]=entry;
     process.env.SIDEKICK_MEMORY=path.join(root,'retry-header-'+i);
-    const worker=await import('./worker.mjs?fixture=retry-header-'+i);
+    const worker=await import('../src/worker.mjs?fixture=retry-header-'+i);
     const route=worker.routes.find(r=>r.id==='groq');
     await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({route:route.profile,model:route.model,cooldown:1e20})+'\n');
     const result=await worker.delegate({task:'Reply done',onlyRoute:'groq'});
@@ -584,14 +584,14 @@ test('repeated missing-model responses back off across restarts and reset after 
   });
   const args={task:'Reply done',onlyRoute:'groq'};
   for(const delay of [120000,240000,480000,960000,1920000,3600000,3600000]){
-    const worker=await import('./worker.mjs?missing='+now);
+    const worker=await import('../src/worker.mjs?missing='+now);
     const result=await worker.delegate(args);
     assert.equal(result.attempts[0].recheckMs,delay);
     assert.equal(Date.parse(result.retryAt),now+delay);
     assert.equal((await worker.delegate(args)).attempts[0].error,'cooldown');
     now+=delay+1;
   }
-  const worker=await import('./worker.mjs?missing=recovery');
+  const worker=await import('../src/worker.mjs?missing=recovery');
   missing=false;
   assert.equal((await worker.delegate(args)).status,'completed');
   missing=true;
@@ -601,7 +601,7 @@ test('an exact route never substitutes another worker or hands off to a native a
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'exact-route-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
-  const worker=await import('./worker.mjs?fixture=exact-route');
+  const worker=await import('../src/worker.mjs?fixture=exact-route');
   const calls=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     calls.push(JSON.parse(opts.body).model);
@@ -620,7 +620,7 @@ test('an exact route never substitutes another worker or hands off to a native a
   await assert.rejects(worker.delegate({...args,prefer:'nemotron'}),/different routes/);
 });
 test('a free second opinion omits the earlier model throughout failover',async t=>{
-  const worker=await import('./worker.mjs?fixture=second-opinion');
+  const worker=await import('../src/worker.mjs?fixture=second-opinion');
   const earlier=worker.routes.find(r=>r.id==='laguna').model;
   const calls=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -639,7 +639,7 @@ test('Groq rejection receipts retain the round and recognized code without provi
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'rejection-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
-  const worker=await import('./worker.mjs?fixture=rejection');
+  const worker=await import('../src/worker.mjs?fixture=rejection');
   let code='tool_use_failed';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
@@ -666,7 +666,7 @@ test('an oversized input preserves retry timing for remaining limited models',as
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'context-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
-  const worker=await import('./worker.mjs?fixture=context');
+  const worker=await import('../src/worker.mjs?fixture=context');
   const now=Date.now();
   t.mock.method(Date,'now',()=>now);
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -687,11 +687,11 @@ test('an oversized input preserves retry timing for remaining limited models',as
   assert.equal(Date.parse(mixed.retryAt),now+83000);
 });
 test('capability views annotate stored quota windows with resetPassed at read time only',async t=>{
-  const {annotateQuotaFreshness}=await import('./bin/history.mjs');
+  const {annotateQuotaFreshness}=await import('../bin/history.mjs');
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'quota-freshness-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
-  const worker=await import('./worker.mjs?fixture=quota-freshness');
+  const worker=await import('../src/worker.mjs?fixture=quota-freshness');
   const route=worker.routes.find(r=>r.id==='groq');
   const sibling=worker.routes.find(r=>r.id==='groq-vision');
   const now=Date.parse('2026-11-28T12:00:00.000Z');
@@ -741,7 +741,7 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'summary-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
-  const worker=await import('./worker.mjs?fixture=summary');
+  const worker=await import('../src/worker.mjs?fixture=summary');
   const route=worker.routes.find(r=>r.id==='groq');
   const until=Date.now()+60000;
   const sibling=worker.routes.find(r=>r.id==='groq-vision');
@@ -797,7 +797,7 @@ test('JSON validation reports an unsampled syntax error and physical JSONL recor
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'json-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
-  const worker=await import('./worker.mjs?fixture=json-check');
+  const worker=await import('../src/worker.mjs?fixture=json-check');
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model,messages,tools}=JSON.parse(opts.body);
     const last=messages.at(-1);
@@ -972,7 +972,7 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'docs-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=docs');
+  const worker=await import('../src/worker.mjs?fixture=docs');
   const source='https://github.com/example/docs/blob/main/guide.md';
   let downloads=0,oversized=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -1249,7 +1249,7 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'column-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=columns');
+  const worker=await import('../src/worker.mjs?fixture=columns');
   const file='generated.txt';
   await writeFile(path.join(root,file),'prefix\r\n'+'x'.repeat(15000)+'MARK'+'y'.repeat(1020)+'value=73');
   const pages=[];
@@ -1279,7 +1279,7 @@ test('session usage retains observed Groq quota on 429 without inventing missing
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'quota-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=quota');
+  const worker=await import('../src/worker.mjs?fixture=quota');
   const jobs=createJobs(worker.delegate);
   assert.deepEqual(jobs.session_usage().rateLimits,[]);
   const headers={'x-ratelimit-remaining-requests':'0','x-ratelimit-limit-requests':'1000',
@@ -1304,7 +1304,7 @@ test('session usage includes failed answers, preserves partial counts and ignore
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'usage-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=usage');
+  const worker=await import('../src/worker.mjs?fixture=usage');
   const jobs=createJobs(worker.delegate);
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model}=JSON.parse(opts.body);
@@ -1327,9 +1327,9 @@ test('editFile lets a worker inspect a helper but confines its proposals to the 
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'scoped-edit');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=scoped-edit');
+  const worker=await import('../src/worker.mjs?fixture=scoped-edit');
   const files=['quota.cjs','text.cjs'];
-  for(const file of files) await writeFile(path.join(root,file),await readFile(new URL('./demo/'+file,import.meta.url)));
+  for(const file of files) await writeFile(path.join(root,file),await readFile(new URL('../demo/'+file,import.meta.url)));
   const args={task:'Fix the quota check',files,proposeEdit:true,editFile:files[0],onlyRoute:'groq'};
   await assert.rejects(worker.delegate({...args,editFile:'unknown.cjs'}),/local source path/);
   let round=0;
@@ -1361,9 +1361,9 @@ test('a compact edit proposal matches the original line and leaves the workspace
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'edit-history');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=edit');
+  const worker=await import('../src/worker.mjs?fixture=edit');
   const file='retry.cjs';
-  const source=await readFile(new URL('./demo/retry.cjs',import.meta.url),'utf8');
+  const source=await readFile(new URL('../demo/retry.cjs',import.meta.url),'utf8');
   await writeFile(path.join(root,file),source);
   const before=source.split(/\r?\n/)[3];
   const after='  return schedule(callback, delayMs);';
@@ -1423,7 +1423,7 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'cancelled-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=cancelled-usage');
+  const worker=await import('../src/worker.mjs?fixture=cancelled-usage');
   const jobs=createJobs(worker.delegate);
   const pending=Promise.withResolvers();
   const file='cancel-input.txt';
@@ -1460,7 +1460,7 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,incompleteResponses:0});
 });
 test('parallel duplicate reads retain full evidence once and reply to each tool call',async t=>{
-  const worker=await import('./worker.mjs?fixture=repeat-read');
+  const worker=await import('../src/worker.mjs?fixture=repeat-read');
   const file='repeated-source.txt';
   await writeFile(path.join(root,file),('source evidence '.repeat(8)+'\n').repeat(30));
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -1484,7 +1484,7 @@ test('small files support a dependent second read in the same delegation',async 
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
   await writeFile(path.join(root,'caller.mjs'),"export {units} from './constant.mjs';");
   await writeFile(path.join(root,'constant.mjs'),"export const units = 'milliseconds';");
-  const worker=await import('./worker.mjs?fixture=follow-import');
+  const worker=await import('../src/worker.mjs?fixture=follow-import');
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model,tools}=JSON.parse(opts.body);
     const evidence=messages.filter(m=>m.role==='tool');
@@ -1507,7 +1507,7 @@ test('a 429 tries a different vendor first and retains a working sibling model',
   const oldMemory=process.env.SIDEKICK_MEMORY;
   t.after(()=>{process.env.SIDEKICK_MEMORY=oldMemory;});
   process.env.SIDEKICK_MEMORY=path.join(root,'vendor-fallback');
-  const worker=await import('./worker.mjs?fixture=vendor-fallback');
+  const worker=await import('../src/worker.mjs?fixture=vendor-fallback');
   const siblings=worker.routes.filter(r=>r.platform==='groq');
   const [first,sibling]=siblings;
   const alternates=worker.routes.filter(r=>r.platform==='nvidia').map(r=>r.model);
@@ -1529,7 +1529,7 @@ test('a 429 tries a different vendor first and retains a working sibling model',
 test('log searches preserve overwritten progress frames and expose distant errors',async t=>{
   const capture='start\r\nprogress\r'+'x'.repeat(14000)+' ERR\x1b[31mOR\x1b[0m E451 missing map\rdone';
   await writeFile(path.join(root,'build.log'),capture);
-  const worker=await import('./worker.mjs?fixture=log-search');
+  const worker=await import('../src/worker.mjs?fixture=log-search');
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
@@ -1564,7 +1564,7 @@ test('bullet line citations attach excerpts only for exact quotes that match one
     '- **Line 120**: `'+row('west',120,999,120)+'`',
     '- **Line 900**: `'+row('west',900)+'`'
   ].join('\n');
-  const worker=await import('./worker.mjs?fixture=bullet-citations');
+  const worker=await import('../src/worker.mjs?fixture=bullet-citations');
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
@@ -1617,7 +1617,7 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
   // Clear the process's synthetic 429 by using a separate, untouched vision route history.
   const visionDir=await mkdtemp(path.join(tmpdir(),'sidekick-vision-'));
   process.env.SIDEKICK_MEMORY=path.join(visionDir,'memory');
-  const visionWorker=await import('./worker.mjs?fixture=vision');
+  const visionWorker=await import('../src/worker.mjs?fixture=vision');
   const visionRoute=visionWorker.routes.find(r=>r.id==='groq-vision');
   await visionWorker.remember({model:visionRoute.id,capability:'tools',supported:false,source:visionRoute.source});
   const visual=await visionWorker.delegate({task:'Colors?',files:['panel.png']});
@@ -1695,7 +1695,7 @@ test('parallel jobs share load and an overlapping success preserves a provider c
   const dir=await mkdtemp(path.join(tmpdir(),'sidekick-parallel-'));
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(dir,'events');
-  const worker=await import('./worker.mjs?fixture=parallel');
+  const worker=await import('../src/worker.mjs?fixture=parallel');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
   const original=globalThis.fetch;
   t.after(()=>{globalThis.fetch=original;});
@@ -1741,7 +1741,7 @@ test('a follow-up can reuse the actual served model after failover and recover i
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'reuse-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=reuse-model');
+  const worker=await import('../src/worker.mjs?fixture=reuse-model');
   const jobs=createJobs(worker.delegate);
   const requests=[];
   let rejectModel=worker.routes.find(r=>r.id==='groq').model;
@@ -1847,7 +1847,7 @@ test('keyed first-turn retries share work before and after completion and follow
 });
 
 test('project fallback policy takes precedence and can tighten a retained native handoff',async()=>{
-  const {applyFallbackPolicy,capabilityReport}=await import('./worker.mjs');
+  const {applyFallbackPolicy,capabilityReport}=await import('../src/worker.mjs');
   const reportedPolicy=async()=>(await capabilityReport({view:'summary'})).fallbackPolicy;
   const {mkdir,rm}=await import('node:fs/promises');
   const directory=path.join(root,'.sidekick');
@@ -1890,7 +1890,7 @@ test('checked answers influence task-specific selection and revisions count once
   });
   process.env.SIDEKICK_MEMORY=path.join(directory,'memory');
   delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
-  const worker=await import('./worker.mjs?fixture=reviews');
+  const worker=await import('../src/worker.mjs?fixture=reviews');
   globalThis.fetch=async(url,opts)=>{
     const {model}=JSON.parse(opts.body);
     return Response.json({model,choices:[{message:{content:'fixture answer'}}]});
@@ -1930,7 +1930,7 @@ test('anonymous OVH routes need no key, send no Authorization header and appear 
       :{role:'assistant',content:'E777 on line 2'};
     return Response.json({model:body.model,choices:[{message:answer}],usage:{prompt_tokens:3,completion_tokens:2}});
   };
-  const worker=await import('./worker.mjs?fixture=ovh-anonymous');
+  const worker=await import('../src/worker.mjs?fixture=ovh-anonymous');
   const deepseek=(await worker.catalog()).find(r=>r.id==='deepseek');
   assert.equal(deepseek.enabled,true);
   assert.equal(deepseek.transport,'direct');
@@ -1957,7 +1957,7 @@ test('capability summary carries per-task performance only for task kinds a rout
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'quality-memory.ndjson');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
-  const worker=await import('./worker.mjs?fixture=quality-memory');
+  const worker=await import('../src/worker.mjs?fixture=quality-memory');
   await writeFile(path.join(root,'quality-panel.png'),Buffer.from('89504e470d0a1a0a','hex'));
   const vision=worker.routes.find(r=>r.id==='groq-vision');
   // The image route answers directly; no tool round is needed for this synthetic history.
@@ -2051,7 +2051,7 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
   const file = path.join(root, 'discovered-summary-history');
   process.env.SIDEKICK_MEMORY = file;
   t.after(() => { process.env.SIDEKICK_MEMORY = previous; });
-  const worker = await import('./worker.mjs?fixture=discovered-summary-history');
+  const worker = await import('../src/worker.mjs?fixture=discovered-summary-history');
   const before = await worker.capabilityReport({view:'summary'});
   assert.equal(before.discoveredModelHistory, undefined);
   let requests = 0;
@@ -2080,7 +2080,7 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
 });
 
 test('catalog discovery checks all advertised prices across context tiers', async t => {
-  const {advertisedFreeModels} = await import('./discovery.mjs');
+  const {advertisedFreeModels} = await import('../src/discovery.mjs');
   const base = {input:0, output:0};
   const tier = {...base, cache_read:0, tier:{type:'context', size:32000}};
   const costs = {
@@ -2119,7 +2119,7 @@ test('numeric underflow cannot advertise free inference in either catalog', asyn
     endpoint.pricing.request = url.includes('/fee:free') ? 'POSITIVE' : 'ZERO';
     return raw({data: {endpoints: [endpoint]}});
   });
-  const {advertisedFreeModels} = await import('./discovery.mjs');
+  const {advertisedFreeModels} = await import('../src/discovery.mjs');
   assert.deepEqual((await advertisedFreeModels()).models.map(m => m.model), ['free']);
   const gateway = await discoverOpenRouter();
   assert.equal(gateway.catalogCandidates, 2);
@@ -2127,7 +2127,7 @@ test('numeric underflow cannot advertise free inference in either catalog', asyn
 });
 
 test('single-upstream coverage counts distinct named alternatives and separates unknowns', async () => {
-  const {openRouterProviderCoverage} = await import('./discovery.mjs');
+  const {openRouterProviderCoverage} = await import('../src/discovery.mjs');
   const rows = [
     {model:'single', providers:['A', 'A']}, {model:'shared', providers:['B', 'A']},
     {model:'unattributed', providers:[]}, {model:'lowercase', providers:['a']}
@@ -2169,9 +2169,10 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   const dir = await mkdtemp(path.join(tmpdir(), 'minions-refresh-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
   await mkdir(path.join(dir, 'scripts'));
+  await mkdir(path.join(dir, 'src'));
   await mkdir(path.join(dir, 'docs'));
-  for (const name of ['scripts/refresh-provider-catalog.mjs', 'discovery.mjs', 'routes.json', 'providers.json']) {
-    await cp(new URL('./' + name, import.meta.url), path.join(dir, name));
+  for (const name of ['scripts/refresh-provider-catalog.mjs', 'src/discovery.mjs', 'routes.json', 'providers.json']) {
+    await cp(new URL('../' + name, import.meta.url), path.join(dir, name));
   }
   const file = path.join(dir, 'docs/free-provider-catalog.json');
   const summary = path.join(dir, 'summary.md');
@@ -2274,7 +2275,7 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
 });
 
 test('OpenRouter budget distinguishes exact fits, missing limits and known shortfalls', async () => {
-  const {assessOpenRouterBudget} = await import('./discovery.mjs');
+  const {assessOpenRouterBudget} = await import('../src/discovery.mjs');
   const endpoint = {provider: 'exact', contextLength: 10, maxPromptTokens: 8, maxCompletionTokens: 2};
   const image = {model: 'image', contextLength: 10, inputModalities: ['image'], endpointLimits: [
     endpoint, {...endpoint, provider: 'unpublished', maxPromptTokens: null},
@@ -2336,7 +2337,7 @@ test('OpenRouter budget distinguishes exact fits, missing limits and known short
 });
 
 test('block edits check every original line before returning a complete function', async t => {
-  const worker=await import('./worker.mjs?fixture=block-edit');
+  const worker=await import('../src/worker.mjs?fixture=block-edit');
   const file='block.cjs';
   const before='function twice(n) {\n  return n;\n}';
   const after='function twice(n) {\n  return n * 2;\n}';

@@ -4,15 +4,15 @@ import {randomUUID} from 'node:crypto';
 import {readFile,realpath,writeFile,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {listCaptures,validCaptureId} from '../bin/capture-output.mjs';
 import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,assessOpenRouterBudget,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const resultsDir=process.env.SIDEKICK_FCC_RESULTS;
-const jobs=createJobs(delegate,resultsDir ? (await import('./bin/free-parent.mjs')).saveResults(resultsDir) : undefined);
+const jobs=createJobs(delegate,resultsDir ? (await import('../bin/free-parent.mjs')).saveResults(resultsDir) : undefined);
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
-const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const {version}=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 const resources=[
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
@@ -199,8 +199,8 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
-        : resource.uri==='skill://sidekick-usage/SKILL.md' ? await readFile(new URL('./codex/skills/sidekick-usage/SKILL.md',import.meta.url),'utf8')
-        : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
+        : resource.uri==='skill://sidekick-usage/SKILL.md' ? await readFile(new URL('../codex/skills/sidekick-usage/SKILL.md',import.meta.url),'utf8')
+        : await readFile(new URL('../skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
       break;
     }

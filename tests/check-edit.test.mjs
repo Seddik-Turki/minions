@@ -4,7 +4,7 @@ import {mkdtempSync, writeFileSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import { checkProposal, previewProposal, editPatch } from './bin/check-edit.mjs';
+import { checkProposal, previewProposal, editPatch } from '../bin/check-edit.mjs';
 
 test('CRLF source', () => assert.equal(checkProposal('a\r\nb\r\n', { line: 2, before: 'b', after: 'B' }), 'current'));
 test('CR lines', () => assert.equal(checkProposal('a\rb', { line: 2, before: 'b', after: 'c' }), 'current'));

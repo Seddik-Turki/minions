@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+const bin = fileURLToPath(new URL('../bin/free-sidekick.mjs', import.meta.url));
 // Synthetic keys stop the CLI from reading the developer's saved keys.
 const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia',
   SIDEKICK_OPENROUTER_FREE_KEY: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0', FREELLMAPI_URL: '',
@@ -830,7 +830,7 @@ test('both MCP surfaces explain an empty roster: blocked until reset, on cooldow
   // doctor-style fake: OpenCode counts as installed because the file exists; serve never runs it here.
   const fakeOpenCode = path.join(workspace, 'opencode.mjs');
   await writeFile(fakeOpenCode, openCodeHelp + "throw Error('must not run beyond --help');");
-  const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url), 'utf8'));
+  const routes = JSON.parse(await readFile(new URL('../routes.json', import.meta.url), 'utf8'));
   const route = id => routes.find(r => r.id === id);
   const now = Date.now();
   const charge = id => ({time: new Date(now - 60000).toISOString(), route: route(id).profile, model: route(id).model,
@@ -1297,17 +1297,17 @@ test('installed host instructions match the skill on targeted search and the lea
     assert.match(claude, /known error string or name narrows a large log to a few lines, search for it yourself first/);
     assert.match(claude, /instead of starting a native subagent, and whenever the user asks you to/);
     assert.match(claude, /`background: true` \(or `spawn` where listed\) and collect results with `wait_many`/);
-    assert.match(await readFile(new URL('./skills/free-sidekick/SKILL.md', import.meta.url), 'utf8'), /try a targeted native search first/);
-    const planner=await readFile(new URL('./skills/free-sidekick/plan-chart-growth-review.py',import.meta.url),'utf8');
+    assert.match(await readFile(new URL('../skills/free-sidekick/SKILL.md', import.meta.url), 'utf8'), /try a targeted native search first/);
+    const planner=await readFile(new URL('../skills/free-sidekick/plan-chart-growth-review.py',import.meta.url),'utf8');
     for(const host of ['.claude','.agents']) {
       assert.equal(await readFile(path.join(workspace,host,'skills','free-sidekick','plan-chart-growth-review.py'),'utf8'),planner);
     }
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
-      assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
+      assert.equal(block(await readFile(new URL('../' + file, import.meta.url), 'utf8')), claude, file);
     for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md']) {
       const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
-      const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
+      const tracked = await readFile(new URL(`../${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
       assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);
     }
   } finally {await rm(workspace, {recursive: true, force: true});}
@@ -1379,7 +1379,7 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     const home=path.join(root,'home'),log=path.join(root,'probes.log'),fakeBin=path.join(root,'fake-opencode.mjs');
     await mkdir(home);
     await writeFile(fakeBin,openCodeHelp+'process.exit(92);');
-    const ocRoutes=JSON.parse(readFileSync(new URL('./routes.json',import.meta.url),'utf8'))
+    const ocRoutes=JSON.parse(readFileSync(new URL('../routes.json',import.meta.url),'utf8'))
       .filter(r=>r.platform==='opencode' && r.transport==='cli');
     assert.ok(ocRoutes.length>=2,'fixture needs two OpenCode routes');
     const [first,second]=ocRoutes;
@@ -1562,12 +1562,12 @@ test('skill upgrades update managed files and preserve local or legacy edits',as
     install();
     assert.equal(await readFile(skill,'utf8'),local);
     assert.equal(await readFile(ref,'utf8'),'Custom legacy reference');
-    assert.equal(await readFile(path.join(dir,'MODELS.md'),'utf8'),await readFile(new URL('./skills/free-sidekick/MODELS.md',import.meta.url),'utf8'));
+    assert.equal(await readFile(path.join(dir,'MODELS.md'),'utf8'),await readFile(new URL('../skills/free-sidekick/MODELS.md',import.meta.url),'utf8'));
   } finally {await rm(workspace,{recursive:true,force:true});}
 });
 test('the generated model reference matches routes.json and providers.json', () => {
   const generated = execFileSync(process.execPath, [bin, 'models'], {env, encoding: 'utf8'});
-  const committed = readFileSync(fileURLToPath(new URL('./skills/free-sidekick/MODELS.md', import.meta.url)), 'utf8');
+  const committed = readFileSync(fileURLToPath(new URL('../skills/free-sidekick/MODELS.md', import.meta.url)), 'utf8');
   assert.equal(committed.replace(/\r\n/g, '\n'), generated.replace(/\r\n/g, '\n'), 'run: node bin/free-sidekick.mjs models --write');
 });
 test('SIDEKICK_TOOLS=full exposes the complete tool set with long descriptions', async t => {
@@ -1643,7 +1643,7 @@ test('account disable persists for only the selected workspace and wins over a l
 });
 
 test('Codex worker readiness requires a Free ChatGPT profile and omits account identity',async()=>{
-  const {describeCodexAccount}=await import('./bin/codex-account.mjs');
+  const {describeCodexAccount}=await import('../bin/codex-account.mjs');
   assert.equal(describeCodexAccount(null).state,'login_required');
   const account={type:'chatgpt',planType:'free',email:'example@invalid.test'};
   assert.deepEqual(describeCodexAccount(account),{provider:'codex',state:'free_account_ready',freePlanVerified:true});
@@ -1653,7 +1653,7 @@ test('Codex worker readiness requires a Free ChatGPT profile and omits account i
 });
 
 test('Codex worker availability uses the backend included-usage decision',async()=>{
-  const {describeIncludedUsage}=await import('./bin/codex-account.mjs');
+  const {describeIncludedUsage}=await import('../bin/codex-account.mjs');
   const status={provider:'codex',freePlanVerified:true};
   const snapshot={primary:{usedPercent:0,windowDurationMins:300,resetsAt:1}};
   assert.equal(describeIncludedUsage(status,{ordinaryUsageAllowed:false,rateLimits:snapshot}).state,'included_usage_unavailable');
@@ -1665,7 +1665,7 @@ test('Codex worker availability uses the backend included-usage decision',async(
 });
 
 test('OpenRouter browser login binds its callback and exchanges the matching PKCE verifier',async t=>{
-  const {authorizeOpenRouter}=await import('./bin/openrouter-auth.mjs');
+  const {authorizeOpenRouter}=await import('../bin/openrouter-auth.mjs');
   const {createHash}=await import('node:crypto');
   const localFetch=globalThis.fetch;
   let authorize;
@@ -1754,7 +1754,7 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
   assert.doesNotMatch(stdout+stderr+fresh,/sk-or-synthetic-onboarding/);
 });
 test('OpenRouter denial without state ends the matching login and releases its listener',async t=>{
-  const {authorizeOpenRouter}=await import('./bin/openrouter-auth.mjs');
+  const {authorizeOpenRouter}=await import('../bin/openrouter-auth.mjs');
   const localFetch=globalThis.fetch;
   const exchange=t.mock.method(globalThis,'fetch',()=>{throw Error('Unexpected exchange');});
   let showLink;
@@ -1834,7 +1834,7 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
     }
     await writeFile(path.join(fixture,'mission.txt'),'sample from delegated file');
     const delegation=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,'--input-type=module','-e',
-      "const {delegate}=await import('./worker.mjs'); console.log(JSON.stringify(await delegate({task:'Read mission.txt',files:['mission.txt'],onlyRoute:'codex-free',nativeFallback:false})));"],
+      "const {delegate}=await import('./src/worker.mjs'); console.log(JSON.stringify(await delegate({task:'Read mission.txt',files:['mission.txt'],onlyRoute:'codex-free',nativeFallback:false})));"],
       {cwd:path.dirname(path.dirname(bin)),env:{...testEnv,TEST_QUOTA:'yes',SIDEKICK_ROOT:fixture,SIDEKICK_MEMORY:path.join(fixture,'history'),SIDEKICK_CODEX_FREE_MODEL:'fixture-model'},encoding:'utf8',timeout:10000});
     assert.equal(delegation.status,0,delegation.stderr);
     const result=JSON.parse(delegation.stdout);
@@ -1852,7 +1852,7 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
 
 test('provider inventory refreshes expired snapshots, shares current ones and retains evidence offline',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-provider-inventory-'));
-  const moduleUrl=new URL('./discovery.mjs',import.meta.url).href;
+  const moduleUrl=new URL('../src/discovery.mjs',import.meta.url).href;
   const script=`
     import assert from 'node:assert/strict';
     import {readFile,writeFile} from 'node:fs/promises';
@@ -2571,8 +2571,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['nvidia','groq','gemini','zai','cloudflare','cerebras','cohere-direct']);
-    const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
-    const opencodeTerms=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='opencode');
+    const routes=JSON.parse(await readFile(new URL('../routes.json',import.meta.url),'utf8'));
+    const opencodeTerms=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8')).find(p=>p.id==='opencode');
     assert.equal(onboarding.opencode.terms,opencodeTerms.freeTier);
     assert.equal(onboarding.opencode.termsSource,opencodeTerms.termsSource);
     const ocRoutes=routes.filter(r=>r.platform==='opencode' && r.tier==='free-model');
@@ -2615,7 +2615,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(Object.keys(commands(off)), ['openrouter','local']);
     assert.equal(JSON.parse(off.stderr.split('use the matching command: ').at(-1)).onboarding.opencode,undefined);
     assert.doesNotMatch(off.stderr,/keyless OpenCode setup/i);
-    const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
+    const groqSignup=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
     assert.ok(missing.stderr.includes(groqSignup));
     assert.match(missing.stderr,/enter the key privately.*keys set groq.*resume command/s);
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
@@ -2624,7 +2624,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.ok(doctorMissing.stdout.includes(installGuide));
     assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
-    const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+    const providers=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
     const keyLine=id=>doctorMissing.stdout.split('\n').find(l=>l.includes(providers.find(p=>p.id===id).label+':'))??'';
     assert.match(keyLine('openrouter'),/free-sidekick keys login openrouter/);
     assert.doesNotMatch(keyLine('openrouter'),/key found/);
@@ -2872,7 +2872,7 @@ test('doctor shows a paid-usage OpenCode block as not ready, with its reason and
     for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
     const {spawnSync}=await import('node:child_process');
     const doctor=()=>spawnSync(process.execPath,[bin,'doctor','--workspace',home],{cwd:home,env:base,encoding:'utf8',timeout:20000}).stdout;
-    const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
+    const routes=JSON.parse(await readFile(new URL('../routes.json',import.meta.url),'utf8'));
     const route=id=>routes.find(r=>r.id===id);
     const charged='2026-11-01T10:00:00.000Z';
     const charge=id=>({time:charged,route:route(id).profile,model:route(id).model,platform:'opencode',
@@ -2940,7 +2940,7 @@ test('doctor shows the last observed quota windows from local history, omitting 
   for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
   const {spawnSync}=await import('node:child_process');
   const doctor=()=>spawnSync(process.execPath,[bin,'doctor','--workspace',home],{cwd:home,env:base,encoding:'utf8',timeout:20000}).stdout;
-  const groq=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq');
+  const groq=JSON.parse(await readFile(new URL('../routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq');
   const rowOf=out=>out.split('\n').find(l=>l.includes(' groq '))??'';
   const observed='2026-11-27T12:00:00.000Z', passed='2026-11-27T23:59:00.000Z', future='2099-01-01T00:00:00.000Z';
   const save=rateLimits=>writeFile(memory,JSON.stringify({time:observed,route:groq.profile,model:groq.model,platform:'groq',
@@ -2968,7 +2968,7 @@ test('doctor shows the last observed quota windows from local history, omitting 
 test('keys set-account saves only the Cloudflare account ID, and doctor names the missing half',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-partial-account-');
   await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline');};");
-  const cloudflare=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='cloudflare');
+  const cloudflare=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8')).find(p=>p.id==='cloudflare');
   const account='synthetic-account-7f3a', token='synthetic-cloudflare-token';
   const base={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
     SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
@@ -3051,7 +3051,7 @@ test('capabilities note records a sourced capability in the history a fresh lean
     SIDEKICK_OVH_ANONYMOUS:'0',SIDEKICK_MEMORY:memory,NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
   // The default (lean) surface.
   for(const key of ['SIDEKICK_TOOLS','SIDEKICK_ROUTES','FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_ROOT']) delete childEnv[key];
-  const route=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq-vision');
+  const route=JSON.parse(await readFile(new URL('../routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq-vision');
   const {spawnSync}=await import('node:child_process');
   const note=(...args)=>spawnSync(process.execPath,[bin,'capabilities','note',...args,'--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000});
   const lines=async()=>(await readFile(memory,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
@@ -3144,7 +3144,7 @@ test('connect preserves an existing fallback choice and defaults only new projec
     assert.match(await readFile(path.join(isolated.CODEX_HOME,'config.toml'),'utf8'),/mcp_servers\.free-sidekick/);
     assert.equal(await readFile(path.join(home,'.free-sidekick','fallback-policy'),'utf8'),'FreeOnly');
     assert.equal(await readFile(policy,'utf8'),'AllowNative');
-    const workerUrl=new URL('./worker.mjs',import.meta.url).href;
+    const workerUrl=new URL('../src/worker.mjs',import.meta.url).href;
     const checkPolicy=()=>execFileSync(process.execPath,['--input-type=module','-e',
       "const {applyFallbackPolicy}=await import("+JSON.stringify(workerUrl)+");console.log((await applyFallbackPolicy({status:'native_fallback'})).status)"],
       {env:{...isolated,SIDEKICK_ROOT:home},encoding:'utf8'}).trim();
@@ -3409,7 +3409,7 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.match(delegate.inputSchema.properties.onlyRoute.description,/route ID from the model list.*oc-nemotron.*user names a model, provider or keyless route/s);
   assert.match(delegate.inputSchema.properties.prefer.description,/other providers may take over/);
   assert.match(delegate.description,/Models \(route IDs for onlyRoute or prefer\): .*ollama\(/);
-  assert.match(readFileSync(new URL('./skills/free-sidekick/SKILL.md',import.meta.url),'utf8'),
+  assert.match(readFileSync(new URL('../skills/free-sidekick/SKILL.md',import.meta.url),'utf8'),
     /user names a model, provider or keyless route, set `onlyRoute`[^\n]*rather than switching routes/);
   const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
     task:'Read the marker',terminalOutput:'synthetic marker',onlyRoute:'ollama'}}});
@@ -3570,7 +3570,7 @@ test('default delegate advertises nativeFallback, and false suppresses the nativ
 });
 
 test('long investigation reminder counts small results and restarts on delegation', async () => {
-  const {step, advisory} = await import('./bin/delegation-reminder.mjs');
+  const {step, advisory} = await import('../bin/delegation-reminder.mjs');
   let state = {calls: 0, bytes: 0, cooldown: 0, seen: []};
   function advance(delegation = false) {
     const result = step(state, {delegation, bytes: 100});
@@ -3592,7 +3592,7 @@ test('long investigation reminder counts small results and restarts on delegatio
 
 test('Claude reminder counts only independent qualifying results and resets after delegation', async t => {
   const {dir:home}=await ownedTempDir(t,'minions-reminder-');
-  const script=fileURLToPath(new URL('./bin/delegation-reminder.mjs',import.meta.url));
+  const script=fileURLToPath(new URL('../bin/delegation-reminder.mjs',import.meta.url));
   const {spawnSync}=await import('node:child_process');
   let sequence=0;
   function event(tool='Bash', text='a'.repeat(8000), extra={}) {
@@ -3617,7 +3617,7 @@ test('Claude reminder counts only independent qualifying results and resets afte
 
 test('Bash output capture preserves separate streams and only replaces recoverable text', async t => {
   const {dir}=await ownedTempDir(t,'minions-capture-');
-  const hook=fileURLToPath(new URL('./bin/capture-output.mjs',import.meta.url));
+  const hook=fileURLToPath(new URL('../bin/capture-output.mjs',import.meta.url));
   const capture=(response, extra={})=>execFileSync(process.execPath,[hook],{
     cwd:dir, env:{...process.env,CLAUDE_PROJECT_DIR:dir},
     encoding:'utf8', input:JSON.stringify({cwd:dir, session_id:'fixture',
@@ -3659,7 +3659,7 @@ test('provider findings survive CLI retries and concurrent saves and are visible
     assert.equal(res.status,1);
     assert.doesNotMatch(res.stderr,/private@example/);
   }
-  const url=new URL('./discovery.mjs',import.meta.url).href;
+  const url=new URL('../src/discovery.mjs',import.meta.url).href;
   const script=`import {saveProviderFinding} from ${JSON.stringify(url)};
     await Promise.all(Array.from({length:11},(_,i)=>saveProviderFinding('example-lab',{
       source:'https://example.org/docs',checkedAt:'2026-11-'+String(i+1).padStart(2,'0'),claim:'Finding '+i
@@ -3864,7 +3864,7 @@ test('providers compare describes new-user access before consulting a profile', 
   assert.deepEqual(await readdir(dir),['offline.mjs']);
 });
 test('provider search separates model and host matches from unverified catalog leads',async t=>{
-  const {searchProviderCatalog}=await import('./discovery.mjs');
+  const {searchProviderCatalog}=await import('../src/discovery.mjs');
   const snapshot={openRouterFreeEndpoints:[{model:'example/model:free',providers:['Blue Host','Green Host'],source:'fixture'}],
     candidatesRequiringAccessVerification:{'blue-api':{docs:'fixture',models:['chat','green-model']}}};
   const blue=searchProviderCatalog(' BLUE ',snapshot);
@@ -3880,7 +3880,7 @@ test('provider search separates model and host matches from unverified catalog l
   const report=JSON.parse(run('Google AI Studio').stdout);
   assert.ok(report.namedRoutes.some(r=>r.provider==='gemini'));
   assert.equal(report.availability,'unchecked');
-  const raw=await readFile(new URL('./docs/free-provider-catalog.json',import.meta.url));
+  const raw=await readFile(new URL('../docs/free-provider-catalog.json',import.meta.url));
   const {createHash}=await import('node:crypto');
   assert.equal(report.snapshotSha256,createHash('sha256').update(raw).digest('hex'));
   for (const [query,id] of [['  TOGETHER AI ','togetherai'],['Arena.ai','arena'],['coding-router-preview','arena'],['github-models','github-models']]) {
@@ -3903,7 +3903,7 @@ test('offline OpenRouter discovery uses the bundled snapshot under a network ban
   t.after(() => rm(dir, {recursive: true, force: true}));
   const guard = path.join(dir, 'offline.mjs');
   await writeFile(guard, "globalThis.fetch = () => { throw Error('unexpected catalog request'); };");
-  const raw = await readFile(new URL('./docs/free-provider-catalog.json', import.meta.url));
+  const raw = await readFile(new URL('../docs/free-provider-catalog.json', import.meta.url));
   const args = ['--import', pathToFileURL(guard).href, bin, 'discover', 'openrouter', '--offline'];
   const run = (...extra) => JSON.parse(execFileSync(process.execPath, [...args, ...extra], {cwd: dir}));
   const plain = run();
@@ -3912,7 +3912,7 @@ test('offline OpenRouter discovery uses the bundled snapshot under a network ban
   assert.deepEqual(plain.models, JSON.parse(raw).openRouterFreeEndpoints);
   assert.equal(plain.budget, undefined);
   const report = run('--prompt-tokens', '32768', '--completion-tokens', '4096', '--input-modality', 'image');
-  const {assessOpenRouterBudget} = await import('./discovery.mjs');
+  const {assessOpenRouterBudget} = await import('../src/discovery.mjs');
   assert.deepEqual(report.budget, assessOpenRouterBudget(plain.models, 32768, 4096, 'image'));
 });
 
@@ -3959,7 +3959,7 @@ test('guided key-provider connect reads the marker only through the chosen provi
         : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
       return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}]});
     };`);
-  const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+  const providers=JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
   for(const [provider,reject,model] of [['nvidia',false,'poolside/laguna-xs-2.1'],['nvidia',true],['groq',false],['gemini',false],['gemini',true],['zai',false,'glm-4.5-flash'],['zai',true,'glm-4.5-flash'],['cloudflare',false,'@cf/openai/gpt-oss-120b'],['cloudflare',true],['cerebras',false,'gpt-oss-120b'],['cerebras',true],['cohere-direct',false],['cohere-direct',true]]) {
     const project=await mkdtemp(path.join(root,'project-'));
     await writeFile(log,'');
@@ -3997,7 +3997,7 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     assert.match(run().stderr, /Install fcc-claude/);
     assert.deepEqual(JSON.parse(run('--results').stdout),[]);
     assert.equal(run('--results','--free-parent').status,1);
-    const {sessionPrefix,saveResults}=await import('./bin/free-parent.mjs');
+    const {sessionPrefix,saveResults}=await import('../bin/free-parent.mjs');
     const results=await mkdtemp(path.join(tmpdir(),sessionPrefix(project)));
     try {
       saveResults(results)({delegationId:'123e4567-e89b-12d3-a456-426614174000',turn:1,answer:'PRIVATE_ANS'});
@@ -4018,7 +4018,7 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     assert.deepEqual(Object.keys(servers), ['free-sidekick']);
     const server = servers['free-sidekick'];
     assert.deepEqual(server.args, [bin,'serve','--workspace',project]);
-    const check = "import {applyFallbackPolicy} from " + JSON.stringify(new URL('./worker.mjs',import.meta.url).href) +
+    const check = "import {applyFallbackPolicy} from " + JSON.stringify(new URL('../src/worker.mjs',import.meta.url).href) +
       ";console.log((await applyFallbackPolicy({status:'native_fallback'})).status)";
     assert.equal(execFileSync(server.command, ['--input-type=module','-e',check],
       {env:{...env,...server.env,SIDEKICK_ROOT:project},cwd:project,encoding:'utf8'}).trim(), 'unavailable');
