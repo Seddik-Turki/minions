@@ -1,11 +1,11 @@
 import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
+import {mkdirSync,writeFileSync,utimesSync,statSync,symlinkSync,mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createJobs} from './jobs.mjs';
-import {freeParent,saveResults,parentClient} from './bin/free-parent.mjs';
+import {listSessions,sessionPrefix,freeParent,saveResults,parentClient} from './bin/free-parent.mjs';
 const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
 const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
 test('exact allowlist', () => {
@@ -65,4 +65,38 @@ test('FCC client cannot inherit a paid auto-start model or tier',()=>{
   assert.equal(client.MODEL_OPUS,settings.MODEL);
   assert.ok(!Object.values(client).includes('paid'));
   assert.equal(client.ZAI_API_KEY,undefined);
+});
+
+test('listSessions enforces prefix and receipt filename', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'sessions-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const ok = path.join(root, 'fcc-a1B2c3'), bad = path.join(root, 'xcc-a1B2c3'); mkdirSync(ok); mkdirSync(bad);
+  const u = '123e4567-e89b-12d3-a456-426614174000', good = path.join(ok, u + '-2.json');
+  writeFileSync(good, '{}'); writeFileSync(path.join(ok, u + '-0.json'), '{}');
+  writeFileSync(path.join(ok, u + '-3.txt'), '{}'); writeFileSync(path.join(bad, u + '-1.json'), '{}');
+  writeFileSync(path.join(ok, u + '-4.JSON'), '{}');
+  utimesSync(good, 1000, 1000);
+  const out = listSessions(root, 'fcc-');
+  assert.equal(out.length, 1); assert.equal(out[0].directory, ok);
+  assert.equal(out[0].count, 1); assert.equal(out[0].latest, statSync(good).mtimeMs);
+});
+
+test('FCC session lookup is newest first, ignores directory links and stays in the workspace',t=>{
+  const root=mkdtempSync(path.join(tmpdir(),'minions-sessions-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const other=path.join(root,'other');
+  mkdirSync(other);
+  const prefix=sessionPrefix(root);
+  assert.notEqual(prefix,sessionPrefix(other));
+  assert.deepEqual(listSessions(path.join(root,'missing'),prefix),[]);
+  const dirs=['123abc','def456','short','empty1'].map(id=>path.join(root,prefix+id));
+  for(const dir of dirs) mkdirSync(dir);
+  for(const [index,dir] of dirs.slice(0,3).entries()){
+    const file=path.join(dir,'123e4567-e89b-12d3-a456-426614174000-1.json');
+    writeFileSync(file,'private text');
+    utimesSync(file,1000,1000+index);
+  }
+  symlinkSync(dirs[0],path.join(root,prefix+'linked'),'junction');
+  assert.deepEqual(listSessions(root,prefix).map(r=>r.directory),[dirs[1],dirs[0]]);
+  assert.deepEqual(listSessions(root,sessionPrefix(other)),[]);
 });

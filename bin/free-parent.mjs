@@ -1,6 +1,6 @@
 import {spawn,spawnSync} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync,realpathSync,statSync,writeFileSync} from 'node:fs';
+import {randomUUID,createHash} from 'node:crypto';
+import {readdirSync,lstatSync,mkdtempSync,readFileSync,rmSync,realpathSync,statSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -58,7 +58,7 @@ export async function launchFreeParent(launcher,args,workspace) {
   }
   const settings=freeParent({...process.env,ZAI_API_KEY:key});
   const shared={PORT:await availablePort(),HOST:settings.HOST,ANTHROPIC_AUTH_TOKEN:randomUUID(),PROXY_AUTH_ENABLED:'true'};
-  const receipts=mkdtempSync(path.join(os.tmpdir(),'minions-results-'));
+  const receipts=mkdtempSync(path.join(os.tmpdir(),sessionPrefix(workspace)));
   const config=JSON.parse(args[2]);
   config.mcpServers['free-sidekick'].env.SIDEKICK_FCC_RESULTS=receipts;
   args[2]=JSON.stringify(config);
@@ -115,4 +115,44 @@ export function saveResults(directory) {
     writeFileSync(path.join(directory,delegationId+'-'+turn+'.json'),
       JSON.stringify({delegationId,turn,answer,served,proposedEdit}),{flag:'wx',mode:0o600});
   };
+}
+
+// Group sessions without exposing workspace names in the shared temp directory.
+export function sessionPrefix(workspace) {
+  const id=createHash('sha256').update(JSON.stringify([os.homedir(),realpathSync(workspace)])).digest('hex');
+  return 'minions-results-'+id.slice(0,24)+'-';
+}
+
+export function listSessions(root, prefix) {
+  const sessionName = /^[A-Za-z0-9]{6}$/;
+  const receiptName = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[1-9][0-9]*\.json$/;
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const sessions = [];
+  for (const entry of entries) {
+    if (!entry.name.startsWith(prefix) || !sessionName.test(entry.name.slice(prefix.length))) continue;
+    const directory = path.join(root, entry.name);
+    try {
+      const info = lstatSync(directory);
+      if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid())) continue;
+      const files = readdirSync(directory, { withFileTypes: true });
+      let count = 0;
+      let latest = -Infinity;
+      for (const file of files) {
+        if (!receiptName.test(file.name)) continue;
+        try {
+          const stat = lstatSync(path.join(directory, file.name));
+          if (!stat.isFile()) continue;
+          count++;
+          if (stat.mtimeMs > latest) latest = stat.mtimeMs;
+        } catch {}
+      }
+      if (count > 0) sessions.push({ directory, count, latest });
+    } catch {}
+  }
+  return sessions.sort((a, b) => b.latest - a.latest);
 }

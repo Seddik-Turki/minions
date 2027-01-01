@@ -3995,6 +3995,17 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     const run = (...args) => spawnSync(process.execPath, [bin, 'fcc', '--workspace', project, ...args],
       {env:{...env, UV_TOOL_BIN_DIR:nested, PATH: [nested, project, root].join(path.delimiter)}, cwd:root, encoding:'utf8'});
     assert.match(run().stderr, /Install fcc-claude/);
+    assert.deepEqual(JSON.parse(run('--results').stdout),[]);
+    assert.equal(run('--results','--free-parent').status,1);
+    const {sessionPrefix,saveResults}=await import('./bin/free-parent.mjs');
+    const results=await mkdtemp(path.join(tmpdir(),sessionPrefix(project)));
+    try {
+      saveResults(results)({delegationId:'123e4567-e89b-12d3-a456-426614174000',turn:1,answer:'PRIVATE_ANS'});
+      const listing=run('--results');
+      assert.equal(listing.status,0);
+      assert.doesNotMatch(listing.stdout,/PRIVATE_ANS/);
+      assert.deepEqual(JSON.parse(listing.stdout).map(r=>[r.directory,r.count]),[[results,1]]);
+    } finally { await rm(results,{recursive:true,force:true}); }
     assert.match(run('--fallback', 'AllowNative').stderr, /Usage:/);
     const preview = JSON.parse(run('--dry-run').stdout);
     assert.equal(preview.launcher, null);

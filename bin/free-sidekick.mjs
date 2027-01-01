@@ -1017,10 +1017,11 @@ const quickHelp = `Minions for Claude Code and Codex
 Ask your agent to verify Minions in this project. Hosted workers receive the inputs you share.
 Use free-sidekick fcc --help for launcher setup or free-sidekick help all for every command.`;
 
-const fccHelp = `free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]
+const fccHelp = `free-sidekick fcc [--workspace DIR] [--free-parent | --results] [--dry-run]
 
 Install Free Claude Code from https://github.com/Alishahryar1/free-claude-code
 By default, choose a free parent and clear fallback models in FCC.
+Use --results to list saved sessions in this workspace offline, newest first.
 Use --free-parent with a Z.ai key for isolated Flash fallback and local worker receipts.
 Run free-sidekick connect to test a worker without registering a project.
 Use --dry-run to preview the launcher and MCP arguments offline.
@@ -1031,7 +1032,7 @@ Ask "Verify Minions in this project" and review the requested workspace before a
 const helpText = `Minions command reference for Claude Code and Codex
 
 First run:
-  free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]   Open Free Claude Code with only Minions as external MCP
+  free-sidekick fcc [--workspace DIR] [--free-parent | --results] [--dry-run]   Open Free Claude Code with only Minions as external MCP
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
@@ -1102,13 +1103,19 @@ if (helpRequested) {
 }
 else switch (command) {
   case 'fcc': {
-    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run','free-parent'].includes(k)) ||
+    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run','free-parent','results'].includes(k)) ||
+        (options.results!==undefined && (options.results!==true || options['free-parent'] || options['dry-run'])) ||
         (options['free-parent']!==undefined && options['free-parent']!==true) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace)) ||
         (options['dry-run'] !== undefined && options['dry-run'] !== true))
-      fail('Usage: free-sidekick fcc [--workspace DIR] [--free-parent] [--dry-run]');
+      fail('Usage: free-sidekick fcc [--workspace DIR] [--free-parent | --results] [--dry-run]');
     const workspace = workspaceFrom({workspace: options.workspace ?? process.cwd()});
     if (!statSync(workspace).isDirectory()) fail('Expected a project directory.');
+    if(options.results) {
+      const {listSessions,sessionPrefix}=await import('./free-parent.mjs');
+      console.log(JSON.stringify(listSessions(os.tmpdir(),sessionPrefix(workspace)),null,2));
+      break;
+    }
     const server = {...projectServer(workspace), env: {SIDEKICK_FREE_ONLY: '1'}};
     const config = {mcpServers: {'free-sidekick': server}};
     const args = ['--strict-mcp-config', '--mcp-config', JSON.stringify(config)];
