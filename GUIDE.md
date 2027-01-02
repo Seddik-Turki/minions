@@ -483,6 +483,15 @@ Run these commands inside Claude Code:
 
 If Claude Code cannot authenticate to GitHub, open it in a clean local Minions checkout and use `/plugin marketplace add .` for the first command. Then run the same plugin install command.
 
+The plugin includes two local hooks. Change them in Claude Code's `/config`:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| Delegation reminders | On | After heavy reading, reminds Claude that a free worker could take the next independent question. After three finished delegations, asks Claude to mention your usage once |
+| Save large command output | Off | Saves command output of 16 KiB or more in the project and shows Claude a short receipt |
+
+Saved output is unredacted. It stays in the Git-ignored `minions-captures` folder until you delete it. Neither hook contacts a provider. With either option on, a small Node process runs after each shell, read, search or Minions call, which took about 0.1 to 0.2 seconds in our Windows test. If you added Minions hooks to your Claude Code settings by hand, remove that entry when you use the plugin.
+
 For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
 
 ### Project install for Codex or Claude Code

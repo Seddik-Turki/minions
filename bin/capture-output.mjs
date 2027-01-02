@@ -239,8 +239,8 @@ export function receipt({out, err, stdoutPath, stderrPath}) {
   const lines = ['[minions capture] ' + out + ' bytes of stdout and ' + err + ' bytes of stderr in local capture.'];
   if (stdoutPath) lines.push('stdout: ' + stdoutPath);
   if (stderrPath) lines.push('stderr: ' + stderrPath);
-  lines.push('These files are copies of command output. Known job ID or error? Search the relevant stream locally. For broader questions, pass the relevant paths in ' +
-    'mcp__free-sidekick__delegate files and ask for file and line citations.');
+  lines.push('These files are copies of command output. Known job ID or error? Search the relevant stream locally. For broader questions, pass the relevant paths in files to ' +
+    'the free-sidekick delegate tool and ask for file and line citations.');
 
   return lines.join('\n');
 }
@@ -293,14 +293,15 @@ async function capture(event) {
   return updated;
 }
 
-async function main() {
+// Reads one hook event from stdin and prints at most one hook response. Also used by the plugin's hook.
+export async function runHook({capture: captureOutput, remind}) {
   const raw = await readStdin();
   if (!raw) return;
   let event;
   try { event = JSON.parse(raw); } catch { return; }
-  const updatedToolOutput = await capture(event).catch(() => undefined);
+  const updatedToolOutput = captureOutput ? await capture(event).catch(() => undefined) : undefined;
   let additionalContext;
-  if (process.argv.includes('--remind')) {
+  if (remind) {
     const visibleEvent = updatedToolOutput ? {...event, tool_response: updatedToolOutput} : event;
     additionalContext = await reminderFor(visibleEvent, {captured: Boolean(updatedToolOutput)}).catch(() => undefined);
   }
@@ -311,5 +312,5 @@ async function main() {
 
 const entry = process.argv[1] && path.resolve(process.argv[1]);
 if (entry && entry.toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()) {
-  main().catch(() => {}).finally(() => { process.exitCode = 0; });
+  runHook({capture: true, remind: process.argv.includes('--remind')}).catch(() => {}).finally(() => { process.exitCode = 0; });
 }

@@ -170,6 +170,12 @@ Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are c
 
 Add an entry to `providers.json` (endpoint, key variable, data policy) and routes with a capability card to `routes.json`, then `node bin/free-sidekick.mjs models --write` and `probe <route>`.
 
+### Claude Code plugin hooks
+
+The plugin includes the reminder and capture hooks described below, so you do not need to edit settings. Reminders are on and keep small per-session counters under `~/.free-sidekick/reminders`. Capture is off until you turn on **Save large command output** in Claude Code's `/config`. The same place turns reminders off.
+
+Claude Code runs a plugin hook as well as a matching hook in your settings. Remove any Minions entry you added by hand, or a large output can be saved twice. The sections below are for project installs without the plugin.
+
 ### Generate Claude Code hook settings
 
 Run `free-sidekick hooks claude combined` to print the capture and reminder settings for your installation. Use `capture` or `remind` for a single feature. From a checkout, run `node bin/free-sidekick.mjs hooks claude combined`. Merge the generated entry into `hooks.PostToolUse` in your Claude Code settings, replacing any earlier Minions entry and keeping entries for other tools. The command prints JSON and leaves your settings untouched. Generate a fresh fragment if you move Node or the Minions installation.

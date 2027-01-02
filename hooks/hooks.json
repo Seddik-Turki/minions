@@ -1,0 +1,18 @@
+{
+  "description": "Reminds Claude to use a free worker after heavy reading, and optionally saves large command output locally.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn|wait|wait_many|follow_up))$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/plugin-hook.mjs"],
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

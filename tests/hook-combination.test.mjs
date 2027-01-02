@@ -518,3 +518,74 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
 });
+
+// The Claude Code plugin ships its hooks in hooks/hooks.json. Claude Code exports each plugin option to hook
+// processes as CLAUDE_PLUGIN_OPTION_<KEY>.
+const readJson = async file => JSON.parse(await readFile(path.join(here, file), 'utf8'));
+async function pluginHandler() {
+  const {hooks} = await readJson('hooks/hooks.json');
+  assert.deepEqual(Object.keys(hooks), ['PostToolUse']);
+  assert.equal(hooks.PostToolUse.length, 1);
+  assert.equal(hooks.PostToolUse[0].hooks.length, 1);
+  return {matcher: hooks.PostToolUse[0].matcher, handler: hooks.PostToolUse[0].hooks[0]};
+}
+async function runPluginHook(event, options, env) {
+  const {handler} = await pluginHandler();
+  const childEnv = {...process.env, ...env, ...options};
+  delete childEnv.CLAUDE_PROJECT_DIR;
+  const args = handler.args.map(arg => arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', here));
+  const result = spawnSync(handler.command, args, {env: childEnv, input: JSON.stringify(event), encoding: 'utf8'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  return result.stdout.trim() ? specific(JSON.parse(result.stdout)) : {};
+}
+
+test('the plugin declares reminders on and capture off, and matches the generated hook settings', async () => {
+  const {userConfig} = await readJson('.claude-plugin/plugin.json');
+  assert.deepEqual(Object.entries(userConfig).map(([key, option]) => [key, option.type, option.default]),
+    [['reminders', 'boolean', true], ['capture_output', 'boolean', false]]);
+  assert.ok(Object.values(userConfig).every(option => option.title && option.description));
+  const {matcher, handler} = await pluginHandler();
+  assert.equal(handler.type, 'command');
+  assert.ok(Array.isArray(handler.args), 'exec form keeps an install path with spaces in one argument');
+  const generated = JSON.parse(spawnSync(process.execPath, [path.join(here, 'bin', 'free-sidekick.mjs'), 'hooks', 'claude', 'combined'], {encoding: 'utf8'}).stdout);
+  assert.equal(matcher, generated.hooks.PostToolUse[0].matcher);
+  assert.ok((await readJson('package.json')).files.includes('hooks/'), 'the published package contains the plugin hooks');
+});
+
+test('plugin capture runs only when its option is true', async t => {
+  const workspace = await tempDir(t, 'minions-plugin-ws-');
+  const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: await tempDir(t, 'minions-plugin-state-')};
+  for (const value of [undefined, '', 'false', '0', '${user_config.capture_output}']) {
+    const hook = await runPluginHook(bashEvent('plugin-off', workspace, bigOutput('off')), value === undefined ? {} : {CLAUDE_PLUGIN_OPTION_CAPTURE_OUTPUT: value}, env);
+    assert.equal(hook.updatedToolOutput, undefined, 'capture stays off for ' + value);
+  }
+  assert.deepEqual(await readdir(workspace), [], 'nothing is written while capture is off');
+  const stdout = bigOutput('on');
+  const hook = await runPluginHook(bashEvent('plugin-on', workspace, stdout), {CLAUDE_PLUGIN_OPTION_CAPTURE_OUTPUT: 'true'}, env);
+  // The plugin's tool has another prefix, so the receipt must not name the project-install tool.
+  assert.doesNotMatch(hook.updatedToolOutput.stdout, /mcp__/);
+  const saved = /minions-captures\/\S+\.stdout/.exec(hook.updatedToolOutput.stdout)[0];
+  assert.equal(await readFile(path.join(workspace, saved), 'utf8'), stdout);
+});
+
+test('plugin reminders are on by default, can be turned off, and do not repeat a manual hook', async t => {
+  const workspace = await tempDir(t, 'minions-plugin-ws-');
+  const run = async (session, options, before = async () => {}) => {
+    const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: await tempDir(t, 'minions-plugin-state-')};
+    const reminders = [];
+    for (let i = 0; i < 5; i++) {
+      const event = bashEvent(session, workspace, 'y'.repeat(10_000));
+      await before(event, env, reminders);
+      reminders.push((await runPluginHook(event, options, env)).additionalContext);
+    }
+    return reminders.filter(Boolean);
+  };
+  const shown = await run('default', {});
+  assert.equal(shown.length, 1);
+  assert.match(shown[0], /free-sidekick advisory/);
+  assert.deepEqual(await run('disabled', {CLAUDE_PLUGIN_OPTION_REMINDERS: 'false'}), []);
+  // Claude Code runs a plugin hook as well as the same hook from settings.json.
+  const both = await run('both', {}, async (event, env, reminders) => { reminders.push(specific((await runHook(event, env)).output).additionalContext); });
+  assert.equal(both.length, 1);
+});
