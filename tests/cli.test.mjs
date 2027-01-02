@@ -335,6 +335,41 @@ test('host-status checks the Copilot launcher and its delegation tool filter',()
   }
 });
 
+test('host-status reads the Claude Code server report without repeating it', () => {
+  const report = ({status = '✔ Connected', command = process.execPath, args = [bin, 'serve', '--workspace', process.cwd()], type = 'stdio'} = {}) =>
+    `free-sidekick:\n  Scope: Project config (shared via .mcp.json)\n  Status: ${status}\n  Type: ${type}\n  Command: ${command}\n  Args: ${args.join(' ')}\n  Environment:\n    TOKEN=fixture-secret-value\n\nTo remove this server, run: claude mcp remove free-sidekick -s project\n`;
+  const check = input => {
+    const result = spawnSync(process.execPath, [bin, 'host-status', 'claude'], {input, env, encoding: 'utf8'});
+    assert.ok(!(result.stdout + result.stderr).includes('fixture-secret-value'), 'server settings are never repeated');
+    return result;
+  };
+  for (const [input, status, code] of [
+    [report(), 'project-launcher-listed', 0],
+    [report().replace(/\n/g, '\r\n'), 'project-launcher-listed', 0],
+    [report({args: [bin, 'serve']}), 'unscoped-launcher-listed', 0],
+    [report({status: '⏸ Pending approval (run `claude` here and approve when asked)'}), 'pending-approval', 3],
+    // A PowerShell 5.1 pipe replaces symbols it cannot encode.
+    [report({status: '? Pending approval (run `claude` here and approve when asked)'}), 'pending-approval', 3],
+    [report({status: '✘ Failed to connect'}), 'connection-failed', 3],
+    [report({status: 'Something new'}), 'connection-unknown', 3],
+    [report({args: ['/elsewhere/free-sidekick.mjs', 'serve']}), 'different-launcher', 3],
+    [report({command: 'other-node'}), 'different-launcher', 3],
+    [report({type: 'http'}), 'different-launcher', 3],
+    ['No MCP server named "free-sidekick". Configured servers: other\n', 'missing', 3],
+    ['', 'missing', 3]
+  ]) {
+    const result = check(input);
+    assert.equal(result.status, code, status + ': ' + result.stderr);
+    const value = JSON.parse(result.stdout);
+    assert.equal(value.host, 'claude');
+    assert.equal(value.status, status);
+    assert.equal(value.sessionDelegation, 'unchecked');
+    assert.ok(value.nextCheck);
+  }
+  const unrelated = check('some other command output\n');
+  assert.equal(unrelated.status, 1);
+  assert.match(unrelated.stderr, /claude mcp get free-sidekick/);
+});
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
   const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,

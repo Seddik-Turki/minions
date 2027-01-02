@@ -43,6 +43,16 @@ If you need to verify a particular runtime, use `free-sidekick session-check --r
 
 A verified result names the serving provider and model and removes the temporary file. A mismatched receipt exits with code 3 and leaves the file available for a retry. If you abandon the check, remove the named file. This checks the receipt supplied by the host against this workspace. Use the host’s tool activity to confirm which chat made the call.
 
+### Check what Claude Code can see
+
+After `connect` verifies a worker, run this from the project directory with the same Minions installation you used for setup:
+
+```sh
+claude mcp get free-sidekick | free-sidekick host-status claude
+```
+
+From a checkout, replace `free-sidekick` after the pipe with `node /path/to/minions/bin/free-sidekick.mjs`. The result says whether Claude Code is waiting for your approval (`pending-approval`), could not start Minions (`connection-failed`), starts a different installation or folder (`different-launcher`), has no entry (`missing`), or lists this installation. Exit code 3 means the entry needs attention, and `nextCheck` gives the next step. The command prints none of the server's settings. For an approved server, `claude mcp get` starts Minions briefly to check the connection. To finish, ask “Verify Minions in this project” in Claude Code.
+
 ### Check what Codex can see
 
 After `connect` verifies a worker, run the following from the project directory, using the same Minions installation you used for setup:

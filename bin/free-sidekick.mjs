@@ -115,6 +115,32 @@ function projectServer(workspace) {
   return {command: process.execPath, args: [binPath, 'serve', '--workspace', workspace]};
 }
 
+// Claude Code prints one server as text, not JSON, and the text can include environment values. Only the fixed
+// fields below are compared, and nothing from the input is ever returned. Returns null for unrelated input.
+function claudeServerReport(input, expected) {
+  const text = input.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const result = (status, nextCheck) => ({status, sessionDelegation: 'unchecked', nextCheck});
+  // Claude Code may send its "not found" message to stderr, which leaves the pipe empty.
+  if (!text.trim() || /^No MCP server named "free-sidekick"/m.test(text))
+    return result('missing', 'Run claude mcp get free-sidekick in this project. If it finds no server, register Minions with install --host claude.');
+  const block = /^free-sidekick:\n((?: +.*\n?)+)/m.exec(text)?.[1];
+  if (!block) return null;
+  const field = name => new RegExp('^  ' + name + ': (.*)$', 'm').exec(block)?.[1].trim();
+  const launcher = [[binPath, 'serve'], expected.args].findIndex(args => args.join(' ') === field('Args'));
+  if (field('Type') !== 'stdio' || field('Command') !== expected.command || launcher < 0)
+    return result('different-launcher', 'Claude Code starts another command, Minions installation or project folder. Run install --host claude from the installation you want, then reopen the project.');
+  // Match words only: a Windows PowerShell pipe can replace the status symbol.
+  const status = field('Status') ?? '';
+  if (/\bPending approval\b/.test(status))
+    return result('pending-approval', 'Open Claude Code in this project, review the free-sidekick server and decide whether to approve it.');
+  if (/\bFailed to connect\b/.test(status))
+    return result('connection-failed', 'Claude Code could not start Minions. Run doctor from this project, then reopen Claude Code.');
+  if (!/\bConnected\b/.test(status))
+    return result('connection-unknown', 'The launcher matches, but Claude Code did not report a connection. Open Claude Code in this project and check /mcp.');
+  return result(launcher ? 'project-launcher-listed' : 'unscoped-launcher-listed',
+    'Open Claude Code in this project and ask “Verify Minions in this project.”');
+}
+
 // ---------- Keys ----------
 const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'FreeSidekick', 'keys');
 const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
@@ -1093,7 +1119,7 @@ First run:
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
   free-sidekick demo --screenshot                     Write a synthetic PNG in the current project for a vision check
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
-  free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
+  free-sidekick host-status claude|codex|copilot      Check this project's launcher against the host's MCP report on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini | --antigravity] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
@@ -1269,8 +1295,15 @@ else switch (command) {
   }
   case 'host-status': {
     const [host] = rest;
-    if (rest.length !== 1 || !['codex','copilot'].includes(host) || process.stdin.isTTY)
-      fail('Usage: pipe the host MCP list JSON into free-sidekick host-status codex or copilot');
+    if (rest.length !== 1 || !['claude','codex','copilot'].includes(host) || process.stdin.isTTY)
+      fail('Usage: pipe the host MCP list JSON into free-sidekick host-status codex or copilot, or claude mcp get free-sidekick into host-status claude');
+    if (host === 'claude') {
+      const report = claudeServerReport(readFileSync(0, 'utf8'), projectServer(process.cwd()));
+      if (!report) fail('Expected the output of claude mcp get free-sidekick on stdin.');
+      console.log(JSON.stringify({host, ...report}));
+      if (!report.status.endsWith('-launcher-listed')) process.exitCode = 3;
+      break;
+    }
     let rows;
     try { rows = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, '')); }
     catch { fail('Expected JSON from ' + host + ' mcp list --json on stdin.'); }
