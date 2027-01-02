@@ -1,6 +1,6 @@
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
-import {readdirSync,lstatSync,mkdtempSync,readFileSync,rmSync,realpathSync,statSync,writeFileSync} from 'node:fs';
+import {openSync,closeSync,fstatSync,constants,readdirSync,lstatSync,mkdtempSync,readFileSync,rmSync,realpathSync,statSync,writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -123,7 +123,7 @@ export function sessionPrefix(workspace) {
   return 'minions-results-'+id.slice(0,24)+'-';
 }
 
-export function listSessions(root, prefix) {
+function scanSessions(root, prefix) {
   const sessionName = /^[A-Za-z0-9]{6}$/;
   const receiptName = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}-[1-9][0-9]*\.json$/;
   let entries;
@@ -140,19 +140,63 @@ export function listSessions(root, prefix) {
       const info = lstatSync(directory);
       if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid())) continue;
       const files = readdirSync(directory, { withFileTypes: true });
-      let count = 0;
+      const records = [];
       let latest = -Infinity;
       for (const file of files) {
         if (!receiptName.test(file.name)) continue;
         try {
           const stat = lstatSync(path.join(directory, file.name));
           if (!stat.isFile()) continue;
-          count++;
+          if (stat.nlink !== 1 || (process.getuid && stat.uid !== process.getuid())) continue;
+          records.push({id:file.name.slice(0,-5), mtimeMs:stat.mtimeMs, directory, dev:stat.dev, ino:stat.ino});
           if (stat.mtimeMs > latest) latest = stat.mtimeMs;
         } catch {}
       }
-      if (count > 0) sessions.push({ directory, count, latest });
+      if (records.length) sessions.push({ directory, records, latest });
     } catch {}
   }
   return sessions.sort((a, b) => b.latest - a.latest);
+}
+
+export function listSessions(root, prefix) {
+  return scanSessions(root,prefix).map(({directory,records,latest})=>({
+    directory,count:records.length,latest,ids:records.map(r=>r.id).sort()
+  }));
+}
+
+export function selectResult(records, selector) {
+  if (typeof selector !== "string") throw new Error("selector must be a string");
+  if (!Array.isArray(records) || records.length === 0) throw new Error('No saved worker results in this workspace.');
+  let selected;
+  if (selector === 'latest') {
+    selected = records.reduce((best, r) => {
+      if (r.mtimeMs !== best.mtimeMs) return r.mtimeMs > best.mtimeMs ? r : best;
+      return r.id > best.id ? r : best;
+    });
+  }
+  else selected = records.find((r) => r.id === selector);
+  if (!selected) throw new Error('Unknown result ID. Use fcc --results to list available IDs.');
+  if (records.filter((r) => r.id === selected.id).length !== 1) throw new Error('Duplicate result ID. Inspect the session directories manually.');
+  return selected;
+}
+
+// Never interpret the CLI selector as a path. Recheck the opened file against the scan.
+export function readResult(root,prefix,selector) {
+  const record=selectResult(scanSessions(root,prefix).flatMap(s=>s.records),selector);
+  let fd;
+  try {
+    fd=openSync(path.join(record.directory,record.id+'.json'),
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const stat=fstatSync(fd);
+    if(!stat.isFile() || stat.dev!==record.dev || stat.ino!==record.ino || stat.nlink!==1 ||
+       stat.mtimeMs!==record.mtimeMs || stat.size>8*1024*1024) throw Error();
+    const {delegationId,turn,answer,served,proposedEdit}=JSON.parse(readFileSync(fd,'utf8'));
+    if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) ||
+       delegationId+'-'+turn!==record.id || typeof answer!=='string') throw Error();
+    return {delegationId,turn,answer,served,proposedEdit};
+  } catch {
+    throw Error('Saved result is unreadable, invalid or changed. Run fcc --results again.');
+  } finally {
+    if(fd!==undefined) closeSync(fd);
+  }
 }

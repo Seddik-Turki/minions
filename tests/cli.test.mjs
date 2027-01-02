@@ -4000,11 +4000,33 @@ test('fcc isolates the project, disables native handoff and forwards the launche
     const {sessionPrefix,saveResults}=await import('../bin/free-parent.mjs');
     const results=await mkdtemp(path.join(tmpdir(),sessionPrefix(project)));
     try {
-      saveResults(results)({delegationId:'123e4567-e89b-12d3-a456-426614174000',turn:1,answer:'PRIVATE_ANS'});
+      const receipt={delegationId:'123e4567-e89b-12d3-a456-426614174000',turn:1,answer:'PRIVATE_ANS',
+        proposedEdit:{file:'retry.js',line:1,before:'old',after:'new'}};
+      saveResults(results)(receipt);
       const listing=run('--results');
       assert.equal(listing.status,0);
       assert.doesNotMatch(listing.stdout,/PRIVATE_ANS/);
       assert.deepEqual(JSON.parse(listing.stdout).map(r=>[r.directory,r.count]),[[results,1]]);
+      const [id]=JSON.parse(listing.stdout)[0].ids;
+      assert.equal(id,receipt.delegationId+'-1');
+      assert.deepEqual(JSON.parse(run('--result',id).stdout),receipt);
+      const recent=run('--result','latest');
+      assert.deepEqual(JSON.parse(recent.stdout),receipt);
+      await writeFile(path.join(root,'retry.js'),'old');
+      const check=spawnSync(process.execPath,[bin,'check-edit','retry.js','--preview'],
+        {cwd:root,env,input:recent.stdout,encoding:'utf8'});
+      assert.deepEqual(JSON.parse(check.stdout),{status:'current',preview:'new'});
+      for(const args of [['--result'],['--result','../other'],['--result','latest','--dry-run'],
+        ['--result',id,'--results'],['--result',id,'--free-parent']]){
+        const failed=run(...args);
+        assert.equal(failed.status,1);
+        assert.equal(failed.stdout,'');
+        assert.doesNotMatch(failed.stderr,/PRIVATE_ANS/);
+      }
+      await writeFile(path.join(results,id+'.json'),'PRIVATE_ANS invalid');
+      const invalid=run('--result',id);
+      assert.equal(invalid.status,1);
+      assert.doesNotMatch(invalid.stdout+invalid.stderr,/PRIVATE_ANS/);
     } finally { await rm(results,{recursive:true,force:true}); }
     assert.match(run('--fallback', 'AllowNative').stderr, /Usage:/);
     const preview = JSON.parse(run('--dry-run').stdout);

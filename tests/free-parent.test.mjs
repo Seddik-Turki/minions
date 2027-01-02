@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync,utimesSync,statSync,symlinkSync,mkdtempSync,read
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createJobs} from '../src/jobs.mjs';
-import {listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
+import {selectResult,readResult,listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
 const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
 const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
 test('exact allowlist', () => {
@@ -99,4 +99,42 @@ test('FCC session lookup is newest first, ignores directory links and stays in t
   symlinkSync(dirs[0],path.join(root,prefix+'linked'),'junction');
   assert.deepEqual(listSessions(root,prefix).map(r=>r.directory),[dirs[1],dirs[0]]);
   assert.deepEqual(listSessions(root,sessionPrefix(other)),[]);
+});
+
+const of = (id, mtimeMs) => ({id, mtimeMs});
+
+test('latest chooses highest mtimeMs', () => assert.equal(selectResult([of('a', 1), of('b', 2)], 'latest').id, 'b'));
+test('same timestamp tie chooses lexicographically greatest id', () => assert.equal(selectResult([of('a', 5), of('b', 5)], 'latest').id, 'b'));
+test('exact ID returns original record', () => {
+  const a = of('a', 1), b = of('b', 2);
+  assert.equal(selectResult([a, b], 'a'), a);
+});
+test('missing and empty throw', () => {
+  assert.throws(() => selectResult([of('a', 1)], 'z'), Error);
+  assert.throws(() => selectResult([], 'latest'), Error);
+});
+test('ambiguous duplicate selected id throws', () => assert.throws(() => selectResult([of('a', 1), of('a', 2)], 'latest'), Error));
+test('invalid nonstring selector throws', () => {
+  for (const sel of [null, undefined, 1, {}]) assert.throws(() => selectResult([of('a', 1)], sel), Error);
+});
+test('never mutates input', () => { const xs = [of('a', 1), of('b', 2)], copy = structuredClone(xs); assert.equal(selectResult(xs, 'latest'), xs[1]); assert.deepEqual(xs, copy); });
+
+test('result selection is exact, including case',()=>{
+  assert.throws(()=>selectResult([of('A',1)],'a'));
+  assert.throws(()=>selectResult([of('a',1)],'Latest'));
+  assert.throws(()=>selectResult([of('a',1),of('a',2)],'a'));
+});
+
+test('never substitute an older answer when the newest receipt is inconsistent',t=>{
+  const root=mkdtempSync(path.join(tmpdir(),'results-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const dir=mkdtempSync(path.join(root,'mine-'));
+  const id='123e4567-e89b-12d3-a456-426614174000';
+  saveResults(dir)({delegationId:id,turn:1,answer:'first'});
+  const newer=path.join(dir,id+'-2.json');
+  writeFileSync(newer,JSON.stringify({delegationId:id,turn:3,answer:'wrong turn'}));
+  utimesSync(path.join(dir,id+'-1.json'),100,100);
+  assert.throws(()=>readResult(root,'mine-','latest'),/invalid/);
+  assert.throws(()=>readResult(root,'other-',id+'-1'),/No saved/);
+  assert.equal(readResult(root,'mine-',id+'-1').answer,'first');
 });
