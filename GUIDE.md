@@ -131,7 +131,15 @@ With a Z.ai key already configured in FCC or in `ZAI_API_KEY`, run `free-sidekic
 
 The launcher prints a temporary results directory. If you close the terminal, run `free-sidekick fcc --results --workspace .` to find saved sessions for that workspace, newest first. It lists session paths, result IDs, counts and last modification times in Unix milliseconds without reading answers or launching FCC.
 
-Run `free-sidekick fcc --result latest` to print the most recently modified receipt as private JSON. For a specific turn, replace `latest` with an ID from `--results`. Both commands run offline. To preview an edit without changing the file, use `free-sidekick fcc --result ID | free-sidekick check-edit retry.js --preview` with the proposed filename.
+Run `free-sidekick fcc --result latest` to print the most recently modified receipt as private JSON. For a specific turn, replace `latest` with an ID from `--results`. Both commands run offline.
+
+Use `--result latest-edit` to skip newer review comments. Add `--file` with the exact filename from the proposal to narrow the search. To preview the most recent change to `retry.js` without writing it, run
+
+```sh
+free-sidekick fcc --result latest-edit --file retry.js | free-sidekick check-edit retry.js --preview
+```
+
+The lookup stops on an unreadable or ambiguous receipt. It uses modification time, so check the proposed lines against the working file before applying.
 
 Older releases used unlabelled folders that cannot be matched to a workspace. Each completed delegation turn saves one JSON file with its answer, serving model and any proposed edit before the parent gets the result. If the parent still fails, open that file locally or feed it to `check-edit` instead of repeating the assignment. Treat the files as private source material and delete them after review. Temporary files may be cleared by the OS. This does not restore an entire Claude conversation.
 

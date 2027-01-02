@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync,utimesSync,statSync,symlinkSync,mkdtempSync,read
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createJobs} from '../src/jobs.mjs';
-import {selectResult,readResult,listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
+import {latestEdit,selectResult,readResult,listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
 const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
 const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
 test('exact allowlist', () => {
@@ -137,4 +137,40 @@ test('never substitute an older answer when the newest receipt is inconsistent',
   assert.throws(()=>readResult(root,'mine-','latest'),/invalid/);
   assert.throws(()=>readResult(root,'other-',id+'-1'),/No saved/);
   assert.equal(readResult(root,'mine-',id+'-1').answer,'first');
+});
+
+test('latest-edit breaks ties by ID, reads lazily and leaves the index alone',()=>{
+  const records=Object.freeze([of('a',1),of('b',1),of('c',2)]);
+  const visited=[];
+  const winner={answer:'change',proposedEdit:{file:'a.js'}};
+  const result=latestEdit(records,record=>{
+    visited.push(record.id);
+    if(record.id==='c') return {answer:'review'};
+    if(record.id==='b') return winner;
+    throw Error('unrelated old receipt');
+  });
+  assert.equal(result,winner);
+  assert.deepEqual(visited,['c','b']);
+});
+
+test('latest-edit refuses ambiguity before reading and never skips damaged proposals',()=>{
+  let calls=0;
+  assert.throws(()=>latestEdit([of('a',1),of('a',2)],()=>{calls++;}),/duplicate/i);
+  assert.equal(calls,0);
+  for(const proposedEdit of [null,[],false,{}, {file:''},{file:7}]){
+    assert.throws(()=>latestEdit([of('a',2),of('b',1)],r=>r.id==='a'
+      ? {proposedEdit} : {proposedEdit:{file:'ok'}}),/invalid/i);
+  }
+  assert.throws(()=>latestEdit([],()=>{}),/no matching/i);
+  assert.throws(()=>latestEdit([of('a',1)],()=>({answer:'no change'})),/no matching/i);
+});
+
+test('exact file skips reviews', () => {
+  const records = [{id:'review',mtimeMs:3},{id:'case',mtimeMs:2},{id:'hit',mtimeMs:1}];
+  const hit = {proposedEdit:{file:'src/a.js'}, body:'hit'};
+  const read = r => r.id === 'hit' ? hit : r.id === 'review' ? {} : {proposedEdit:{file:'SRC/a.js'}, body:'wrong'};
+  assert.equal(latestEdit(records, read, 'src/a.js'), hit);
+});
+test('read errors propagate', () => {
+  const boom = Error('read failed'); assert.throws(() => latestEdit([{id:'a',mtimeMs:1}], () => { throw boom; }), e => e === boom);
 });

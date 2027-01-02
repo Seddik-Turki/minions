@@ -4010,13 +4010,20 @@ test('fcc isolates the project, disables native handoff and forwards the launche
       const [id]=JSON.parse(listing.stdout)[0].ids;
       assert.equal(id,receipt.delegationId+'-1');
       assert.deepEqual(JSON.parse(run('--result',id).stdout),receipt);
-      const recent=run('--result','latest');
+      const tests={...receipt,turn:2,proposedEdit:{...receipt.proposedEdit,file:'retry.test.js'}};
+      const review={delegationId:receipt.delegationId,turn:3,answer:'Review only'};
+      saveResults(results)(tests);
+      saveResults(results)(review);
+      assert.deepEqual(JSON.parse(run('--result','latest').stdout),review);
+      assert.deepEqual(JSON.parse(run('--result','latest-edit').stdout),tests);
+      const recent=run('--result','latest-edit','--file','retry.js');
       assert.deepEqual(JSON.parse(recent.stdout),receipt);
       await writeFile(path.join(root,'retry.js'),'old');
       const check=spawnSync(process.execPath,[bin,'check-edit','retry.js','--preview'],
         {cwd:root,env,input:recent.stdout,encoding:'utf8'});
       assert.deepEqual(JSON.parse(check.stdout),{status:'current',preview:'new'});
-      for(const args of [['--result'],['--result','../other'],['--result','latest','--dry-run'],
+      for(const args of [['--result','latest-edit','--file','Retry.js'],['--result','latest-edit','--file'],
+        ['--file','retry.js'],['--result','latest','--file','retry.js'],['--result'],['--result','../other'],['--result','latest','--dry-run'],
         ['--result',id,'--results'],['--result',id,'--free-parent']]){
         const failed=run(...args);
         assert.equal(failed.status,1);

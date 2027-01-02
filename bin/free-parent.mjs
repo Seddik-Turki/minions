@@ -181,8 +181,13 @@ export function selectResult(records, selector) {
 }
 
 // Never interpret the CLI selector as a path. Recheck the opened file against the scan.
-export function readResult(root,prefix,selector) {
-  const record=selectResult(scanSessions(root,prefix).flatMap(s=>s.records),selector);
+export function readResult(root,prefix,selector,file) {
+  const records=scanSessions(root,prefix).flatMap(s=>s.records);
+  if(selector==='latest-edit') return latestEdit(records,readRecord,file);
+  return readRecord(selectResult(records,selector));
+}
+
+function readRecord(record) {
   let fd;
   try {
     fd=openSync(path.join(record.directory,record.id+'.json'),
@@ -199,4 +204,22 @@ export function readResult(root,prefix,selector) {
   } finally {
     if(fd!==undefined) closeSync(fd);
   }
+}
+
+export function latestEdit(records, read, file) {
+  const ordered = records.slice().sort((a, b) =>
+    b.mtimeMs - a.mtimeMs || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0)
+  );
+  const counts = new Map();
+  for (const {id} of ordered) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const record of ordered) {
+    if (counts.get(record.id) > 1) throw new Error('Duplicate result ID. Inspect the session directories manually.');
+    const receipt = read(record);
+    const edit = receipt.proposedEdit;
+    if (edit === undefined) continue;
+    if (edit === null || typeof edit !== "object" || Array.isArray(edit) || typeof edit.file !== "string" || edit.file.length === 0) throw new Error('Invalid edit in saved result.');
+    if (file !== undefined && edit.file !== file) continue;
+    return receipt;
+  }
+  throw new Error('No matching saved edit in this workspace.');
 }
