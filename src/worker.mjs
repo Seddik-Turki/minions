@@ -2,6 +2,7 @@ import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnsw
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import {resolveWorkspace} from './workspace.mjs';
+import {namesSavedOutput,resolveInputs} from './claude-output.mjs';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -531,17 +532,18 @@ export async function listWorkspace({directory='.',query='',workspace}={}) {
 }
 const comparePaths=(a,b)=>a.path.localeCompare(b.path);
 
-async function snapshot(files,images,root) {
+async function snapshot(files,images,root,sources) {
   const items = new Map();
   const pictures=[];
   let total=0;
   for (const file of [...files,...images]) {
     if (typeof file !== 'string' || path.isAbsolute(file) || file.includes(':')) throw Error('Expected a relative workspace file');
-    const candidate = path.resolve(root,file);
+    const saved = sources.get(file);
+    const candidate = saved ?? path.resolve(root,file);
     try {
       const resolved = await realpath(candidate);
       const rel = path.relative(root,resolved);
-      if (!permittedRelativePath(rel)) throw Error('File outside permitted source scope');
+      if (saved ? resolved!==saved : !permittedRelativePath(rel)) throw Error('File outside permitted source scope');
       const info = await stat(resolved);
       total+=info.size;
       if (!info.isFile() || info.size>16*1024*1024 || total>32*1024*1024) throw Error('Maximum input is 16 MiB per file and 32 MiB total');
@@ -1190,17 +1192,22 @@ function automaticOpenRouterRoutes() {
 export async function delegate({workspace,...args},options={}) {
   const {root,otherWorktrees}=await resolveWorkspace(workspace);
   const worktreeHint='If you are working in another Git worktree of this project, pass its path as workspace.';
+  const {files,sources,hidePaths}=await resolveInputs(args.files,root);
+  // A question often repeats the saved path. Workers know the file by its alias, and providers should not see the path.
+  const task=hidePaths(args.task);
+  if(namesSavedOutput(task)) throw Error('The task names a saved output that the worker cannot open. Put its exact path in files and delegate again. Nothing was sent.');
+  const context=options.context && Object.fromEntries(Object.entries(options.context).map(([key,value])=>[key,hidePaths(value)]));
   let result;
-  try { result=await delegateIn(root,args,options); }
+  try { result=await delegateIn({root,sources},{...args,task,terminalOutput:hidePaths(args.terminalOutput),files},{...options,context}); }
   catch(error) {
     // Keep local paths out of this error; say only that another copy of the project could hold the file.
     if(otherWorktrees && error?.message?.startsWith('Workspace input not found')) error.message+=' '+worktreeHint;
     throw error;
   }
-  const readLocal=[args.files,args.images].some(list=>list?.length);
+  const readLocal=files?.some(file=>!sources.has(file)) || args.images?.length>0;
   return {...result,workspace:root,...(otherWorktrees && readLocal && result.status==='completed'?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
 }
-async function delegateIn(root,{task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
+async function delegateIn({root,sources},{task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1223,10 +1230,10 @@ async function delegateIn(root,{task,files=[],images=[],publicDocs=[],terminalOu
   if(images.length>3) throw Error('Maximum three images');
   files=files.filter(f=>!images.includes(f));
   if(typeof proposeEdit!=='boolean' && proposeEdit!=='block') throw Error('Expected a boolean proposeEdit or "block"');
-  if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {
+  if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || sources.has(editFile) || isLog(editFile) || editFile==='<terminal>')) {
     throw Error('Use editFile with proposeEdit and a local source path listed in files');
   }
-  const editFiles=proposeEdit?new Set(editFile===undefined?files.filter(file=>!isLog(file) && file!=='<terminal>'):[editFile]):null;
+  const editFiles=proposeEdit?new Set(editFile===undefined?files.filter(file=>!isLog(file) && !sources.has(file) && file!=='<terminal>'):[editFile]):null;
   if(editFiles && !editFiles.size) return {delegationId,name,status:'needs_input',reason:'Supply a local text source file for the proposed edit',attempts:[]};
   if(!Array.isArray(publicDocs) || publicDocs.length>3) throw Error('Supply at most three public document URLs');
   const docs=new Map(publicDocs.map(source=>[source,publicDocumentUrl(source)]));
@@ -1314,7 +1321,7 @@ async function delegateIn(root,{task,files=[],images=[],publicDocs=[],terminalOu
       reason:`Route ${onlyRoute} lacks required capabilities: ${missingCapabilities.join(', ')}.`,attempts};
   }
   if(candidates.length && requires.includes('vision') && !images.length) return {delegationId,name,status:'needs_input',reason:'Supply the original PNG or JPEG path in images',attempts};
-  const items=candidates.length ? await snapshot(files,images,root) : null;
+  const items=candidates.length ? await snapshot(files,images,root,sources) : null;
   if(items && triageLog) items.triageLog=true;
   if(items) {
     items.editFiles=editFiles;

@@ -464,6 +464,14 @@ Claude Code and Codex often work in a separate Git worktree of your project. Min
 
 Minions accepts only worktrees of the registered project. If the agent leaves `workspace` out and other worktrees exist, the result says the registered folder was read. The registered project's fallback policy applies in every worktree. To check a worktree, ask “Verify Minions in this worktree.”
 
+### Long command output in Claude Code
+
+Claude Code saves command output that is too long to show and gives the agent a file path. Ask for a worker to read it:
+
+> Use Minions to find the first failure in that saved output. Cite the line.
+
+The agent passes the saved path to `delegate`, so the command does not run again and the full text stays out of the main session. Minions reads only results saved for this project. Claude Code can give two projects the same storage folder when their paths differ only in punctuation or non-English letters. Minions then checks where the session started, if Claude Code recorded it. Hosted workers receive the contents, so keep secrets out of shared logs or ask for local-only work.
+
 ### Claude Code plugin
 
 Run these commands inside Claude Code:

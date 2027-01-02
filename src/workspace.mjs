@@ -69,6 +69,14 @@ async function worktreeTops(top) {
   return ownsRepository || tops.includes(top) ? tops : [];
 }
 
+// This project's folder in the main checkout and in every worktree, limited to the same subfolder as root.
+export async function projectFolders(root) {
+  const base = await realpath(root);
+  const top = await repositoryTop(base);
+  const tops = top ? await worktreeTops(top).catch(() => []) : [];
+  return [...new Set([base, ...tops.map(folder => path.join(folder, path.relative(top, base)))])];
+}
+
 // Returns {root, otherWorktrees}. Without a request, root is the registered folder and otherWorktrees says whether
 // the caller could be working in a different copy. When the registered folder is a subfolder of the repository,
 // the same subfolder of the worktree is used, so naming a worktree never widens what a worker may read.

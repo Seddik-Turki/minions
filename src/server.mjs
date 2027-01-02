@@ -136,7 +136,7 @@ tools.push(
 // Hosts resend every tool definition on every model request, so the default surface is small:
 // Compact tool schemas by default; SIDEKICK_TOOLS=full exposes the extended surface.
 // Hidden tools still work when called by name.
-const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative input paths.'};
+const files={type:'array',items:{type:'string'},maxItems:20,description:"Workspace-relative paths, or Claude's tool-results path."};
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
