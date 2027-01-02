@@ -61,11 +61,14 @@ const nameKey = name => process.platform === 'win32' ? name.toLowerCase() : name
 
 // Patterns for one path: first in full, with either slash, doubled (JSON) slashes, or the /c/ and /mnt/c/ drive forms.
 // Then any other form that ends in the last `parts` names, such as ~/.claude/projects/<project>/<session>/tool-results.
-function pathPatterns(file, parts) {
+export function pathPatterns(file, parts) {
   const escaped = file.split(/[\\/]+/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (/^[a-z]:$/i.test(escaped[0])) escaped[0] = '(?:' + escaped[0] + '|(?:[\\\\/]mnt)?[\\\\/]' + escaped[0][0] + ')';
   const flags = process.platform === 'win32' ? 'gi' : 'g', slash = '[\\\\/]+';
-  return [new RegExp('(?:file:/+)?' + escaped.join(slash), flags),
+  // A Linux or network path starts with a separator. Matching only from the first one in a run avoids rescanning
+  // the run from each of its characters, which takes minutes on long output.
+  const lead = escaped[0] === '' ? '(?<![\\\\/])(?:file:)?' : '(?:file:/+)?';
+  return [new RegExp(lead + escaped.join(slash), flags),
     // Starting only where a word starts keeps this fast on long output without spaces.
     new RegExp('(?<![^\\s"\'`<>|()])(?:[^\\s"\'`<>|()]*[\\\\/])?' + escaped.slice(-parts).join(slash), flags)];
 }

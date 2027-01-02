@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdir, mkdtemp, realpath, rm, symlink, writeFile} from 'node:fs/promises';
-import {claudeProjectName, resolveInputs} from '../src/claude-output.mjs';
+import {claudeProjectName, pathPatterns, resolveInputs} from '../src/claude-output.mjs';
 
 const session = '11111111-2222-4333-8444-555555555555';
 async function fixture(t) {
@@ -112,6 +112,25 @@ test('text sent to a worker names the alias in place of every spelling of the sa
   assert.ok(performance.now() - started < 3000, 'long output without spaces stays fast');
   for (const ordinary of ['Compare $& and $1 in tool-results/toolu_01Ab.txt', 'What is in ~/.claude/projects?']) assert.equal(hidePaths(ordinary), ordinary);
   assert.equal((await resolveInputs(['a.txt'], root)).hidePaths('Read ' + saved), 'Read ' + saved);
+});
+
+test('path patterns stay fast and exact for Linux, network and drive paths on every system', () => {
+  const tail = '/.claude/projects/-home-p/' + session + '/tool-results/a.txt';
+  const hide = (file, value) => pathPatterns(file, 4).reduce((out, pattern) => out.replace(pattern, () => 'ALIAS'), value);
+  const network = '\\\\server\\share' + tail.replaceAll('/', '\\');
+  for (const [file, spellings] of [
+    ['/home/a b' + tail, ['/home/a b' + tail, 'file:///home/a b' + tail, ('/home/a b' + tail).replaceAll('/', '//')]],
+    [network, [network, network.replaceAll('\\', '/'), JSON.stringify(network).slice(1, -1), 'file:' + network.replaceAll('\\', '/')]],
+    ['C:\\a b' + tail.replaceAll('/', '\\'), ['C:/a b' + tail, 'file:///C:/a b' + tail, '/mnt/C/a b' + tail]]
+  ]) {
+    for (const spelling of spellings) assert.equal(hide(file, '(' + spelling + ') x'), '(ALIAS) x', spelling);
+    const started = performance.now();
+    for (const unit of ['/', '\\', 'a/', 'file:/', 'x']) {
+      const long = unit.repeat(250_000 / unit.length);
+      for (const value of [long, 'file:' + long, file.slice(0, 7) + long]) assert.equal(hide(file, value), value);
+    }
+    assert.ok(performance.now() - started < 3000, 'long separator runs stay fast for ' + file);
+  }
 });
 
 test('a worker reads a saved output through its alias without receiving the real path', async t => {
