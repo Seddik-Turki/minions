@@ -293,14 +293,15 @@ async function capture(event) {
   return updated;
 }
 
-async function main() {
+// Reads one hook event from stdin and prints at most one hook response. Also used by the plugin's hook.
+export async function runHook({capture: captureOutput, remind}) {
   const raw = await readStdin();
   if (!raw) return;
   let event;
   try { event = JSON.parse(raw); } catch { return; }
-  const updatedToolOutput = await capture(event).catch(() => undefined);
+  const updatedToolOutput = captureOutput ? await capture(event).catch(() => undefined) : undefined;
   let additionalContext;
-  if (process.argv.includes('--remind')) {
+  if (remind) {
     const visibleEvent = updatedToolOutput ? {...event, tool_response: updatedToolOutput} : event;
     additionalContext = await reminderFor(visibleEvent, {captured: Boolean(updatedToolOutput)}).catch(() => undefined);
   }
@@ -311,5 +312,5 @@ async function main() {
 
 const entry = process.argv[1] && path.resolve(process.argv[1]);
 if (entry && entry.toLowerCase() === path.resolve(fileURLToPath(import.meta.url)).toLowerCase()) {
-  main().catch(() => {}).finally(() => { process.exitCode = 0; });
+  runHook({capture: true, remind: process.argv.includes('--remind')}).catch(() => {}).finally(() => { process.exitCode = 0; });
 }

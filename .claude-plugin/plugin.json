@@ -24,6 +24,20 @@
       "raw.githubusercontent.com"
     ]
   },
+  "userConfig": {
+    "reminders": {
+      "type": "boolean",
+      "title": "Delegation reminders",
+      "description": "After heavy reading or command output, remind Claude that a free worker could take the next independent question. Runs locally and sends nothing.",
+      "default": true
+    },
+    "capture_output": {
+      "type": "boolean",
+      "title": "Save large command output",
+      "description": "Save command output of 16 KiB or more, unredacted, in the project's Git-ignored minions-captures folder and show Claude a short receipt. Files stay until you delete them.",
+      "default": false
+    }
+  },
   "mcpServers": {
     "free-sidekick": {
       "type": "stdio",
