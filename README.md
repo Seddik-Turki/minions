@@ -10,6 +10,14 @@
 
 Workers can draft complete functions and tests. On OpenCode and supported API routes, `proposeEdit: "block"` checks the original lines before returning a replacement. The lead reviews and applies changes. [See the worker assignment and results](GUIDE.md#delegate-an-implementation).
 
+## Hand over a long log
+
+Claude Code saves command output that is too long to show in a file. Ask a free worker to read the whole thing.
+
+> Run the tests. If the output is too long to show, use Minions to find the first failure in the saved file. Cite the line.
+
+In a real Claude Code chat with a synthetic 65 KB log, a free worker found the one failed job among 900 and cited its exact line. The log itself stayed out of the main chat, apart from a 2 KB preview. Hosted workers receive the log, so keep secrets out of it. [How it works](GUIDE.md#long-command-output-in-claude-code)
+
 ## Quickstart
 
 Open your project in Claude Code or Codex and paste this message.
