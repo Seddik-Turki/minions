@@ -187,6 +187,10 @@ export function readResult(root,prefix,selector,file) {
   return readRecord(selectResult(records,selector));
 }
 
+export function readEdits(root,prefix,ids) {
+  return editBundle(scanSessions(root,prefix).flatMap(s=>s.records),ids,readRecord);
+}
+
 function readRecord(record) {
   let fd;
   try {
@@ -222,4 +226,28 @@ export function latestEdit(records, read, file) {
     return receipt;
   }
   throw new Error('No matching saved edit in this workspace.');
+}
+
+export function editBundle(records, ids, read) {
+  if (!Array.isArray(records) || !Array.isArray(ids) || ids.length < 1 || ids.length > 32) throw new Error('Select 1 to 32 saved result IDs.');
+  if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) throw new Error('Use distinct, nonempty result IDs.');
+  const found = [];
+  for (const id of ids) {
+    const m = records.filter(r => r.id === id);
+    if (m.length !== 1) throw new Error('Missing or ambiguous result ID. Check fcc --results.');
+    if (found.length && found[0].directory !== m[0].directory)
+      throw new Error('Select worker results from one FCC session.');
+    found.push(m[0]);
+  }
+  const out = [];
+  for (const r of found) {
+    const e = read(r)?.proposedEdit;
+    if (!e || typeof e !== 'object' || Array.isArray(e) || typeof e.file !== 'string' || !e.file ||
+        !Number.isSafeInteger(e.line) || e.line <= 0 || typeof e.before !== 'string' || typeof e.after !== 'string' ||
+        (Object.hasOwn(e,'endLine') && (!Number.isSafeInteger(e.endLine) || e.endLine < e.line)))
+      throw new Error('Every selected result must contain a valid proposed edit.');
+    const {file,line,endLine,before,after}=e;
+    out.push({file,line,...(endLine===undefined ? {} : {endLine}),before,after});
+  }
+  return out;
 }

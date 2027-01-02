@@ -4016,6 +4016,24 @@ test('fcc isolates the project, disables native handoff and forwards the launche
       saveResults(results)(review);
       assert.deepEqual(JSON.parse(run('--result','latest').stdout),review);
       assert.deepEqual(JSON.parse(run('--result','latest-edit').stdout),tests);
+      const testId=receipt.delegationId+'-2';
+      const batch=run('--edits',testId+','+id);
+      assert.equal(batch.status,0,batch.stderr);
+      assert.deepEqual(JSON.parse(batch.stdout),[tests.proposedEdit,receipt.proposedEdit]);
+      assert.doesNotMatch(batch.stdout,/PRIVATE_ANS/);
+      const another=await mkdtemp(path.join(tmpdir(),sessionPrefix(project)));
+      try {
+        saveResults(another)({...receipt,turn:4});
+        for(const args of [['--edits',id+','+receipt.delegationId+'-4'],['--edits',id+','+receipt.delegationId+'-3'],
+          ['--edits',id+',missing'],['--edits',id+','+id],['--edits',id+','],['--edits',id,'--edits',testId],
+          ['--edits',id,'--results'],['--edits',id,'--result','latest'],['--edits',id,'--free-parent'],
+          ['--edits',id,'--dry-run'],['--edits'],['--edits','../outside']]){
+          const result=run(...args);
+          assert.equal(result.status,1,args.join(' '));
+          assert.equal(result.stdout,'');
+          assert.doesNotMatch(result.stderr,/PRIVATE_ANS/);
+        }
+      } finally { await rm(another,{recursive:true,force:true}); }
       const recent=run('--result','latest-edit','--file','retry.js');
       assert.deepEqual(JSON.parse(recent.stdout),receipt);
       await writeFile(path.join(root,'retry.js'),'old');

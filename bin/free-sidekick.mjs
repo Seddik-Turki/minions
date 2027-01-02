@@ -1056,13 +1056,14 @@ const quickHelp = `Minions for Claude Code and Codex
 Ask your agent to verify Minions in this project. Hosted workers receive the inputs you share.
 Use free-sidekick fcc --help for launcher setup or free-sidekick help all for every command.`;
 
-const fccHelp = `free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE]] [--dry-run]
+const fccHelp = `free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE] | --edits ID,ID] [--dry-run]
 
 Install Free Claude Code from https://github.com/Alishahryar1/free-claude-code
 By default, choose a free parent and clear fallback models in FCC.
 Use --results to list saved sessions and IDs offline, newest first.
 Use --result latest or --result ID to print one private worker receipt as JSON.
 Use --result latest-edit [--file FILE] to skip reviews and find a proposed edit.
+Use --edits ID,ID to export up to 32 selected proposals from one session for apply-edits.
 Use --free-parent with a Z.ai key for isolated Flash fallback and local worker receipts.
 Run free-sidekick connect to test a worker without registering a project.
 Use --dry-run to preview the launcher and MCP arguments offline.
@@ -1073,7 +1074,7 @@ Ask "Verify Minions in this project" and review the requested workspace before a
 const helpText = `Minions command reference for Claude Code and Codex
 
 First run:
-  free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE]] [--dry-run]   Open Free Claude Code with only Minions as external MCP
+  free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE] | --edits ID,ID] [--dry-run]   Open Free Claude Code with only Minions as external MCP
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
@@ -1146,21 +1147,25 @@ if (helpRequested) {
 }
 else switch (command) {
   case 'fcc': {
-    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run','free-parent','results','result','file'].includes(k)) ||
+    if (options._.length || Object.keys(options).some(k => !['_','workspace','dry-run','free-parent','results','result','file','edits'].includes(k)) ||
+        (options.edits!==undefined && (typeof options.edits!=='string' || !options.edits || options.result || options.results ||
+          options['free-parent'] || options['dry-run'] || rest.filter(a=>a==='--edits' || a.startsWith('--edits=')).length!==1)) ||
         (options.file!==undefined && (options.result!=='latest-edit' || typeof options.file!=='string' || !options.file)) ||
         (options.result!==undefined && (typeof options.result!=='string' || !options.result || options.results || options['free-parent'] || options['dry-run'])) ||
         (options.results!==undefined && (options.results!==true || options['free-parent'] || options['dry-run'])) ||
         (options['free-parent']!==undefined && options['free-parent']!==true) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace)) ||
         (options['dry-run'] !== undefined && options['dry-run'] !== true))
-      fail('Usage: free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE]] [--dry-run]');
+      fail('Usage: free-sidekick fcc [--workspace DIR] [--free-parent | --results | --result ID | --result latest-edit [--file FILE] | --edits ID,ID] [--dry-run]');
     const workspace = workspaceFrom({workspace: options.workspace ?? process.cwd()});
     if (!statSync(workspace).isDirectory()) fail('Expected a project directory.');
-    if(options.results || options.result) {
-      const {listSessions,sessionPrefix,readResult}=await import('./free-parent.mjs');
+    if(options.results || options.result || options.edits) {
+      const {listSessions,sessionPrefix,readResult,readEdits}=await import('./free-parent.mjs');
       const prefix=sessionPrefix(workspace);
       try {
-        const data=options.results ? listSessions(os.tmpdir(),prefix) : readResult(os.tmpdir(),prefix,options.result,options.file);
+        const data=options.results ? listSessions(os.tmpdir(),prefix)
+          : options.edits ? readEdits(os.tmpdir(),prefix,options.edits.split(','))
+          : readResult(os.tmpdir(),prefix,options.result,options.file);
         console.log(JSON.stringify(data,null,2));
       } catch(error) { fail(error.message); }
       break;

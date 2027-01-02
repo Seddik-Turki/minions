@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync,utimesSync,statSync,symlinkSync,mkdtempSync,read
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createJobs} from '../src/jobs.mjs';
-import {latestEdit,selectResult,readResult,listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
+import {editBundle,latestEdit,selectResult,readResult,listSessions,sessionPrefix,freeParent,saveResults,parentClient} from '../bin/free-parent.mjs';
 const env = {Path:'/bin', systemroot:'C:/Win', ComSpec:'cmd.exe', pathext:'.EXE', temp:'/t1', TMP:'/t2', windir:'C:/Win', Lang:'en_US', ZAI_API_KEY:' key123 ', SECRET:'nope', ANTHROPIC_API_KEY:'no', HOME:'/home/evil', PORT:'1', AUTH:'x'};
 const expected = {PATH:'/bin', SYSTEMROOT:'C:/Win', COMSPEC:'cmd.exe', PATHEXT:'.EXE', TEMP:'/t1', TMP:'/t2', WINDIR:'C:/Win', LANG:'en_US', ZAI_API_KEY:'key123', HOST:'127.0.0.1', FCC_OPEN_BROWSER:'false', MODEL:'zai_api/glm-4.7-flash', MODEL_FALLBACKS:'[{"model":"zai_api/glm-4.5-flash"}]'};
 test('exact allowlist', () => {
@@ -173,4 +173,30 @@ test('exact file skips reviews', () => {
 });
 test('read errors propagate', () => {
   const boom = Error('read failed'); assert.throws(() => latestEdit([{id:'a',mtimeMs:1}], () => { throw boom; }), e => e === boom);
+});
+
+const edit = { file: 'a.txt', line: 1, before: 'old', after: 'new' };
+const recs = [{ id: 'a', directory: 's' }, { id: 'b', directory: 's' }];
+test('reads in requested order', () => {
+  const seen = [], out = editBundle(recs, ['b', 'a'], r => (seen.push(r.id), {proposedEdit:edit}));
+  assert.deepEqual(seen, ['b', 'a']); assert.deepEqual(out, [edit, edit]);
+});
+test('duplicate and mixed sessions throw before read', () => {
+  let reads = 0;
+  const read = () => (reads++, {proposedEdit:edit});
+  assert.throws(() => editBundle(recs, ['a', 'a'], read));
+  assert.throws(() => editBundle([...recs, { id: 'c', directory: 't' }], ['a', 'c'], read));
+  assert.equal(reads, 0);
+});
+test('missing edit', () => assert.throws(() => editBundle(recs, ['a'], () => undefined)));
+
+test('edit export preserves block ranges and omits private receipt fields',()=>{
+  const block={...edit,before:'x\ny',endLine:2};
+  const read=r=>({answer:'private',proposedEdit:{...(r.id==='a'?edit:block),note:'private'}});
+  assert.deepEqual(editBundle(recs,['b','a'],read),[block,edit]);
+  for(const input of [[],['a','missing'],['A'],['a',''],[1],Array(33).fill('x')])
+    assert.throws(()=>editBundle(recs,input,read));
+  assert.throws(()=>editBundle([...recs,recs[0]],['a'],read));
+  for(const invalid of [null,{}, {...edit,line:0},{...edit,endLine:null},{...edit,before:42}])
+    assert.throws(()=>editBundle(recs,['a'],()=>({proposedEdit:invalid})));
 });

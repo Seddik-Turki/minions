@@ -141,6 +141,15 @@ free-sidekick fcc --result latest-edit --file retry.js | free-sidekick check-edi
 
 The lookup stops on an unreadable or ambiguous receipt. It uses modification time, so check the proposed lines against the working file before applying.
 
+To recover code and tests together, copy up to 32 IDs from a single session in `fcc --results`. Replace the placeholders below. Only selected edits are exported, in the requested order. Keep the file private and review it before applying.
+
+```sh
+free-sidekick fcc --edits ID1,ID2 > proposals.json
+free-sidekick apply-edits --dry-run < proposals.json
+```
+
+A missing, duplicate, mixed-session or review-only ID stops the export without printing a partial batch. Use a fresh output filename because shell redirection can truncate an existing file.
+
 Older releases used unlabelled folders that cannot be matched to a workspace. Each completed delegation turn saves one JSON file with its answer, serving model and any proposed edit before the parent gets the result. If the parent still fails, open that file locally or feed it to `check-edit` instead of repeating the assignment. Treat the files as private source material and delete them after review. Temporary files may be cleared by the OS. This does not restore an entire Claude conversation.
 
 Ask **“Verify Minions in this project.”** Review the `verify_workspace` permission request. A successful check names the workspace, worker and delegation ID. If no worker is available, see [terminal setup](#terminal-setup).
