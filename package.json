@@ -39,7 +39,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/free-parent.test.mjs tests/check-edit.test.mjs tests/worker.test.mjs tests/routing.test.mjs tests/benchmark.test.mjs tests/public-docs.test.mjs tests/cli.test.mjs tests/resilience.test.mjs tests/hook-combination.test.mjs tests/local-runtimes.test.mjs tests/feedback.test.mjs tests/repo-sync.test.mjs",
+    "test": "node --test tests/free-parent.test.mjs tests/check-edit.test.mjs tests/worker.test.mjs tests/routing.test.mjs tests/benchmark.test.mjs tests/public-docs.test.mjs tests/cli.test.mjs tests/resilience.test.mjs tests/hook-combination.test.mjs tests/local-runtimes.test.mjs tests/feedback.test.mjs tests/repo-sync.test.mjs tests/workspace.test.mjs",
     "doctor": "node bin/free-sidekick.mjs doctor",
     "test:package": "node --test tests/package.test.mjs"
   },

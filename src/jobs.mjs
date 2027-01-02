@@ -182,7 +182,7 @@ export function createJobs(run=delegate,onCompleted) {
     // for a new turn and for a replay of the same request; omitting compact keeps the full view.
     follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false,compact,...requested}) {
       const previous=lookup(delegationId);
-      for(const field of ['onlyRoute','confidential','nativeFallback','excludeModels','deadlineMs']) {
+      for(const field of ['workspace','onlyRoute','confidential','nativeFallback','excludeModels','deadlineMs']) {
         if(Object.hasOwn(requested,field) && !isDeepStrictEqual(requested[field],previous.args[field]))
           throw Error('A follow-up inherits '+field+' from the original assignment. Start a new delegation to change it.');
       }

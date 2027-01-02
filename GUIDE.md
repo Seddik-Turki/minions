@@ -444,6 +444,16 @@ To find a provider for a model you already know, run `free-sidekick providers se
 
 For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
 
+### Git worktrees
+
+Claude Code and Codex often work in a separate Git worktree of your project. Minions is registered for one folder, so the agent passes its current folder as `workspace` when it delegates. Each result shows the folder the worker read:
+
+```json
+{"answer": "## Try a real assignment (README.md:7)", "workspace": "/path/to/project/.claude/worktrees/feature"}
+```
+
+Minions accepts only worktrees of the registered project. If the agent leaves `workspace` out and other worktrees exist, the result says the registered folder was read. The registered project's fallback policy applies in every worktree. To check a worktree, ask “Verify Minions in this worktree.”
+
 ### Claude Code plugin
 
 Run these commands inside Claude Code:

@@ -1,6 +1,7 @@
 import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnswer} from '../bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
+import {resolveWorkspace} from './workspace.mjs';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -511,9 +512,9 @@ function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
 }
 
-export async function listWorkspace({directory='.',query=''}={}) {
+export async function listWorkspace({directory='.',query='',workspace}={}) {
   if(typeof directory!=='string' || path.isAbsolute(directory) || directory.includes(':') || typeof query!=='string' || query.length>200) throw Error('Expected a relative directory and a filename query');
-  const root=await realpath(process.env.SIDEKICK_ROOT);
+  const {root}=await resolveWorkspace(workspace);
   const resolved=await realpath(path.resolve(root,directory));
   const rel=path.relative(root,resolved);
   if(!permittedRelativePath(rel)) throw Error('Directory outside permitted source scope');
@@ -530,8 +531,7 @@ export async function listWorkspace({directory='.',query=''}={}) {
 }
 const comparePaths=(a,b)=>a.path.localeCompare(b.path);
 
-async function snapshot(files,images) {
-  const root = await realpath(process.env.SIDEKICK_ROOT);
+async function snapshot(files,images,root) {
   const items = new Map();
   const pictures=[];
   let total=0;
@@ -1186,7 +1186,21 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
+// Every result names the folder it read. The host sees this path; workers never receive it.
+export async function delegate({workspace,...args},options={}) {
+  const {root,otherWorktrees}=await resolveWorkspace(workspace);
+  const worktreeHint='If you are working in another Git worktree of this project, pass its path as workspace.';
+  let result;
+  try { result=await delegateIn(root,args,options); }
+  catch(error) {
+    // Keep local paths out of this error; say only that another copy of the project could hold the file.
+    if(otherWorktrees && error?.message?.startsWith('Workspace input not found')) error.message+=' '+worktreeHint;
+    throw error;
+  }
+  const readLocal=[args.files,args.images].some(list=>list?.length);
+  return {...result,workspace:root,...(otherWorktrees && readLocal && result.status==='completed'?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
+}
+async function delegateIn(root,{task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1300,7 +1314,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       reason:`Route ${onlyRoute} lacks required capabilities: ${missingCapabilities.join(', ')}.`,attempts};
   }
   if(candidates.length && requires.includes('vision') && !images.length) return {delegationId,name,status:'needs_input',reason:'Supply the original PNG or JPEG path in images',attempts};
-  const items=candidates.length ? await snapshot(files,images) : null;
+  const items=candidates.length ? await snapshot(files,images,root) : null;
   if(items && triageLog) items.triageLog=true;
   if(items) {
     items.editFiles=editFiles;
