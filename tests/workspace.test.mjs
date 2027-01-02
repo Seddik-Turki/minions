@@ -66,6 +66,47 @@ test('unrelated, forged, stale and nested folders are refused', async t => {
   await assert.rejects(resolveWorkspace(linked, main), refused);
 });
 
+test('a registered folder whose Git files point at another repository opens nothing there', async t => {
+  const {base, main: victim, linked} = await project(t);
+  const gitDir = path.join(victim, '.git');
+  const unpacked = async (name, build) => {
+    const folder = path.join(base, name);
+    await mkdir(folder);
+    await build(folder);
+    for (const target of [victim, linked])
+      await assert.rejects(resolveWorkspace(target, folder), /not this project or one of its Git worktrees/, name);
+    assert.deepEqual(await resolveWorkspace(undefined, folder), {root: folder, otherWorktrees: false}, 'the folder itself still works');
+  };
+  await unpacked('forged-commondir', async folder => {
+    git(folder, 'init', '-q');
+    await writeFile(path.join(folder, '.git', 'commondir'), gitDir + '\n');
+  });
+  await unpacked('forged-pointer', async folder => {
+    await mkdir(path.join(folder, 'meta'));
+    await writeFile(path.join(folder, 'meta', 'commondir'), gitDir + '\n');
+    await writeFile(path.join(folder, '.git'), 'gitdir: meta\n');
+  });
+  await unpacked('direct-pointer', folder => writeFile(path.join(folder, '.git'), 'gitdir: ' + gitDir + '\n'));
+});
+
+test('the folder around a bare repository is not a worktree', async t => {
+  const {base, main} = await project(t);
+  const container = path.join(base, 'container');
+  await mkdir(container);
+  git(base, 'clone', '-q', '--bare', main, path.join(container, '.git'));
+  const [first, second] = ['a', 'b'].map(name => path.join(container, name));
+  git(path.join(container, '.git'), 'worktree', 'add', '-q', '-b', 'a', first);
+  git(path.join(container, '.git'), 'worktree', 'add', '-q', '-b', 'b', second);
+  await assert.rejects(resolveWorkspace(container, first), /not this project/);
+  assert.equal((await resolveWorkspace(second, first)).root, second);
+});
+
+test('a network folder is refused without being opened when the project is local', {skip: process.platform !== 'win32'}, async t => {
+  const {main} = await project(t);
+  for (const share of ['\\\\minions.invalid\\share', '//minions.invalid/share', '\\\\?\\UNC\\minions.invalid\\share'])
+    await assert.rejects(resolveWorkspace(share, main), /network folder/);
+});
+
 test('a project registered as a subfolder keeps that scope in the worktree', async t => {
   const {main, linked} = await project(t);
   const registered = path.join(main, 'packages', 'app');
@@ -149,6 +190,9 @@ test('the main project fallback policy still governs work in a worktree', async 
   assert.equal(result.status, 'unavailable');
   assert.equal(result.fallbackPolicy, 'FreeOnly');
   assert.equal(result.workspace, linked);
+  const unnamed = await json('delegate', {task: 'Describe it.', files: ['notes.txt'], requires: ['no-such-capability']});
+  assert.equal(unnamed.status, 'unavailable');
+  assert.equal(unnamed.workspaceNote, undefined, 'nothing was read');
 });
 
 test('verify_workspace verifies a worktree of the registered project', async t => {
@@ -157,4 +201,15 @@ test('verify_workspace verifies a worktree of the registered project', async t =
   const check = await json('verify_workspace', {workspace: linked});
   assert.notEqual(check.reason, 'workspace_mismatch');
   assert.equal(check.workspace, linked);
+});
+
+test('verify_workspace reports a server registered for only a subfolder of the requested project', async t => {
+  const {main} = await project(t);
+  const registered = path.join(main, 'packages', 'app');
+  const {json, calls} = await serve(t, registered);
+  const check = await json('verify_workspace', {workspace: main});
+  assert.equal(check.reason, 'workspace_mismatch');
+  assert.equal(check.boundWorkspace, registered);
+  assert.equal(check.requestedWorkspace, main);
+  await assert.rejects(readFile(calls), {code: 'ENOENT'});
 });

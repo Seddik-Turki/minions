@@ -1198,7 +1198,7 @@ export async function delegate({workspace,...args},options={}) {
     throw error;
   }
   const readLocal=[args.files,args.images].some(list=>list?.length);
-  return {...result,workspace:root,...(otherWorktrees && readLocal?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
+  return {...result,workspace:root,...(otherWorktrees && readLocal && result.status==='completed'?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
 }
 async function delegateIn(root,{task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
