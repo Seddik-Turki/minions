@@ -8,6 +8,20 @@
 import {readFile, readdir, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
 
+// A Windows network path. Opening one can send the user's sign-in to that server.
+const isShare = folder => process.platform === 'win32' && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(folder);
+export function refuseShare(requested, registered) {
+  if (isShare(requested) && !isShare(registered))
+    throw Error('workspace is a network folder, but this project is local');
+}
+
+// A path named in a Git file. Those files can come from a hostile archive, so a local one may not name a network path.
+function gitPath(folder, value) {
+  const target = path.resolve(folder, value);
+  refuseShare(target, folder);
+  return target;
+}
+
 const text = async file => (await readFile(file, 'utf8')).trim();
 
 // The Git directory behind <top>/.git, which is a directory, or a file naming one in a linked worktree.
@@ -16,7 +30,7 @@ async function gitDirectory(top) {
   if ((await stat(entry)).isDirectory()) return realpath(entry);
   const target = /^gitdir: (.+)$/.exec(await text(entry))?.[1];
   if (!target) throw Error('Unrecognized .git file');
-  return realpath(path.resolve(top, target));
+  return realpath(gitPath(top, target));
 }
 
 async function repositoryTop(folder) {
@@ -33,16 +47,16 @@ async function isBare(common) {
 }
 
 // Top folders of the main checkout and every linked worktree that still points back to this repository.
-// Empty when the repository does not recognize top as one of them.
+// Empty when the repository neither lies inside top nor recognizes top as one of them.
 async function worktreeTops(top) {
   const own = await gitDirectory(top);
-  const common = await text(path.join(own, 'commondir')).then(value => realpath(path.resolve(own, value)), () => own);
+  const common = await text(path.join(own, 'commondir')).then(value => realpath(gitPath(own, value)), () => own);
   const candidates = [];
   if (path.basename(common) === '.git' && !await isBare(common)) candidates.push([path.dirname(common), common]);
   const registry = path.join(common, 'worktrees');
   for (const name of await readdir(registry).catch(() => [])) {
     const directory = path.join(registry, name);
-    try { candidates.push([path.dirname(path.resolve(directory, await text(path.join(directory, 'gitdir')))), directory]); } catch {}
+    try { candidates.push([path.dirname(gitPath(directory, await text(path.join(directory, 'gitdir')))), directory]); } catch {}
   }
   const tops = (await Promise.all(candidates.map(async ([folder, directory]) => {
     try {
@@ -50,11 +64,10 @@ async function worktreeTops(top) {
       if (await gitDirectory(real) === await realpath(directory)) return real;
     } catch {} // moved, deleted or replaced since Git recorded it
   }))).filter(Boolean);
-  return tops.includes(top) ? tops : [];
+  // A project that holds its own bare repository is not a worktree, but that repository is clearly its own.
+  const ownsRepository = own === common && own.startsWith(top + path.sep);
+  return ownsRepository || tops.includes(top) ? tops : [];
 }
-
-// A Windows network path. Opening one can send the user's sign-in to that server.
-const isShare = folder => process.platform === 'win32' && /^[\\/]{2}(?![?.][\\/][a-z]:)/i.test(folder);
 
 // Returns {root, otherWorktrees}. Without a request, root is the registered folder and otherWorktrees says whether
 // the caller could be working in a different copy. When the registered folder is a subfolder of the repository,
@@ -63,8 +76,7 @@ export async function resolveWorkspace(requested, registered = process.env.SIDEK
   if (requested !== undefined && (typeof requested !== 'string' || !path.isAbsolute(requested)))
     throw Error('workspace must be an absolute path');
   const base = await realpath(registered);
-  if (requested !== undefined && isShare(requested) && !isShare(base))
-    throw Error('workspace is a network folder, but this project is local');
+  if (requested !== undefined) refuseShare(requested, base);
   const wanted = requested === undefined ? base : await realpath(requested).catch(() => null);
   if (requested !== undefined && wanted === base) return {root: base, otherWorktrees: false};
   const top = await repositoryTop(base);

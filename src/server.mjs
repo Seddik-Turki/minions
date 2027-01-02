@@ -7,7 +7,7 @@ import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPol
 import {listCaptures,validCaptureId} from '../bin/capture-output.mjs';
 import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
-import {resolveWorkspace} from './workspace.mjs';
+import {refuseShare,resolveWorkspace} from './workspace.mjs';
 import {discoverOpenRouter,assessOpenRouterBudget,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const resultsDir=process.env.SIDEKICK_FCC_RESULTS;
@@ -75,6 +75,7 @@ async function verifyWorkspace(args) {
     throw Error('Choose a supported local runtime and omit local:false.');
   const route = args.runtime ?? (args.local ? 'local' : undefined);
   const boundWorkspace = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
+  refuseShare(args.workspace,boundWorkspace);
   const requestedWorkspace = await realpath(args.workspace);
   const resolved = await resolveWorkspace(requestedWorkspace).catch(() => null);
   // A server registered for a subfolder keeps that scope, so it does not serve the whole requested folder.
