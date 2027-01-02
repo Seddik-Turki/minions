@@ -51,7 +51,7 @@ After `connect` verifies a worker, run this from the project directory with the 
 claude mcp get free-sidekick | free-sidekick host-status claude
 ```
 
-From a checkout, replace `free-sidekick` after the pipe with `node /path/to/minions/bin/free-sidekick.mjs`. The result says whether Claude Code is waiting for your approval (`pending-approval`), could not start Minions (`connection-failed`), starts a different installation or folder (`different-launcher`), has no entry (`missing`), or lists this installation. Exit code 3 means the entry needs attention, and `nextCheck` gives the next step. The command prints none of the server's settings. For an approved server, `claude mcp get` starts Minions briefly to check the connection. To finish, ask “Verify Minions in this project” in Claude Code.
+From a checkout, replace `free-sidekick` after the pipe with `node /path/to/minions/bin/free-sidekick.mjs`. The result says whether Claude Code is waiting for your approval (`pending-approval`), was told not to use Minions (`rejected` or `disabled`), could not start it or load its tools (`connection-failed`), starts a different installation or folder (`different-launcher`), printed nothing (`no-report`), or lists this installation. Exit code 3 means the entry needs attention, and `nextCheck` gives the next step. The command prints none of the server's settings. For an approved server, `claude mcp get` starts Minions briefly to check the connection. This check covers project installs. The plugin’s server is named `plugin:free-sidekick:free-sidekick`, so check it with `/mcp` instead. To finish, ask “Verify Minions in this project” in Claude Code.
 
 ### Check what Codex can see
 

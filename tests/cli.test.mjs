@@ -336,8 +336,8 @@ test('host-status checks the Copilot launcher and its delegation tool filter',()
 });
 
 test('host-status reads the Claude Code server report without repeating it', () => {
-  const report = ({status = '✔ Connected', command = process.execPath, args = [bin, 'serve', '--workspace', process.cwd()], type = 'stdio'} = {}) =>
-    `free-sidekick:\n  Scope: Project config (shared via .mcp.json)\n  Status: ${status}\n  Type: ${type}\n  Command: ${command}\n  Args: ${args.join(' ')}\n  Environment:\n    TOKEN=fixture-secret-value\n\nTo remove this server, run: claude mcp remove free-sidekick -s project\n`;
+  const report = ({status = '✔ Connected', issue, command = process.execPath, args = [bin, 'serve', '--workspace', process.cwd()], type = 'stdio'} = {}) =>
+    `free-sidekick:\n  Scope: Project config (shared via .mcp.json)\n  Status: ${status}\n${issue ? `  Issue: ${issue}\n` : ''}  Type: ${type}\n  Command: ${command}\n  Args: ${args.join(' ')}\n  Environment:\n    TOKEN=fixture-secret-value\n\nTo remove this server, run: claude mcp remove free-sidekick -s project\n`;
   const check = input => {
     const result = spawnSync(process.execPath, [bin, 'host-status', 'claude'], {input, env, encoding: 'utf8'});
     assert.ok(!(result.stdout + result.stderr).includes('fixture-secret-value'), 'server settings are never repeated');
@@ -351,12 +351,20 @@ test('host-status reads the Claude Code server report without repeating it', () 
     // A PowerShell 5.1 pipe replaces symbols it cannot encode.
     [report({status: '? Pending approval (run `claude` here and approve when asked)'}), 'pending-approval', 3],
     [report({status: '✘ Failed to connect'}), 'connection-failed', 3],
+    // The handshake worked but Claude Code has no Minions tools, so this must not count as success.
+    [report({status: '! Connected · tools fetch failed', issue: 'boom'}), 'connection-failed', 3],
+    [report({status: '? Connected ? tools fetch failed', issue: 'boom'}), 'connection-failed', 3],
+    [report({status: '✘ Rejected (see disabledMcpjsonServers in settings)'}), 'rejected', 3],
+    [report({status: '⊘ Disabled for this project (re-enable via /mcp)'}), 'disabled', 3],
+    [report({status: 'Not checked (folder not trusted; run `claude` here)'}), 'connection-unknown', 3],
+    [report({status: '✔ Connected with a new caveat'}), 'connection-unknown', 3],
+    [report({status: 'Not Connected'}), 'connection-unknown', 3],
     [report({status: 'Something new'}), 'connection-unknown', 3],
     [report({args: ['/elsewhere/free-sidekick.mjs', 'serve']}), 'different-launcher', 3],
     [report({command: 'other-node'}), 'different-launcher', 3],
     [report({type: 'http'}), 'different-launcher', 3],
     ['No MCP server named "free-sidekick". Configured servers: other\n', 'missing', 3],
-    ['', 'missing', 3]
+    ['', 'no-report', 3]
   ]) {
     const result = check(input);
     assert.equal(result.status, code, status + ': ' + result.stderr);
@@ -366,9 +374,26 @@ test('host-status reads the Claude Code server report without repeating it', () 
     assert.equal(value.sessionDelegation, 'unchecked');
     assert.ok(value.nextCheck);
   }
+  // Plugin installs use another server name, so the advice must not lead to a second registration.
+  for (const input of ['', 'No MCP server named "free-sidekick". Configured servers: plugin:free-sidekick:free-sidekick\n'])
+    assert.match(JSON.parse(check(input).stdout).nextCheck, /plugin:free-sidekick:free-sidekick.*\/mcp/);
   const unrelated = check('some other command output\n');
   assert.equal(unrelated.status, 1);
   assert.match(unrelated.stderr, /claude mcp get free-sidekick/);
+});
+test('host-status claude explains a path that the shell pipe garbled and ignores drive-letter case', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-host-José-');
+  const check = (args, cwd = dir) => {
+    const input = `free-sidekick:\n  Status: ✔ Connected\n  Type: stdio\n  Command: ${process.execPath}\n  Args: ${args}\n`;
+    const result = spawnSync(process.execPath, [bin, 'host-status', 'claude'], {cwd, input, env, encoding: 'utf8'});
+    return [JSON.parse(result.stdout).status, result.status];
+  };
+  const args = [bin, 'serve', '--workspace', dir].join(' ');
+  assert.deepEqual(check(args), ['project-launcher-listed', 0]);
+  for (const garbled of ['?', '??', 'Ã©', '├⌐']) assert.deepEqual(check(args.replace('é', garbled)), ['path-unreadable', 3], garbled);
+  assert.deepEqual(check(args.replace('José', 'Jane')), ['different-launcher', 3]);
+  const swapped = args.replace(/\b[A-Za-z]:/g, drive => drive === drive.toLowerCase() ? drive.toUpperCase() : drive.toLowerCase());
+  if (process.platform === 'win32') assert.deepEqual(check(swapped), ['project-launcher-listed', 0]);
 });
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
