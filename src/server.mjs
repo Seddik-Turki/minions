@@ -7,6 +7,7 @@ import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPol
 import {listCaptures,validCaptureId} from '../bin/capture-output.mjs';
 import {isLocalRuntime,localRuntimeIds} from './local-runtimes.mjs';
 import {createJobs} from './jobs.mjs';
+import {resolveWorkspace} from './workspace.mjs';
 import {discoverOpenRouter,assessOpenRouterBudget,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const resultsDir=process.env.SIDEKICK_FCC_RESULTS;
@@ -63,6 +64,7 @@ const deadlineMs={type:'integer',minimum:1,maximum:240000,description:'Cancel th
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial wait in ms. Collect a running worker with wait_many.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. ID local means any connected local runtime; it never reaches a hosted provider.'};
+const workspace={type:'string',description:'Your Git worktree path, if not the main checkout.'};
 const workspaceCheck = {name:'verify_workspace',description:'Verify a worker read in this project.',inputSchema:{type:'object',required:['workspace'],additionalProperties:false,properties:{workspace:{type:'string',description:'Absolute project directory.'},local:{type:'boolean'},runtime:{type:'string',enum:localRuntimeIds}}}};
 async function verifyWorkspace(args) {
   if (!args || typeof args.workspace !== 'string' || !path.isAbsolute(args.workspace) ||
@@ -72,18 +74,20 @@ async function verifyWorkspace(args) {
   if (args.runtime !== undefined && (!isLocalRuntime(args.runtime) || args.local === false))
     throw Error('Choose a supported local runtime and omit local:false.');
   const route = args.runtime ?? (args.local ? 'local' : undefined);
-  const root = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
+  const boundWorkspace = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
   const requestedWorkspace = await realpath(args.workspace);
-  if (root !== requestedWorkspace)
-    return {sessionDelegation:'unverified', reason:'workspace_mismatch', boundWorkspace:root, requestedWorkspace,
-      workspace:root, expected:requestedWorkspace};
+  const resolved = await resolveWorkspace(requestedWorkspace).catch(() => null);
+  if (!resolved)
+    return {sessionDelegation:'unverified', reason:'workspace_mismatch', boundWorkspace, requestedWorkspace,
+      workspace:boundWorkspace, expected:requestedWorkspace};
+  const {root} = resolved;
   const file = 'minions-session-' + randomUUID() + '.txt';
   const marker = randomUUID();
   const target = path.join(root,file);
   await writeFile(target,'Minions workspace check\n' + marker + '\n',{flag:'wx',mode:0o600});
   try {
     const result = await jobs.delegate({compact:false,task:'Read the file and return the exact text on line 2 with a filename:2 citation.',
-      files:[file], nativeFallback:false, ...(route ? {onlyRoute:route} : {})});
+      files:[file], workspace:root, nativeFallback:false, ...(route ? {onlyRoute:route} : {})});
     const last = result.attempts?.at(-1);
     const matchingRuntime = !route || result.attempts?.every(attempt =>
       route === 'local' ? isLocalRuntime(attempt.platform) : attempt.platform === route);
@@ -97,7 +101,7 @@ async function verifyWorkspace(args) {
 }
 const tools=[
   {name:'delegate',description:'Minions worker delegation. For a request to use Minions locally, set onlyRoute to local. Assign implementation, testing, design or review. Use proposeEdit: "block" for a source-checked function or test proposal. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
-    compact,deadlineMs,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
+    workspace,compact,deadlineMs,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
     images:{type:'array',maxItems:3,items:{type:'string'},description:'Relative PNG or JPEG paths. Selects a vision model automatically.'}, terminalOutput:{type:'string',maxLength:250000,description:'Raw captured terminal output. For long runs pass a log path in files.'},
     publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Choose a unique key once per assignment. Repeat it with the same arguments on a retry to reuse the original work in this MCP session.'},
@@ -112,7 +116,7 @@ const tools=[
 ];
 const handle={type:'string',description:'ID returned by delegate or spawn'};
 tools.push(
-  {name:'list_workspace',description:'List immediate filenames and subdirectories locally, optionally filtering by a filename substring. Pass selected authorized paths to delegate in files. Returns at most 100 entries.',inputSchema:{type:'object',additionalProperties:false,properties:{directory:{type:'string',default:'.'},query:{type:'string',maxLength:200}}}},
+  {name:'list_workspace',description:'List immediate filenames and subdirectories locally, optionally filtering by a filename substring. Pass selected authorized paths to delegate in files. Returns at most 100 entries.',inputSchema:{type:'object',additionalProperties:false,properties:{workspace,directory:{type:'string',default:'.'},query:{type:'string',maxLength:200}}}},
   {name:'discover_docs',description:'Find readable document paths in one public GitHub repository. All space-separated query terms must appear in the path. Pass returned commit URLs to delegate in publicDocs.',inputSchema:{type:'object',required:['repository'],additionalProperties:false,properties:{repository:{type:'string'},query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:10,default:3}}}},
   {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{
     vision:{type:'boolean',description:'Only include models that advertise image input.'},
@@ -134,7 +138,7 @@ const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspa
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
-    task:{type:'string',maxLength:6000,description:'Assignment.'},files,compact,deadlineMs,timeoutMs:initialWait,
+    task:{type:'string',maxLength:6000,description:'Assignment.'},files,workspace,compact,deadlineMs,timeoutMs:initialWait,
     terminalOutput:{type:'string',maxLength:250000,description:'Capture.'},
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},

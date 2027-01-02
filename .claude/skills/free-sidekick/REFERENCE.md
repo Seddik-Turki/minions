@@ -4,6 +4,7 @@ Read this only when you need a detail the short skill does not cover.
 
 ## Inputs
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
+- `workspace`: absolute path of the Git worktree you are working in. Omit it in the registered folder. Minions accepts only worktrees listed in the registered project's Git metadata and refuses any other folder. Every result names the folder it read in `workspace`. `workspaceNote` appears when you omitted it and the project has other worktrees. Files saved by the capture hook stay in the folder where the Claude session started, so leave `workspace` out when delegating a `minions-captures/` path from there.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
 - `images`: up to three PNG/JPEG paths; a vision model is chosen automatically.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
