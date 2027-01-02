@@ -101,7 +101,7 @@ Before applying a line or block, run `free-sidekick check-edit retry.js < receip
 
 Use `free-sidekick check-edit retry.js --preview < receipt.json` to review the result locally. Only a current proposal returns a `preview` field containing the **entire** updated UTF-8 file. Keep that output private. An empty replacement leaves a blank line.
 
-Once you have reviewed the change, run `free-sidekick apply-edit retry.js < receipt.json` to apply it atomically (preserving BOM, line endings, trailing newline state and file mode). Add `--dry-run` to verify the byte delta without modifying the file. Stale proposals exit 3 without writing; invalid input, symlinks and paths outside the project exit 1.
+Once you have reviewed the change, run `free-sidekick apply-edit retry.js < receipt.json` to apply it atomically (preserving BOM, line endings, trailing newline state and file mode). Add `--dry-run` to verify the byte delta without modifying the file. Stale proposals exit 3 without writing; invalid input, symlinks and paths outside the project exit 1. For parallel worker proposals across one or more files, pass a JSON array (or `{"edits":[...]}`) to `free-sidekick apply-edits [--dry-run] < proposals.json`: every hunk is validated upfront, overlapping line ranges are rejected, and hunks within a file apply bottom-to-top.
 
 ### Apply a reviewed proposal with Git
 
@@ -457,7 +457,7 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 | Ollama, LM Studio, llama.cpp, Docker Model Runner | Run `node bin/free-sidekick.mjs local list --runtime <ollama\|lmstudio\|llamacpp\|docker-model-runner>`, then `local use <model> --runtime <runtime>` with a model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace "/path/to/your/project"`. |
 
-For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
+For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` (add `--json` for machine-readable diagnostics without secret values) to see which routes and host registrations are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
 
 ### Other stdio MCP clients
 

@@ -4192,3 +4192,57 @@ test('apply-edit atomically applies verified proposals and preserves encoding an
     assert.equal(await readFile(real,'utf8'),'a\nb\n');
   }
 });
+
+test('apply-edits validates all hunks upfront, applies bottom-to-top, and stays atomic on failure', async t => {
+  const {dir}=await ownedTempDir(t,'minions-apply-edits-');
+  const a=path.join(dir,'a.js'), b=path.join(dir,'b.js');
+  await writeFile(a,'l1\nl2\nl3\nl4\n');
+  await writeFile(b,'one\ntwo\n');
+  const run=(payload,extra=[])=>spawnSync(process.execPath,[bin,'apply-edits',...extra],
+    {cwd:dir,env,encoding:'utf8',input:JSON.stringify(payload)});
+  const good=[
+    {proposedEdit:{file:'a.js',line:1,endLine:1,before:'l1',after:'L1_A\nL1_B'}},
+    {file:'a.js',line:3,endLine:4,before:'l3\nl4',after:'L34'},
+    {file:'b.js',line:2,before:'two',after:'TWO'}
+  ];
+  const badOverlap=[
+    {file:'a.js',line:1,endLine:2,before:'l1\nl2',after:'x'},
+    {file:'a.js',line:2,before:'l2',after:'y'}
+  ];
+  assert.equal(run(badOverlap).status,1);
+  assert.equal(await readFile(a,'utf8'),'l1\nl2\nl3\nl4\n');
+  const staleBatch=[
+    {file:'a.js',line:1,before:'l1',after:'changed'},
+    {file:'b.js',line:1,before:'wrong',after:'nope'}
+  ];
+  const staleResult=run(staleBatch);
+  assert.equal(staleResult.status,3);
+  assert.equal(await readFile(a,'utf8'),'l1\nl2\nl3\nl4\n');
+  assert.equal(await readFile(b,'utf8'),'one\ntwo\n');
+  const dry=run({edits:good},['--dry-run']);
+  assert.equal(dry.status,0,dry.stderr);
+  assert.equal(JSON.parse(dry.stdout).status,'would_apply');
+  assert.equal(await readFile(a,'utf8'),'l1\nl2\nl3\nl4\n');
+  const applied=run(good);
+  assert.equal(applied.status,0,applied.stderr);
+  assert.deepEqual(JSON.parse(applied.stdout).status,'applied');
+  assert.equal(await readFile(a,'utf8'),'L1_A\nL1_B\nl2\nL34\n');
+  assert.equal(await readFile(b,'utf8'),'one\nTWO\n');
+});
+
+test('doctor --json reports providers and Gemini/Antigravity registrations without leaking keys', async t => {
+  const {dir}=await ownedTempDir(t,'minions-doctor-json-');
+  const launcher={command:process.execPath,args:[bin,'serve','--workspace',dir]};
+  await mkdir(path.join(dir,'.gemini'),{recursive:true});
+  await mkdir(path.join(dir,'.agents'),{recursive:true});
+  await writeFile(path.join(dir,'.gemini','settings.json'),JSON.stringify({mcpServers:{'free-sidekick':launcher}}));
+  await writeFile(path.join(dir,'.agents','mcp_config.json'),JSON.stringify({mcpServers:{'free-sidekick':launcher}}));
+  const out=execFileSync(process.execPath,[bin,'doctor','--workspace',dir,'--json'],{env,encoding:'utf8'});
+  assert.ok(!out.includes('synthetic-groq') && !out.includes('synthetic-nvidia'));
+  const report=JSON.parse(out);
+  assert.equal(report.node.ok,true);
+  assert.equal(report.providers.find(p=>p.id==='groq').state,'ready');
+  assert.equal(report.registrations.geminiProject.state,'verified');
+  assert.equal(report.registrations.antigravityProject.state,'verified');
+  assert.equal(report.registrations.claude.state,'absent');
+});

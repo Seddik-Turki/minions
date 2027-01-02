@@ -45,3 +45,15 @@ test('active docs do not link to moved root files', async () => {
     assert.equal(match, null, `${doc} still links to moved root file ${match?.[0]}`);
   }
 });
+
+test('sync-skills --check passes and long-session simulation is deterministic', async () => {
+  const syncOut = execFileSync(process.execPath, [path.join(root, 'scripts/sync-skills.mjs'), '--check'], { encoding: 'utf8' });
+  assert.match(syncOut, /in sync/);
+  const sim = JSON.parse(execFileSync(process.execPath, [path.join(root, 'bench/long-session-sim.mjs'), '--steps', '12', '--json'], { encoding: 'utf8' }));
+  assert.equal(sim.simulation, true);
+  assert.equal(sim.billingMeasured, false);
+  assert.equal(sim.direct.exactMatches, 12);
+  assert.equal(sim.minions.exactMatches, 12);
+  assert.ok(sim.delta.resentTokensReductionPct > 0);
+  assert.ok(sim.delta.largeDumpsReductionPct === 100);
+});

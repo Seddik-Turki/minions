@@ -870,35 +870,44 @@ const hostRegistrationHint = {
 };
 
 async function doctor(options) {
+  const jsonMode = Boolean(options.json);
   const workspace = loadWorkspaceEnvironment(options);
   const keyProblems = loadSavedKeys(undefined,foregroundKeyReadMs);
   await verifyGatewayRoutes();
   const major = Number(process.versions.node.split('.')[0]);
-  const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
-  console.log(`free-sidekick doctor · workspace ${workspace}\n`);
+  const line = (ok, text) => { if (!jsonMode) console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`); };
+  if (!jsonMode) console.log(`free-sidekick doctor · workspace ${workspace}\n`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
+  const providerStatuses = [];
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);
     const needsAccount = p.accountEnv && !process.env[p.accountEnv];
     const ready = hasKey && !needsAccount;
+    const state = keyProblems[p.id] ? 'error' : ready ? 'ready' : hasKey ? 'account_id_missing' : 'missing';
+    providerStatuses.push({id: p.id, label: p.label, state, trainsOnData: Boolean(p.trainsOnData), ...(keyProblems[p.id] ? {error: keyProblems[p.id]} : {})});
     let setup = 'key found';
     if (!ready) {
       if (keyProblems[p.id]) setup = 'saved key could not be read ('+keyProblems[p.id]+'); check the credential diagnostic above';
       else if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
       else {
-        const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
+        const keyState = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
         const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
-        setup = p.existingKeyNotice ? p.existingKeyNotice+' '+p.termsSource : `${state}, ${command}  (${p.signup})`;
+        setup = p.existingKeyNotice ? p.existingKeyNotice+' '+p.termsSource : `${keyState}, ${command}  (${p.signup})`;
       }
     }
     line(ready || null, `${p.label}: ${setup}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);
   }
+  let ovhAnonymous = 'disabled';
   if (process.env.SIDEKICK_OVH_ANONYMOUS !== '1') line(null, 'OVH keyless routes off (opt in with SIDEKICK_OVH_ANONYMOUS=1; OVH currently allows very few anonymous requests)');
   else {
     try {
       const response = await fetch('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models', {signal: AbortSignal.timeout(10000)});
+      ovhAnonymous = response.ok ? 'reachable' : 'http_' + response.status;
       line(response.ok, `OVH anonymous endpoint ${response.ok ? 'reachable' : 'HTTP ' + response.status}`);
-    } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
+    } catch (error) {
+      ovhAnonymous = 'unreachable';
+      line(false, `OVH anonymous endpoint unreachable: ${error.message}`);
+    }
   }
   const openCode = await openCodeState();
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'src', 'worker.mjs')).href);
@@ -956,7 +965,7 @@ async function doctor(options) {
       windows.push(`${window.remaining} ${unit} (${reset})`);
     }
     const quotaText = windows.length ? `  remaining quota observed ${quota.observedAt}: ${windows.join(', ')}` : '';
-    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}${localEvidence}${quotaText}`);
+    if (!jsonMode) console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}${localEvidence}${quotaText}`);
   }
   // Each registration is read structurally (never by substring, never run) and classified:
   //   absent:   no file, or no free-sidekick entry in it;
@@ -984,25 +993,55 @@ async function doctor(options) {
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
-      console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
-      console.log('     (Leave out --fallback to keep the saved fallback choice.)');
+      if (!jsonMode) {
+        console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
+        console.log('     (Leave out --fallback to keep the saved fallback choice.)');
+      }
     }
   };
+  const readMcpServer = text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null;
   const projectArg = ' --workspace <project>   (project: ' + workspace + ')';
-  const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
+  const claude = registration(path.join(workspace, '.mcp.json'), readMcpServer);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
   else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
-  if (claude.state === 'verified') console.log('     ' + hostRegistrationHint.claude);
+  if (claude.state === 'verified' && !jsonMode) console.log('     ' + hostRegistrationHint.claude);
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
   showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
-  if (codexProject.state === 'verified') console.log('     ' + hostRegistrationHint.codex);
+  if (codexProject.state === 'verified' && !jsonMode) console.log('     ' + hostRegistrationHint.codex);
   showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
-  if (codexProject.state !== 'verified' && codexUser.state === 'verified') console.log('     ' + hostRegistrationHint.codexUser);
+  if (codexProject.state !== 'verified' && codexUser.state === 'verified' && !jsonMode) console.log('     ' + hostRegistrationHint.codexUser);
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
+  const geminiProject = registration(path.join(workspace, '.gemini', 'settings.json'), readMcpServer);
+  const geminiUserFile = path.join(os.homedir(), '.gemini', 'settings.json');
+  const geminiUser = registration(geminiUserFile, readMcpServer);
+  showRegistration('Gemini CLI project registration (.gemini/settings.json)', geminiProject, 'node bin/free-sidekick.mjs mcp-config --gemini' + projectArg);
+  showRegistration(`Gemini CLI user registration (${geminiUserFile})`, geminiUser, 'node bin/free-sidekick.mjs mcp-config --gemini' + projectArg);
+  const antigravityProject = registration(path.join(workspace, '.agents', 'mcp_config.json'), readMcpServer);
+  const antigravityUserFile = path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json');
+  const antigravityUser = registration(antigravityUserFile, readMcpServer);
+  showRegistration('Antigravity project registration (.agents/mcp_config.json)', antigravityProject, 'node bin/free-sidekick.mjs mcp-config --antigravity' + projectArg);
+  showRegistration(`Antigravity user registration (${antigravityUserFile})`, antigravityUser, 'node bin/free-sidekick.mjs mcp-config --antigravity' + projectArg);
+  if (jsonMode) {
+    console.log(JSON.stringify({
+      workspace,
+      node: {version: process.versions.node, ok: major >= 22},
+      providers: providerStatuses,
+      ovhAnonymous,
+      openCode,
+      localSetupErrors,
+      routes: {
+        enabled: report.enabledRoutes,
+        ready: report.readyRoutes,
+        configuredProviders: report.configuredProviders
+      },
+      registrations: {claude, codexProject, codexUser, geminiProject, geminiUser, antigravityProject, antigravityUser}
+    }, null, 2));
+    return;
+  }
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
 }
 
@@ -1043,6 +1082,7 @@ First run:
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick check-edit FILE [--preview|--patch]  Compare a proposal on stdin with the current lines, without writing
   free-sidekick apply-edit FILE [--dry-run]          Atomically apply a verified proposal on stdin to FILE
+  free-sidekick apply-edits [--dry-run]              Validate and atomically apply a batch of proposals from stdin
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick match-issue ISSUE CANDIDATE... [--local]  Review a shortlist of possible duplicates
@@ -1470,6 +1510,114 @@ else switch (command) {
     const mode=beforeStat.mode & 0o777;
     atomicWrite(target,updated,isWindows ? undefined : mode);
     console.log(JSON.stringify({status:'applied',file,line:edit.line,endLine,bytesBefore,bytesAfter}));
+    break;
+  }
+  case 'apply-edits': {
+    const [flag]=rest;
+    if(rest.length>1 || (flag!==undefined && flag!=='--dry-run') || process.stdin.isTTY)
+      fail('Usage: free-sidekick apply-edits [--dry-run] < proposals.json');
+    let input;
+    try { input=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
+    catch { fail('Expected a JSON array of receipts or proposed edits (or {edits:[...]}) on stdin.'); }
+    const rawList=Array.isArray(input) ? input : (input && Array.isArray(input.edits) ? input.edits : null);
+    if(!rawList || !rawList.length) fail('Supply at least one proposal in the batch.');
+    const edits=rawList.map(item=>item && Object.hasOwn(item,'proposedEdit') ? item.proposedEdit : item);
+    const {checkProposal,previewProposal}=await import('./check-edit.mjs');
+    const cwdReal=realpathSync('.');
+    const byFile=new Map();
+    for(const edit of edits) {
+      const file=edit?.file;
+      if(typeof file!=='string' || !file || path.isAbsolute(file) || file.includes(':'))
+        fail('Each proposal must name a clean project-relative file.');
+      const segments=file.split(/[\\/]/);
+      if(segments.some(part=>!part || part==='.' || part==='..' || /^\.git$/i.test(part)))
+        fail('Each proposal must name a clean project-relative file.');
+      if(!byFile.has(file)) byFile.set(file,[]);
+      byFile.get(file).push(edit);
+    }
+    const plans=[];
+    let batchFailed=false;
+    for(const [file,group] of byFile) {
+      let currentPath=process.cwd();
+      for(const part of file.split(/[\\/]/)) {
+        currentPath=path.join(currentPath,part);
+        let entry;
+        try { entry=lstatSync(currentPath); } catch { fail('Cannot inspect target file: '+file); }
+        if(entry.isSymbolicLink()) fail('Refusing to apply an edit through a symbolic link: '+file);
+      }
+      let target,rawBefore,source,beforeStat;
+      try {
+        target=realpathSync(file);
+        const relative=path.relative(cwdReal,target);
+        beforeStat=statSync(target);
+        if(path.isAbsolute(relative) || relative==='..' || relative.startsWith('..'+path.sep) || !beforeStat.isFile())
+          fail('Expected a regular file inside the project: '+file);
+        rawBefore=readFileSync(target);
+        source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(rawBefore);
+      } catch { fail('Cannot read target as UTF-8 text: '+file); }
+      // Check every proposal against the original snapshot and reject overlapping line ranges.
+      const ranges=[];
+      for(const edit of group) {
+        const status=checkProposal(source,edit);
+        if(status!=='current') {
+          console.error(JSON.stringify({status,file,line:edit.line}));
+          process.exitCode=status==='stale' ? 3 : 1;
+          batchFailed=true;
+          break;
+        }
+        ranges.push({edit,start:edit.line,end:edit.endLine ?? edit.line});
+      }
+      if(batchFailed) break;
+      ranges.sort((a,b)=>a.start-b.start || a.end-b.end);
+      for(let i=1;i<ranges.length;i++) {
+        if(ranges[i].start<=ranges[i-1].end)
+          fail(`Overlapping proposals in ${file}: lines ${ranges[i-1].start}-${ranges[i-1].end} and ${ranges[i].start}-${ranges[i].end}`);
+      }
+      // Apply bottom-to-top so earlier hunks never shift later line numbers.
+      let updated=source;
+      for(const {edit} of ranges.reverse()) updated=previewProposal(updated,edit);
+      plans.push({
+        file,target,rawBefore,updated,
+        mode:beforeStat.mode & 0o777,
+        bytesBefore:rawBefore.byteLength,
+        bytesAfter:Buffer.byteLength(updated,'utf8'),
+        edits:group.length
+      });
+    }
+    if(batchFailed) break;
+    if(flag==='--dry-run') {
+      console.log(JSON.stringify({
+        status:'would_apply',
+        files:plans.map(({file,edits:count,bytesBefore,bytesAfter})=>({file,edits:count,bytesBefore,bytesAfter}))
+      }));
+      break;
+    }
+    // Recheck every file before writing any bytes so stale races fail cleanly without partial updates.
+    for(const plan of plans) {
+      if(!readFileSync(plan.target).equals(plan.rawBefore)) {
+        console.error(JSON.stringify({status:'stale',file:plan.file}));
+        process.exitCode=3;
+        batchFailed=true;
+        break;
+      }
+    }
+    if(batchFailed) break;
+    const written=[];
+    try {
+      for(const plan of plans) {
+        atomicWrite(plan.target,plan.updated,isWindows ? undefined : plan.mode);
+        written.push(plan);
+      }
+    } catch(error) {
+      for(const done of written.reverse()) {
+        try { atomicWrite(done.target,done.rawBefore,isWindows ? undefined : done.mode); } catch {}
+      }
+      fail('Batch apply failed and was rolled back: '+error.message);
+    }
+    console.log(JSON.stringify({
+      status:'applied',
+      files:plans.map(({file,edits:count,bytesBefore,bytesAfter})=>({file,edits:count,bytesBefore,bytesAfter}))
+    }));
     break;
   }
   case 'terraform-changes': {
