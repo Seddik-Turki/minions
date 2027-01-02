@@ -67,6 +67,42 @@ test('transcripts, other projects, nested, linked and unusual files are refused'
   await assert.doesNotReject(resolveInputs([saved], root));
 });
 
+test('a saved output whose session ran in another project is refused, even when the folder names match', async t => {
+  const {base, root, own, saved} = await fixture(t);
+  // Claude Code gives "my project" and "my.project" the same folder name.
+  const other = path.join(base, 'my.project');
+  await mkdir(other);
+  assert.equal(claudeProjectName(other), claudeProjectName(root));
+  const transcript = path.join(path.dirname(path.dirname(own)), session + '.jsonl');
+  const record = cwd => writeFile(transcript, JSON.stringify({type: 'mode', note: '"cwd":"' + other + '"'}) + '\n' + JSON.stringify({type: 'user', cwd}) + '\n');
+  await record(other);
+  await assert.rejects(resolveInputs([saved], root), /saved Claude Code output/);
+  await record(root);
+  assert.equal((await resolveInputs([saved], root)).files[0], 'claude-output/toolu_01Ab.log');
+  await record(path.join(root, 'src'));
+  await assert.doesNotReject(resolveInputs([saved], root));
+});
+
+test('an alias never hides a project file, and a linked Claude folder still works', async t => {
+  const {base, root, config, saved} = await fixture(t);
+  await assert.rejects(resolveInputs(['claude-output/toolu_01Ab.log', saved], root), /share a name/);
+  await assert.rejects(resolveInputs([saved, './claude-output/toolu_01Ab.log'], root), /share a name/);
+  const link = path.join(base, 'linked config');
+  await symlink(config, link, 'junction');
+  process.env.CLAUDE_CONFIG_DIR = link;
+  const reported = path.join(link, path.relative(config, saved));
+  assert.deepEqual([...(await resolveInputs([reported], root)).sources.values()], [saved]);
+});
+
+test('text sent to a worker names the alias in place of every spelling of the saved path', async t => {
+  const {root, saved} = await fixture(t);
+  const {hidePaths} = await resolveInputs([saved], root);
+  const spellings = [saved, saved.replaceAll('\\', '/'), JSON.stringify(saved).slice(1, -1)];
+  if (process.platform === 'win32') spellings.push(saved.toUpperCase(), saved.replace(/^([A-Z]):/i, (_, drive) => '/' + drive.toLowerCase()).replaceAll('\\', '/'));
+  for (const spelling of spellings) assert.equal(hidePaths('Read ' + spelling + ', then stop.'), 'Read claude-output/toolu_01Ab.log, then stop.');
+  assert.equal((await resolveInputs(['a.txt'], root)).hidePaths('Read ' + saved), 'Read ' + saved);
+});
+
 test('a worker reads a saved output through its alias without receiving the real path', async t => {
   const {base, root, saved} = await fixture(t);
   Object.assign(process.env, {SIDEKICK_ROOT: root, SIDEKICK_GROQ_FREE_KEY: 'fixture', SIDEKICK_OPENCODE_CLI: '0', SIDEKICK_MEMORY: path.join(base, 'history')});
@@ -80,9 +116,16 @@ test('a worker reads a saved output through its alias without receiving the real
       : {role: 'assistant', tool_calls: [{id: 'r', type: 'function', function: {name: 'read_file', arguments: '{"file":"claude-output/toolu_01Ab.log"}'}}]};
     return Response.json({model, choices: [{message}], usage: {prompt_tokens: 1, completion_tokens: 1}});
   });
-  const result = await worker.delegate({task: 'First error?', files: [saved], onlyRoute: 'groq'});
+  const result = await worker.delegate({task: 'First error in ' + saved + '?', files: [saved], onlyRoute: 'groq'});
   assert.equal(result.status, 'completed', JSON.stringify(result));
   assert.deepEqual(result.sourceLines, [{file: 'claude-output/toolu_01Ab.log', line: 2, text: 'ERROR expected 2, got 3'}]);
   assert.equal(result.workspaceNote, undefined);
+  const context = {originalTask: 'Read ' + saved, previousQuestion: 'In ' + saved + '?', previousAnswer: 'x'};
+  const again = await worker.delegate({task: 'And now?', files: [saved], onlyRoute: 'groq'}, {context, turn: 2});
+  assert.equal(again.status, 'completed', JSON.stringify(again));
+  const json = path.join(path.dirname(saved), 'toolu_02.json');
+  await writeFile(json, '{}\n');
+  const edit = await worker.delegate({task: 'Change it.', files: [json], proposeEdit: true, onlyRoute: 'groq'});
+  assert.equal(edit.status, 'needs_input', 'saved output is not an editable project file');
   assert.ok(bodies.length && bodies.every(body => !body.includes('tool-results') && !body.includes(session)), 'no local path reaches the provider');
 });

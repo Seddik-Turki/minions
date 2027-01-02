@@ -77,7 +77,8 @@ async function verifyWorkspace(args) {
   const boundWorkspace = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
   const requestedWorkspace = await realpath(args.workspace);
   const resolved = await resolveWorkspace(requestedWorkspace).catch(() => null);
-  if (!resolved)
+  // A server registered for a subfolder keeps that scope, so it does not serve the whole requested folder.
+  if (resolved?.root !== requestedWorkspace)
     return {sessionDelegation:'unverified', reason:'workspace_mismatch', boundWorkspace, requestedWorkspace,
       workspace:boundWorkspace, expected:requestedWorkspace};
   const {root} = resolved;

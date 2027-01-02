@@ -1192,16 +1192,18 @@ function automaticOpenRouterRoutes() {
 export async function delegate({workspace,...args},options={}) {
   const {root,otherWorktrees}=await resolveWorkspace(workspace);
   const worktreeHint='If you are working in another Git worktree of this project, pass its path as workspace.';
-  const {files,sources}=await resolveInputs(args.files,root);
+  const {files,sources,hidePaths}=await resolveInputs(args.files,root);
+  // A question often repeats the saved path. Workers know the file by its alias, and providers should not see the path.
+  const context=options.context && Object.fromEntries(Object.entries(options.context).map(([key,value])=>[key,hidePaths(value)]));
   let result;
-  try { result=await delegateIn({root,sources},{...args,files},options); }
+  try { result=await delegateIn({root,sources},{...args,task:hidePaths(args.task),files},{...options,context}); }
   catch(error) {
     // Keep local paths out of this error; say only that another copy of the project could hold the file.
     if(otherWorktrees && error?.message?.startsWith('Workspace input not found')) error.message+=' '+worktreeHint;
     throw error;
   }
   const readLocal=files?.some(file=>!sources.has(file)) || args.images?.length>0;
-  return {...result,workspace:root,...(otherWorktrees && readLocal?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
+  return {...result,workspace:root,...(otherWorktrees && readLocal && result.status==='completed'?{workspaceNote:'Read from the registered folder. '+worktreeHint}:{})};
 }
 async function delegateIn({root,sources},{task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID(),triageLog=false}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
@@ -1226,10 +1228,10 @@ async function delegateIn({root,sources},{task,files=[],images=[],publicDocs=[],
   if(images.length>3) throw Error('Maximum three images');
   files=files.filter(f=>!images.includes(f));
   if(typeof proposeEdit!=='boolean' && proposeEdit!=='block') throw Error('Expected a boolean proposeEdit or "block"');
-  if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {
+  if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || sources.has(editFile) || isLog(editFile) || editFile==='<terminal>')) {
     throw Error('Use editFile with proposeEdit and a local source path listed in files');
   }
-  const editFiles=proposeEdit?new Set(editFile===undefined?files.filter(file=>!isLog(file) && file!=='<terminal>'):[editFile]):null;
+  const editFiles=proposeEdit?new Set(editFile===undefined?files.filter(file=>!isLog(file) && !sources.has(file) && file!=='<terminal>'):[editFile]):null;
   if(editFiles && !editFiles.size) return {delegationId,name,status:'needs_input',reason:'Supply a local text source file for the proposed edit',attempts:[]};
   if(!Array.isArray(publicDocs) || publicDocs.length>3) throw Error('Supply at most three public document URLs');
   const docs=new Map(publicDocs.map(source=>[source,publicDocumentUrl(source)]));

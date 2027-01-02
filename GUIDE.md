@@ -443,7 +443,7 @@ Claude Code saves command output that is too long to show and gives the agent a 
 
 > Use Minions to find the first failure in that saved output. Cite the line.
 
-The agent passes the saved path to `delegate`, so the command does not run again and the full text stays out of the main session. Minions reads only results saved for this project. Hosted workers receive the contents, so keep secrets out of shared logs or ask for local-only work.
+The agent passes the saved path to `delegate`, so the command does not run again and the full text stays out of the main session. Minions reads only results saved for this project. Claude Code can give two projects the same storage folder when their paths differ only in punctuation or non-English letters. Minions then checks where the session started, if Claude Code recorded it. Hosted workers receive the contents, so keep secrets out of shared logs or ask for local-only work.
 
 ### Claude Code plugin
 
