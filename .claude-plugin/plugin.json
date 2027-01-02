@@ -13,6 +13,12 @@
       "api.groq.com",
       "openrouter.ai",
       "generativelanguage.googleapis.com",
+      "api.z.ai",
+      "api.cloudflare.com",
+      "api.unorouter.com",
+      "api.mistral.ai",
+      "api.cerebras.ai",
+      "api.cohere.ai",
       "api.github.com",
       "github.com",
       "raw.githubusercontent.com"

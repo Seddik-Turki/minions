@@ -167,11 +167,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--gemini'],
       {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Gemini CLI expands/.test(error.stderr));
-    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes'],['--copilot','--vscode'],['--grok','--copilot'],['--gemini','--vscode'],['--gemini','--gemini']]) {
+    const antigravityConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--antigravity'],
+      {env:isolated,cwd:installed,encoding:'utf8'}));
+    assert.deepEqual(antigravityConfig,{mcpServers:{'free-sidekick':exported}});
+    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw'],['--hermes','--vscode'],['--vscode','--vscode'],['--opencode-v1','--hermes'],['--copilot','--vscode'],['--grok','--copilot'],['--gemini','--vscode'],['--gemini','--gemini'],['--antigravity','--gemini'],['--antigravity','--antigravity']]) {
       assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,...flags],
         {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0);
     }
-    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,copilotEntry,grokEntry,geminiConfig.mcpServers['free-sidekick'],openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
+    const registrations=[{command:launch[0],args:launch.slice(1)},claudeRegistration,exported,hermesEntry,copilotEntry,grokEntry,geminiConfig.mcpServers['free-sidekick'],antigravityConfig.mcpServers['free-sidekick'],openclawConfig.mcp.servers['free-sidekick'],vscodeConfig.servers['free-sidekick']];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});

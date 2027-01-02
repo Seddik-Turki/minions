@@ -1041,6 +1041,7 @@ First run:
   free-sidekick locale-entries FILE KEY...            Extract selected top-level JSON messages with original line numbers
   free-sidekick npm-lock PACKAGE [LOCKFILE]          Count optional declarations and matching locations in an npm lockfile
   free-sidekick check-edit FILE [--preview|--patch]  Compare a proposal on stdin with the current lines, without writing
+  free-sidekick apply-edit FILE [--dry-run]          Atomically apply a verified proposal on stdin to FILE
   free-sidekick terraform-changes [--addresses] [--replace-paths]     Summarize planned managed resource actions from Terraform JSON on stdin
   free-sidekick compose-env SERVICE VARIABLE         Check a service variable in rendered Compose JSON on stdin
   free-sidekick match-issue ISSUE CANDIDATE... [--local]  Review a shortlist of possible duplicates
@@ -1052,7 +1053,7 @@ First run:
   free-sidekick demo --screenshot                     Write a synthetic PNG in the current project for a vision check
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
-  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini] Print client-specific stdio settings
+  free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini | --antigravity] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -1278,7 +1279,7 @@ else switch (command) {
     break;
   }
   case 'mcp-config': {
-    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot','--grok','--gemini'].includes(arg);
+    const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode','--copilot','--grok','--gemini','--antigravity'].includes(arg);
     const clients = rest.filter(isClientFlag);
     const workspaceIndex = rest.indexOf('--workspace');
     const client = clients[0]?.slice(2);
@@ -1288,7 +1289,7 @@ else switch (command) {
       !rest[workspaceIndex + 1].startsWith('--');
     if (!valid || clients.length > 1 || typeof options.workspace !== 'string' ||
         !options.workspace.trim() || (client && options[client] !== true))
-      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini]');
+      fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot | --grok | --gemini | --antigravity]');
     const workspace = workspaceFrom(options);
     if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
     const server = projectServer(workspace);
@@ -1407,6 +1408,62 @@ else switch (command) {
     if(flag==='--preview' && status==='current') result.preview=previewProposal(source,edit);
     console.log(JSON.stringify(result));
     process.exitCode=status==='current' ? 0 : status==='stale' ? 3 : 1;
+    break;
+  }
+  case 'apply-edit': {
+    const [file,flag]=rest;
+    if(rest.length>2 || (flag!==undefined && flag!=='--dry-run') || !file || file.startsWith('-') || process.stdin.isTTY)
+      fail('Usage: free-sidekick apply-edit FILE [--dry-run] < receipt.json');
+    let input;
+    try { input=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
+    catch { fail('Expected a JSON receipt or proposed edit on stdin.'); }
+    const edit=input && Object.hasOwn(input,'proposedEdit') ? input.proposedEdit : input;
+    const segments=file.split(/[\\/]/);
+    if(edit?.file!==file || path.isAbsolute(file) || segments.some(part=>!part || part==='.' || part==='..' || /^\.git$/i.test(part)) || file.includes(':'))
+      fail('Use the exact project-relative file named in the proposal.');
+    // Refuse symlinks anywhere along the target path so apply-edit never writes outside the project.
+    let currentPath=process.cwd();
+    for(const part of segments) {
+      currentPath=path.join(currentPath,part);
+      let entry;
+      try { entry=lstatSync(currentPath); } catch { fail('Cannot inspect the target file.'); }
+      if(entry.isSymbolicLink()) fail('Refusing to apply an edit through a symbolic link.');
+    }
+    let target,source,rawBefore,beforeStat;
+    try {
+      target=realpathSync(file);
+      const relative=path.relative(realpathSync('.'),target);
+      beforeStat=statSync(target);
+      if(path.isAbsolute(relative) || relative==='..' || relative.startsWith('..'+path.sep) || !beforeStat.isFile())
+        fail('Expected a regular file inside the project.');
+      rawBefore=readFileSync(target);
+      source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(rawBefore);
+    } catch { fail('Cannot read the target as UTF-8 text.'); }
+    const {checkProposal,previewProposal}=await import('./check-edit.mjs');
+    const status=checkProposal(source,edit);
+    if(status!=='current') {
+      console.error(JSON.stringify({status}));
+      process.exitCode=status==='stale' ? 3 : 1;
+      break;
+    }
+    const updated=previewProposal(source,edit);
+    const bytesBefore=rawBefore.byteLength;
+    const bytesAfter=Buffer.byteLength(updated,'utf8');
+    const endLine=edit.endLine ?? edit.line;
+    if(flag==='--dry-run') {
+      console.log(JSON.stringify({status:'would_apply',file,line:edit.line,endLine,bytesBefore,bytesAfter}));
+      break;
+    }
+    // Recheck bytes immediately before the atomic replace to avoid overwriting a concurrent edit.
+    const latest=readFileSync(target);
+    if(!latest.equals(rawBefore)) {
+      console.error(JSON.stringify({status:'stale'}));
+      process.exitCode=3;
+      break;
+    }
+    const mode=beforeStat.mode & 0o777;
+    atomicWrite(target,updated,isWindows ? undefined : mode);
+    console.log(JSON.stringify({status:'applied',file,line:edit.line,endLine,bytesBefore,bytesAfter}));
     break;
   }
   case 'terraform-changes': {

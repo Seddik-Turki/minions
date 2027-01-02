@@ -2,7 +2,7 @@ import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
-import {readFileSync, existsSync, realpathSync} from 'node:fs';
+import {readFileSync, existsSync, realpathSync, symlinkSync} from 'node:fs';
 import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -4133,5 +4133,40 @@ test('check-edit --patch exports an applicable change only for a current receipt
     const result=run(invalid);
     assert.equal(result.status,1);
     assert.equal(result.stdout,'');
+  }
+});
+
+test('apply-edit atomically applies verified proposals and preserves encoding and endings', async t => {
+  const {dir}=await ownedTempDir(t,'minions-apply-edit-');
+  const file='retry.js', target=path.join(dir,file);
+  const original='\uFEFFhead\r\na\r\nb\r\nlast';
+  await writeFile(target,original);
+  const edit={file,line:2,endLine:3,before:'a\nb',after:'x\ny\nz'};
+  const run=(value,name=file,extra=[])=>spawnSync(process.execPath,[bin,'apply-edit',name,...extra],
+    {cwd:dir,env,encoding:'utf8',input:JSON.stringify(value)});
+  const dry=run({proposedEdit:edit},file,['--dry-run']);
+  assert.equal(dry.status,0,dry.stderr);
+  assert.deepEqual(JSON.parse(dry.stdout),{status:'would_apply',file,line:2,endLine:3,bytesBefore:Buffer.byteLength(original),bytesAfter:Buffer.byteLength('\uFEFFhead\r\nx\r\ny\r\nz\r\nlast')});
+  assert.equal(await readFile(target,'utf8'),original);
+  const applied=run({proposedEdit:edit});
+  assert.equal(applied.status,0,applied.stderr);
+  assert.equal(JSON.parse(applied.stdout).status,'applied');
+  assert.equal(await readFile(target,'utf8'),'\uFEFFhead\r\nx\r\ny\r\nz\r\nlast');
+  const stale=run(edit);
+  assert.equal(stale.status,3);
+  assert.equal(stale.stdout,'');
+  for(const invalid of [{...edit,line:0},{...edit,file:'other.js'},{...edit,file:'../evil'},{...edit,file:'.git/config'}]){
+    const result=run(invalid,invalid.file);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
+  const real=path.join(dir,'real.js'), link=path.join(dir,'link.js');
+  await writeFile(real,'a\nb\n');
+  let linked=false;
+  try { symlinkSync(real,link); linked=true; } catch(error) { if(!['EPERM','EACCES'].includes(error.code)) throw error; }
+  if(linked) {
+    const refused=run({file:'link.js',line:1,before:'a',after:'c'},'link.js');
+    assert.equal(refused.status,1);
+    assert.equal(await readFile(real,'utf8'),'a\nb\n');
   }
 });
