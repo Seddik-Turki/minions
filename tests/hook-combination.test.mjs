@@ -553,7 +553,7 @@ test('the plugin declares reminders on and capture off, and matches the generate
   assert.ok((await readJson('package.json')).files.includes('hooks/'), 'the published package contains the plugin hooks');
 });
 
-test('plugin capture runs only when its option is exactly true', async t => {
+test('plugin capture runs only when its option is true', async t => {
   const workspace = await tempDir(t, 'minions-plugin-ws-');
   const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: await tempDir(t, 'minions-plugin-state-')};
   for (const value of [undefined, '', 'false', '0', '${user_config.capture_output}']) {
@@ -563,6 +563,8 @@ test('plugin capture runs only when its option is exactly true', async t => {
   assert.deepEqual(await readdir(workspace), [], 'nothing is written while capture is off');
   const stdout = bigOutput('on');
   const hook = await runPluginHook(bashEvent('plugin-on', workspace, stdout), {CLAUDE_PLUGIN_OPTION_CAPTURE_OUTPUT: 'true'}, env);
+  // The plugin's tool has another prefix, so the receipt must not name the project-install tool.
+  assert.doesNotMatch(hook.updatedToolOutput.stdout, /mcp__/);
   const saved = /minions-captures\/\S+\.stdout/.exec(hook.updatedToolOutput.stdout)[0];
   assert.equal(await readFile(path.join(workspace, saved), 'utf8'), stdout);
 });

@@ -3,7 +3,7 @@
 // options to this process as CLAUDE_PLUGIN_OPTION_<KEY>.
 //
 // Reminders run unless the option is false. Capture writes unredacted command output into the project, so it runs
-// only when the option is exactly "true"; a missing or unrecognized value leaves it off.
+// only when the option is true; a missing or unrecognized value leaves it off.
 import {runHook} from './capture-output.mjs';
 
 const option = key => process.env['CLAUDE_PLUGIN_OPTION_' + key]?.trim().toLowerCase();

@@ -109,7 +109,7 @@ async function codexSession(job) {
           }
         }
       });
-      send({id:1,method:'initialize',params:{clientInfo:{name:'free-sidekick',version:'0.3.0'},capabilities:{experimentalApi:true}}});
+      send({id:1,method:'initialize',params:{clientInfo:{name:'free-sidekick',version:'0.4.0'},capabilities:{experimentalApi:true}}});
     });
   } finally {
     signal?.removeEventListener('abort',abort);

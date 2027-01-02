@@ -1,6 +1,6 @@
 {
   "name": "free-sidekick",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Delegate implementation, tests and code review to free workers from Claude Code or Codex.",
   "author": {
     "name": "Minions (Side-Kicks)"
@@ -28,7 +28,7 @@
     "reminders": {
       "type": "boolean",
       "title": "Delegation reminders",
-      "description": "After heavy reading or command output, remind Claude that a free worker could take the next independent question. Runs locally and sends nothing.",
+      "description": "After heavy reading or command output, remind Claude that a free worker could take the next independent question. After three finished delegations, ask Claude to mention your usage once. Keeps small per-session counters in ~/.free-sidekick/reminders and sends nothing.",
       "default": true
     },
     "capture_output": {

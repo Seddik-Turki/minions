@@ -172,7 +172,7 @@ Add an entry to `providers.json` (endpoint, key variable, data policy) and route
 
 ### Claude Code plugin hooks
 
-The plugin includes the reminder and capture hooks described below, so you do not need to edit settings. Reminders are on. Capture is off until you turn on **Save large command output** in Claude Code's `/config`. The same place turns reminders off.
+The plugin includes the reminder and capture hooks described below, so you do not need to edit settings. Reminders are on and keep small per-session counters under `~/.free-sidekick/reminders`. Capture is off until you turn on **Save large command output** in Claude Code's `/config`. The same place turns reminders off.
 
 Claude Code runs a plugin hook as well as a matching hook in your settings. Remove any Minions entry you added by hand, or a large output can be saved twice. The sections below are for project installs without the plugin.
 
