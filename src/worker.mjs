@@ -2,7 +2,7 @@ import {currentSession, observations, annotateQuotaFreshness, reviewRecordedAnsw
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import {resolveWorkspace} from './workspace.mjs';
-import {resolveInputs} from './claude-output.mjs';
+import {namesSavedOutput,resolveInputs} from './claude-output.mjs';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
@@ -1194,9 +1194,11 @@ export async function delegate({workspace,...args},options={}) {
   const worktreeHint='If you are working in another Git worktree of this project, pass its path as workspace.';
   const {files,sources,hidePaths}=await resolveInputs(args.files,root);
   // A question often repeats the saved path. Workers know the file by its alias, and providers should not see the path.
+  const task=hidePaths(args.task);
+  if(namesSavedOutput(task)) throw Error('The task names a saved output that the worker cannot open. Put its exact path in files and delegate again. Nothing was sent.');
   const context=options.context && Object.fromEntries(Object.entries(options.context).map(([key,value])=>[key,hidePaths(value)]));
   let result;
-  try { result=await delegateIn({root,sources},{...args,task:hidePaths(args.task),terminalOutput:hidePaths(args.terminalOutput),files},{...options,context}); }
+  try { result=await delegateIn({root,sources},{...args,task,terminalOutput:hidePaths(args.terminalOutput),files},{...options,context}); }
   catch(error) {
     // Keep local paths out of this error; say only that another copy of the project could hold the file.
     if(otherWorktrees && error?.message?.startsWith('Workspace input not found')) error.message+=' '+worktreeHint;

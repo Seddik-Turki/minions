@@ -153,6 +153,11 @@ test('a worker reads a saved output through its alias without receiving the real
   const context = {originalTask: 'Read ' + saved, previousQuestion: 'In ' + saved + '?', previousAnswer: 'x'};
   const again = await worker.delegate({task: 'And now?', files: [saved], terminalOutput: 'Full output saved to: ' + saved, onlyRoute: 'groq'}, {context, turn: 2});
   assert.equal(again.status, 'completed', JSON.stringify(again));
+  // Seen in a real chat: the path was only in the question, so a worker received it and could not open the file.
+  const sent = bodies.length;
+  for (const named of [saved, '~/.claude/projects/' + path.relative(path.join(base, 'claude config', 'projects'), saved).replaceAll('\\', '/')])
+    await assert.rejects(worker.delegate({task: 'First error in ' + named + '?', onlyRoute: 'groq'}), error => /saved output.*in files/.test(error.message) && !error.message.includes(session));
+  assert.equal(bodies.length, sent, 'nothing was sent');
   const json = path.join(path.dirname(saved), 'toolu_02.json');
   await writeFile(json, '{}\n');
   const edit = await worker.delegate({task: 'Change it.', files: [json], proposeEdit: true, onlyRoute: 'groq'});

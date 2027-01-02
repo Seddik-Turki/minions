@@ -73,6 +73,10 @@ export function pathPatterns(file, parts) {
     new RegExp('(?<![^\\s"\'`<>|()])(?:[^\\s"\'`<>|()]*[\\\\/])?' + escaped.slice(-parts).join(slash), flags)];
 }
 
+// A saved-output path that is still in a question belongs to a file the caller did not attach.
+export const namesSavedOutput = value => typeof value === 'string' &&
+  /projects[\\/]+[A-Za-z0-9-]+[\\/]+[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}[\\/]+tool-results[\\/]+[\w-]/i.test(value);
+
 // Replaces each saved-output path in files with a short alias, so providers never receive the local path.
 // Returns the new list, a Map from alias to the real file, and hidePaths, which makes the same replacement in text.
 // Relative paths pass through for the usual checks.
