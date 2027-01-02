@@ -1,0 +1,88 @@
+import './test-support/isolated-profile.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {mkdir, mkdtemp, realpath, rm, symlink, writeFile} from 'node:fs/promises';
+import {claudeProjectName, resolveInputs} from '../src/claude-output.mjs';
+
+const session = '11111111-2222-4333-8444-555555555555';
+async function fixture(t) {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'minions-saved-')));
+  t.after(() => rm(base, {recursive: true, force: true, maxRetries: 3}));
+  const root = path.join(base, 'my project');
+  await mkdir(root);
+  const config = path.join(base, 'claude config');
+  const results = name => path.join(config, 'projects', name, session, 'tool-results');
+  const own = results(claudeProjectName(root));
+  await mkdir(own, {recursive: true});
+  const saved = path.join(own, 'toolu_01Ab.txt');
+  await writeFile(saved, 'setup\nERROR expected 2, got 3\n');
+  const previous = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = config;
+  t.after(() => { if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = previous; });
+  return {base, root, config, results, own, saved};
+}
+
+test('project names follow the folder naming Claude Code uses', () => {
+  assert.equal(claudeProjectName('C:\\Users\\me\\My App (v2)\\.claude\\worktrees\\x'), 'C--Users-me-My-App--v2---claude-worktrees-x');
+  assert.equal(claudeProjectName('/home/me/app.js'), '-home-me-app-js');
+});
+
+test('a saved output of this project gets a local alias and ordinary paths are untouched', async t => {
+  const {root, saved} = await fixture(t);
+  const {files, sources} = await resolveInputs(['src/a.js', saved], root);
+  assert.deepEqual(files, ['src/a.js', 'claude-output/toolu_01Ab.log']);
+  assert.deepEqual([...sources], [['claude-output/toolu_01Ab.log', saved]]);
+});
+
+test('transcripts, other projects, nested, linked and unusual files are refused', async t => {
+  const {base, root, config, results, own, saved} = await fixture(t);
+  const other = results(claudeProjectName(path.join(base, 'another project')));
+  await mkdir(other, {recursive: true});
+  await mkdir(path.join(own, 'deep'));
+  const project = path.join(config, 'projects', claudeProjectName(root));
+  const blocked = [
+    path.join(project, session + '.jsonl'),
+    path.join(project, 'memory', 'MEMORY.md'),
+    path.join(config, 'settings.json'),
+    path.join(other, 'toolu_01Ab.txt'),
+    path.join(own, 'deep', 'a.txt'),
+    path.join(own, 'notes.pdf'),
+    path.join(own, 'missing.txt'),
+    path.join(base, 'outside.txt')
+  ];
+  await mkdir(path.join(project, 'memory'));
+  for (const file of blocked.filter(file => !file.endsWith('missing.txt'))) await writeFile(file, 'private\n');
+  for (const file of blocked) await assert.rejects(resolveInputs([file], root), error => {
+    assert.match(error.message, /saved Claude Code output|relative workspace file/, file);
+    assert.ok(!error.message.includes(base), 'the error keeps local paths out');
+    return true;
+  });
+  // ".." cannot climb out after the folder check.
+  await assert.rejects(resolveInputs([own + path.sep + '..' + path.sep + '..' + path.sep + session + '.jsonl'], root), /relative workspace file|saved Claude Code output/);
+  const link = path.join(own, 'toolu_link.txt');
+  const linked = await symlink(path.join(config, 'settings.json'), link).then(() => true, () => false);
+  if (linked) await assert.rejects(resolveInputs([link], root), /saved Claude Code output/);
+  await assert.doesNotReject(resolveInputs([saved], root));
+});
+
+test('a worker reads a saved output through its alias without receiving the real path', async t => {
+  const {base, root, saved} = await fixture(t);
+  Object.assign(process.env, {SIDEKICK_ROOT: root, SIDEKICK_GROQ_FREE_KEY: 'fixture', SIDEKICK_OPENCODE_CLI: '0', SIDEKICK_MEMORY: path.join(base, 'history')});
+  const worker = await import('../src/worker.mjs?fixture=saved-output');
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).endsWith('/chat/completions')) throw Error('offline');
+    bodies.push(options.body);
+    const {model, messages} = JSON.parse(options.body);
+    const message = messages.some(m => m.role === 'tool') ? {role: 'assistant', content: 'claude-output/toolu_01Ab.log:2 ERROR expected 2, got 3'}
+      : {role: 'assistant', tool_calls: [{id: 'r', type: 'function', function: {name: 'read_file', arguments: '{"file":"claude-output/toolu_01Ab.log"}'}}]};
+    return Response.json({model, choices: [{message}], usage: {prompt_tokens: 1, completion_tokens: 1}});
+  });
+  const result = await worker.delegate({task: 'First error?', files: [saved], onlyRoute: 'groq'});
+  assert.equal(result.status, 'completed', JSON.stringify(result));
+  assert.deepEqual(result.sourceLines, [{file: 'claude-output/toolu_01Ab.log', line: 2, text: 'ERROR expected 2, got 3'}]);
+  assert.equal(result.workspaceNote, undefined);
+  assert.ok(bodies.length && bodies.every(body => !body.includes('tool-results') && !body.includes(session)), 'no local path reaches the provider');
+});
