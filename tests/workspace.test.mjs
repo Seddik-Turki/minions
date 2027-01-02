@@ -99,12 +99,48 @@ test('the folder around a bare repository is not a worktree', async t => {
   git(path.join(container, '.git'), 'worktree', 'add', '-q', '-b', 'b', second);
   await assert.rejects(resolveWorkspace(container, first), /not this project/);
   assert.equal((await resolveWorkspace(second, first)).root, second);
+  assert.equal((await resolveWorkspace(first, container)).root, first, 'a registered container still reaches its worktrees');
 });
 
 test('a network folder is refused without being opened when the project is local', {skip: process.platform !== 'win32'}, async t => {
   const {main} = await project(t);
   for (const share of ['\\\\minions.invalid\\share', '//minions.invalid/share', '\\\\?\\UNC\\minions.invalid\\share'])
     await assert.rejects(resolveWorkspace(share, main), /network folder/);
+  const {call} = await serve(t, main);
+  const check = await call('verify_workspace', {workspace: '//minions.invalid/share'});
+  assert.match(check.content[0].text, /network folder/);
+});
+
+test('Git files that name a network folder are never followed', {skip: process.platform !== 'win32'}, async t => {
+  const {base} = await project(t);
+  const share = '//minions.invalid/share/.git';
+  const cases = {
+    pointer: folder => writeFile(path.join(folder, '.git'), 'gitdir: ' + share + '\n'),
+    commondir: async folder => { git(folder, 'init', '-q'); await writeFile(path.join(folder, '.git', 'commondir'), share + '\n'); },
+    worktree: async folder => {
+      git(folder, 'init', '-q');
+      await mkdir(path.join(folder, '.git', 'worktrees', 'x'), {recursive: true});
+      await writeFile(path.join(folder, '.git', 'worktrees', 'x', 'gitdir'), share + '\n');
+    }
+  };
+  const probe = path.join(base, 'probe.mjs');
+  await writeFile(probe, `import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
+const opened = [];
+for (const name of ['realpath', 'stat', 'readFile', 'readdir']) {
+  const real = fs[name];
+  fs[name] = async (file, ...rest) => { if (/^[\\\\/]{2}/.test(file)) { opened.push(file); throw Error('blocked'); } return real(file, ...rest); };
+}
+syncBuiltinESMExports();
+const {resolveWorkspace} = await import(${JSON.stringify(new URL('../src/workspace.mjs', import.meta.url).href)});
+await resolveWorkspace(undefined, process.argv[2]);
+console.log(JSON.stringify(opened));`);
+  for (const [name, build] of Object.entries(cases)) {
+    const folder = path.join(base, 'share-' + name);
+    await mkdir(folder);
+    await build(folder);
+    assert.equal(execFileSync(process.execPath, [probe, folder], {encoding: 'utf8'}).trim(), '[]', name);
+  }
 });
 
 test('a project registered as a subfolder keeps that scope in the worktree', async t => {

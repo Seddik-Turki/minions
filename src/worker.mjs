@@ -1196,7 +1196,7 @@ export async function delegate({workspace,...args},options={}) {
   // A question often repeats the saved path. Workers know the file by its alias, and providers should not see the path.
   const context=options.context && Object.fromEntries(Object.entries(options.context).map(([key,value])=>[key,hidePaths(value)]));
   let result;
-  try { result=await delegateIn({root,sources},{...args,task:hidePaths(args.task),files},{...options,context}); }
+  try { result=await delegateIn({root,sources},{...args,task:hidePaths(args.task),terminalOutput:hidePaths(args.terminalOutput),files},{...options,context}); }
   catch(error) {
     // Keep local paths out of this error; say only that another copy of the project could hold the file.
     if(otherWorktrees && error?.message?.startsWith('Workspace input not found')) error.message+=' '+worktreeHint;

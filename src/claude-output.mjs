@@ -21,14 +21,17 @@ const inside = (folder, child) => {
 };
 
 // The folder a session started in, from the start of its transcript, or null when it is not recorded there.
-// Quotes inside message text are escaped in JSON, so text that mentions "cwd" cannot match.
 async function sessionFolder(transcript) {
   let handle;
   try {
     handle = await open(transcript, 'r');
     const {buffer, bytesRead} = await handle.read(Buffer.alloc(256 * 1024), 0, 256 * 1024, 0);
-    const value = /(?<!\\)"cwd":("(?:[^"\\]|\\.)*")/.exec(buffer.toString('utf8', 0, bytesRead))?.[1];
-    return value ? JSON.parse(value) : null;
+    for (const line of buffer.toString('utf8', 0, bytesRead).split('\n')) {
+      let record;
+      try { record = JSON.parse(line); } catch { continue; } // blank, or cut off at the end of the sample
+      if (typeof record?.cwd === 'string') return record.cwd;
+    }
+    return null;
   } catch { return null; }
   finally { await handle?.close(); }
 }
@@ -56,19 +59,23 @@ async function savedOutput(file, configured, projects, folders) {
 }
 const nameKey = name => process.platform === 'win32' ? name.toLowerCase() : name;
 
-// Matches a path written with either slash, doubled (JSON) slashes, or the /c/ drive form of Git Bash.
-function pathPattern(file) {
+// Patterns for one path: first in full, with either slash, doubled (JSON) slashes, or the /c/ and /mnt/c/ drive forms.
+// Then any other form that ends in the last `parts` names, such as ~/.claude/projects/<project>/<session>/tool-results.
+function pathPatterns(file, parts) {
   const escaped = file.split(/[\\/]+/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (/^[a-z]:$/i.test(escaped[0])) escaped[0] = '(?:' + escaped[0] + '|[\\\\/]' + escaped[0][0] + ')';
-  return new RegExp(escaped.join('[\\\\/]+'), process.platform === 'win32' ? 'gi' : 'g');
+  if (/^[a-z]:$/i.test(escaped[0])) escaped[0] = '(?:' + escaped[0] + '|(?:[\\\\/]mnt)?[\\\\/]' + escaped[0][0] + ')';
+  const flags = process.platform === 'win32' ? 'gi' : 'g', slash = '[\\\\/]+';
+  return [new RegExp('(?:file:/+)?' + escaped.join(slash), flags),
+    // Starting only where a word starts keeps this fast on long output without spaces.
+    new RegExp('(?<![^\\s"\'`<>|()])(?:[^\\s"\'`<>|()]*[\\\\/])?' + escaped.slice(-parts).join(slash), flags)];
 }
 
 // Replaces each saved-output path in files with a short alias, so providers never receive the local path.
 // Returns the new list, a Map from alias to the real file, and hidePaths, which makes the same replacement in text.
 // Relative paths pass through for the usual checks.
 export async function resolveInputs(files, root) {
-  const sources = new Map(), spellings = [];
-  const hidePaths = value => typeof value === 'string' ? spellings.reduce((out, [pattern, alias]) => out.replace(pattern, () => alias), value) : value;
+  const sources = new Map(), spellings = [], folderSpellings = [];
+  const hidePaths = value => typeof value === 'string' ? [...spellings, ...folderSpellings].reduce((out, [pattern, alias]) => out.replace(pattern, () => alias), value) : value;
   const unchanged = {files, sources, hidePaths};
   if (!Array.isArray(files) || !files.some(file => typeof file === 'string' && path.isAbsolute(file))) return unchanged;
   const configured = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
@@ -81,7 +88,10 @@ export async function resolveInputs(files, root) {
     const {alias, source} = await savedOutput(file, configured, projects, folders);
     if (sources.has(alias) && sources.get(alias) !== source) throw Error('Two saved outputs share a name. Delegate them separately.');
     sources.set(alias, source);
-    for (const spelling of new Set([path.resolve(file), source])) spellings.push([pathPattern(spelling), alias]);
+    const paths = [...new Set([path.resolve(file), source])];
+    // The file first, then its folder, which alone would still show the project path and session.
+    for (const full of paths) for (const pattern of pathPatterns(full, 4)) spellings.push([pattern, alias]);
+    for (const full of paths) folderSpellings.push(...pathPatterns(path.dirname(full), 3).map(pattern => [pattern, 'claude-output']));
     resolved.push(alias);
   }
   const taken = files.filter(file => typeof file === 'string' && !path.isAbsolute(file)).map(file => nameKey(path.posix.normalize(file.replaceAll('\\', '/'))));

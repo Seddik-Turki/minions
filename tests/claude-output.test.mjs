@@ -79,6 +79,8 @@ test('a saved output whose session ran in another project is refused, even when 
   await assert.rejects(resolveInputs([saved], root), /saved Claude Code output/);
   await record(root);
   assert.equal((await resolveInputs([saved], root)).files[0], 'claude-output/toolu_01Ab.log');
+  await writeFile(transcript, JSON.stringify({type: 'x', nested: {cwd: root}}) + '\n' + JSON.stringify({type: 'user', cwd: other}) + '\n');
+  await assert.rejects(resolveInputs([saved], root), /saved Claude Code output/, 'only the record\'s own folder counts');
   await record(path.join(root, 'src'));
   await assert.doesNotReject(resolveInputs([saved], root));
 });
@@ -100,6 +102,15 @@ test('text sent to a worker names the alias in place of every spelling of the sa
   const spellings = [saved, saved.replaceAll('\\', '/'), JSON.stringify(saved).slice(1, -1)];
   if (process.platform === 'win32') spellings.push(saved.toUpperCase(), saved.replace(/^([A-Z]):/i, (_, drive) => '/' + drive.toLowerCase()).replaceAll('\\', '/'));
   for (const spelling of spellings) assert.equal(hidePaths('Read ' + spelling + ', then stop.'), 'Read claude-output/toolu_01Ab.log, then stop.');
+  const tail = [claudeProjectName(root), session, 'tool-results', 'toolu_01Ab.txt'].join('/');
+  for (const spelling of ['~/.claude/projects/' + tail, '$HOME/.claude/projects/' + tail, tail, 'file:///C:/Users/a%20b/.claude/projects/' + tail,
+    ...(process.platform === 'win32' ? ['/mnt/' + saved[0].toLowerCase() + saved.slice(2).replaceAll('\\', '/')] : [])])
+    assert.equal(hidePaths('Read "' + spelling + '":2 now'), 'Read "claude-output/toolu_01Ab.log":2 now', spelling);
+  assert.equal(hidePaths('Look in ' + path.dirname(saved) + ' please'), 'Look in claude-output please');
+  const started = performance.now();
+  for (const unit of ['x', '/', 'a/']) hidePaths(unit.repeat(250_000 / unit.length));
+  assert.ok(performance.now() - started < 3000, 'long output without spaces stays fast');
+  for (const ordinary of ['Compare $& and $1 in tool-results/toolu_01Ab.txt', 'What is in ~/.claude/projects?']) assert.equal(hidePaths(ordinary), ordinary);
   assert.equal((await resolveInputs(['a.txt'], root)).hidePaths('Read ' + saved), 'Read ' + saved);
 });
 
@@ -113,7 +124,7 @@ test('a worker reads a saved output through its alias without receiving the real
     bodies.push(options.body);
     const {model, messages} = JSON.parse(options.body);
     const message = messages.some(m => m.role === 'tool') ? {role: 'assistant', content: 'claude-output/toolu_01Ab.log:2 ERROR expected 2, got 3'}
-      : {role: 'assistant', tool_calls: [{id: 'r', type: 'function', function: {name: 'read_file', arguments: '{"file":"claude-output/toolu_01Ab.log"}'}}]};
+      : {role: 'assistant', tool_calls: [{id: 'r', type: 'function', function: {name: 'read_file', arguments: JSON.stringify({file: options.body.includes('<terminal>') ? '<terminal>' : 'claude-output/toolu_01Ab.log'})}}]};
     return Response.json({model, choices: [{message}], usage: {prompt_tokens: 1, completion_tokens: 1}});
   });
   const result = await worker.delegate({task: 'First error in ' + saved + '?', files: [saved], onlyRoute: 'groq'});
@@ -121,7 +132,7 @@ test('a worker reads a saved output through its alias without receiving the real
   assert.deepEqual(result.sourceLines, [{file: 'claude-output/toolu_01Ab.log', line: 2, text: 'ERROR expected 2, got 3'}]);
   assert.equal(result.workspaceNote, undefined);
   const context = {originalTask: 'Read ' + saved, previousQuestion: 'In ' + saved + '?', previousAnswer: 'x'};
-  const again = await worker.delegate({task: 'And now?', files: [saved], onlyRoute: 'groq'}, {context, turn: 2});
+  const again = await worker.delegate({task: 'And now?', files: [saved], terminalOutput: 'Full output saved to: ' + saved, onlyRoute: 'groq'}, {context, turn: 2});
   assert.equal(again.status, 'completed', JSON.stringify(again));
   const json = path.join(path.dirname(saved), 'toolu_02.json');
   await writeFile(json, '{}\n');
